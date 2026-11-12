@@ -20,7 +20,7 @@ local SECTIONS = {
     { "### to ######", "headings on a colored bar" },
     { "- 1. > ---", "bullets, numbers, quote bars, a line" },
     { "[x] [-]", "a checked and an unchecked box (also after -)" },
-    { "*bold* _italic_", "bold, italic" },
+    { "*bold* _italic_ __underline__", "bold, italic, underlined" },
     { "==highlight== --struck--", "highlighted, struck through" },
     { "![caption](picture.png)", "the picture, centered, with its caption" },
     { "[^label]", "a numbered footnote, its stub added at the end" },

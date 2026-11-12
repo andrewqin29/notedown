@@ -6,12 +6,12 @@
 --   indented code     fence lines not hidden; nvim's markdown parser still
 --                     reads what's inside as code, so nothing renders there
 --   setext headings  (# and ##)  Title over === or --- is a paragraph
---   **x** and __x__  plain text, their marks showing
+--   **x**            plain text, its marks showing
 --   [ ] and [X]      ([-] and [x])  plain text
 --   ~~x~~            (--x--)  plain text too
 --
--- and emphasis is *bold* and _italic_ (markdown reads * and _ both as italic,
--- and ** and __ both as bold).
+-- and emphasis is *bold*, _italic_ and __underlined__ (markdown reads * and _
+-- both as italic, and ** and __ both as bold).
 --
 -- Also elsewhere: > [!NOTE] callouts are plain quotes (markdown.lua draws no
 -- callouts), and ```math, $$...$$ and ```mermaid show no image (images.lua).
@@ -43,8 +43,12 @@ local EMPHASIS = [[
 ((emphasis) @markup.strong (#lua-match? @markup.strong "^%*"))
 ((emphasis) @markup.italic (#lua-match? @markup.italic "^_"))
 
-; Hide the marks of those, but not of **x** and __x__.
+; __x__ underlined.
+((strong_emphasis) @markup.underline (#lua-match? @markup.underline "^__"))
+
+; Hide the marks of those, but not of **x**.
 (emphasis (emphasis_delimiter) @conceal (#set! conceal ""))
+(strong_emphasis (emphasis_delimiter) @conceal (#eq? @conceal "_") (#set! conceal ""))
 ((code_span_delimiter) @conceal (#set! conceal ""))
 ]]
 
@@ -67,7 +71,7 @@ function M.setup()
     "%(fenced_code_block%s*%(info_string%s*%(language%) @injection%.language%)%s*%(code_fence_content%) @injection%.content%)",
   }))
   -- The emphasis rules, and the conceal rule they share with code spans (put
-  -- back in EMPHASIS, without emphasis in **x** and __x__).
+  -- back in EMPHASIS, without emphasis in **x**).
   local inline = without("markdown_inline", "highlights", {
     "%(emphasis%) @markup%.italic%s*\n",
     "%(strong_emphasis%) @markup%.strong%s*\n",

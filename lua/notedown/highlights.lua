@@ -78,10 +78,11 @@ function M.define()
   vim.api.nvim_set_hl(0, "SnacksImageMath", { fg = "#ffffff" })
 
   -- Markdown's own inline text: `code` on the code background, and emphasis
-  -- bold and italic whatever the colorscheme does elsewhere.
+  -- bold, italic and underlined whatever the colorscheme does elsewhere.
   vim.api.nvim_set_hl(0, "@markup.raw.markdown_inline", { link = "NotedownCode" })
   vim.api.nvim_set_hl(0, "@markup.strong.markdown_inline", { bold = true })
   vim.api.nvim_set_hl(0, "@markup.italic.markdown_inline", { italic = true })
+  vim.api.nvim_set_hl(0, "@markup.underline.markdown_inline", { underline = true })
 end
 
 function M.setup()

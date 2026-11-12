@@ -35,7 +35,7 @@ Sixth level
 
 ────────────────────────────────────────────────────────────────────────────────
 
-Some bold, italic, **not bold**, __not italic__, code and highlighted
+Some bold, italic, **not bold**, underlined, code and highlighted
 text.
 Not highlighted: ==in code== and bold ==inside== bold.
 Some struck text, ~~not struck~~, a —— dash and --help.

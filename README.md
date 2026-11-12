@@ -18,6 +18,7 @@ Early development: expect changes.
 | `-` `1.` `>` `---`                               | bullets, numbers, quote bars, a line                        |
 | `[x]` `[-]`                                      | a checked and an unchecked box (also after `-`)             |
 | `*bold*` `_italic_` `==highlight==` `--struck--` | bold, italic, highlighted, struck through                   |
+| `__underline__`                                  | underlined                                                  |
 | `![caption](picture.png)`                        | the picture, centered, with its caption                     |
 | `[^label]`                                       | a numbered footnote (below)                                 |
 | `--` `"quotes"` `1/2` `(c) 2026`                 | — “quotes” ½ ©                                              |
@@ -37,7 +38,7 @@ undoes the edit and the change to the footnotes together).
 
 Markdown syntax the format replaces does nothing: `> [!NOTE]` callouts,
 ```` ``` ```` code blocks, `$$` math, setext headings, `**bold**`,
-`__bold__`, `~~struck~~` and `[ ]` boxes. Tables show as typed.
+`~~struck~~` and `[ ]` boxes. Tables show as typed.
 
 ## Commands
 
