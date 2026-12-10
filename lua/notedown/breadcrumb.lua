@@ -1,8 +1,9 @@
 -- A breadcrumb at the top of markdown windows (the winbar): the note's name,
 -- then the headings above where the cursor is, each in its heading color, and
--- on the right which section of how many and how far through the note:
+-- on the right which section of how many, how far through the note, and how
+-- many columns the text has (and of how many, with :setwidth on; width.lua):
 --
---   󰈙 ch1  ›  1.1 Information is Bits  ›  Bits and bytes          2/4 · 38%
+--   󰈙 ch1  ›  1.1 Information is Bits  ›  Bits and bytes   2/4 · 38% · 120 cols
 --
 -- Long titles are cut short with … so it always fits.
 
@@ -37,7 +38,10 @@ function M.render()
   if name == "" then name = "[No Name]" end
   local left = " 󰈙 " .. name
   local lines = math.max(1, vim.api.nvim_buf_line_count(buf))
-  local right = ("%s/%d · %d%% "):format(index or 0, #list, math.floor((row + 1) / lines * 100 + 0.5))
+  local width = require("notedown.width")
+  local text, full = width.columns(win)
+  local cols = width.width > 0 and ("%d of %d cols"):format(text, full) or ("%d cols"):format(text)
+  local right = ("%s/%d · %d%% · %s "):format(index or 0, #list, math.floor((row + 1) / lines * 100 + 0.5), cols)
 
   -- Shorten the longest title until everything fits.
   local titles = vim.tbl_map(function(h) return h.text end, path)

@@ -287,6 +287,12 @@ function M.everywhere(buf, on)
   if not state then return end
   state.everywhere = on
   M.request(buf)
+  require("notedown.images").update(buf)
+end
+
+-- Whether the cursor's line is rendered too (reading mode).
+function M.renders_cursor(buf)
+  return buffers[buf] ~= nil and buffers[buf].everywhere == true
 end
 
 -- Raw reading mode: nothing rendered, images included.

@@ -61,8 +61,12 @@ local function enter(raw)
     win = {
       -- Given as a function: snacks shows a "zoom" label in the top right of a
       -- window whose width is literally 0 (full width), but not of one whose
-      -- width comes from a function, even one giving 0.
-      width = function() return M.WIDTH end,
+      -- width comes from a function, even one giving 0. The width set with
+      -- :setwidth (width.lua) wins.
+      width = function()
+        local set = require("notedown.width").width
+        return set > 0 and set or M.WIDTH
+      end,
       min_width = M.MIN,
       backdrop = { blend = 0, transparent = false },
       wo = { number = false, relativenumber = false, signcolumn = "no",

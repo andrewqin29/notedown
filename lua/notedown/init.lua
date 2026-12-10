@@ -18,6 +18,7 @@
 --   toc             gO or :toc, a table of contents popup
 --   help            :help or F1, what to write and the commands
 --   reading         :read, reading mode, and :raw, raw reading mode
+--   width           :setwidth, a fixed width for notes
 
 local M = {}
 
@@ -35,13 +36,17 @@ end
 
 -- Lowercase commands for markdown: nvim only allows commands of your own that
 -- start with a capital, so :read, :raw, :toc, :help and :h typed on their own
--- are turned into :Read, :Raw, :Toc and :Help when you press Enter. With anything after
--- them they're nvim's own: :read file puts its text below the cursor, :help
--- topic opens nvim's help.
+-- are turned into :Read, :Raw, :Toc and :Help when you press Enter, and
+-- :setwidth (with or without a number) into :Setwidth. With anything after
+-- them the others are nvim's own: :read file puts its text below the cursor,
+-- :help topic opens nvim's help.
 local LOWERCASE = { read = "Read", raw = "Raw", toc = "Toc", help = "Help", h = "Help" }
 
 local function lowercase()
-  local command = vim.fn.getcmdtype() == ":" and LOWERCASE[vim.fn.getcmdline()]
+  local line = vim.fn.getcmdtype() == ":" and vim.fn.getcmdline() or ""
+  local command = LOWERCASE[line]
+  local width = line:match("^setwidth%s*(%d*)$")
+  if width then command = vim.trim("Setwidth " .. width) end
   if command and (vim.bo.filetype == "markdown" or require("notedown.reading").active()) then
     return "<C-u>" .. command .. "<CR>"
   end
@@ -64,6 +69,7 @@ function M.setup()
   require("notedown.render").setup()
   require("notedown.breadcrumb").setup()
   require("notedown.reading").setup()
+  require("notedown.width").setup()
 
   vim.api.nvim_create_autocmd("FileType", {
     group = vim.api.nvim_create_augroup("notedown", { clear = true }),

@@ -17,6 +17,10 @@ COMMANDS                                                    *notedown-commands*
 :raw                Toggle raw reading mode: reading mode with nothing
                     rendered, the note as typed. `:read` and `:raw`
                     switch between the two.                         *:Raw*
+:setwidth {n}       Keep notes' text {n} columns wide (or the screen's width,
+                    if less), centered, with empty windows either side while
+                    the note is the only window. `:setwidth 0` fills the
+                    window again; `:setwidth` alone says the width. *:Setwidth*
 :Notedown           Toggle rendering.                               *:Notedown*
 
 ==============================================================================

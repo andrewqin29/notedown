@@ -23,6 +23,10 @@ Early development: expect changes.
 | `[^label]`                                       | a numbered footnote (below)                                 |
 | `--` `"quotes"` `1/2` `(c) 2026`                 | — “quotes” ½ ©                                              |
 
+Callouts can hold other blocks, callouts too: each `<<` closes the innermost
+block still open, so a formula in a note is `>> note`, its text, `>> latex`,
+the formula, `<<`, then `<<`.
+
 Paragraphs are justified, a breadcrumb at the top of the window shows the
 headings above the cursor, and the line under the cursor shows as typed. In
 insert mode the whole block you're editing (paragraph, list, `>>` block)
@@ -38,7 +42,8 @@ undoes the edit and the change to the footnotes together).
 
 Markdown syntax the format replaces does nothing: `> [!NOTE]` callouts,
 ```` ``` ```` code blocks, `$$` math, setext headings, `**bold**`,
-`~~struck~~` and `[ ]` boxes. Tables show as typed.
+`~~struck~~`, `[ ]` boxes and `[x]` reference links (so `[G : H]` stays as
+typed). Tables show as typed.
 
 ## Commands
 
@@ -48,9 +53,11 @@ Markdown syntax the format replaces does nothing: `> [!NOTE]` callouts,
 | `:toc` or `gO`   | table of contents popup               |
 | `:read`          | toggle reading mode                   |
 | `:raw`           | toggle reading mode, nothing rendered |
+| `:setwidth 80`   | text 80 columns wide, centered        |
 | `:Notedown`      | toggle rendering                      |
 
-In a markdown file `:help` on its own is notedown's; `:help topic` is still
+`:setwidth 0` goes back to filling the window; the breadcrumb shows the
+text's width. In a markdown file `:help` on its own is notedown's; `:help topic` is still
 nvim's help.
 
 ## Install

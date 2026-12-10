@@ -31,6 +31,7 @@ local SECTIONS = {
     { ":toc  gO", "table of contents: Enter jumps, q closes" },
     { ":read", "reading mode: Esc leaves" },
     { ":raw", "reading mode, nothing rendered" },
+    { ":setwidth 80", "text 80 columns wide, centered; 0 fills the window" },
     { ":Notedown", "rendering off and on" },
     { ":help  F1", "this help; :help topic for nvim's" },
   },

@@ -142,8 +142,7 @@ end
 
 -- The bullet and box hidden, and the list's indent and the icon drawn in
 -- their place; the space after the box stays, so the text starts as far in as
--- after a bullet. (Hidden, not drawn over: markdown reads [-] as a link and
--- hides its brackets itself.)
+-- after a bullet.
 local function checkbox(buf, marker, checked, add)
   local text = vim.treesitter.get_node_text(marker, buf)
   local row, col, end_row, end_col = marker:range()
@@ -239,7 +238,34 @@ function M.strikes(text)
   return list
 end
 
--- ==highlights== and --strikethroughs--: the marks hidden, the text colored.
+-- Each __text__ in the text, as { from, to } (bytes as in M.strikes), by
+-- markdown's rules for _: the opening __ right before the text and not after a
+-- letter, digit or _, the closing one right after it and not before one, and
+-- no __ in the text; all on one line. Markdown's parser reads most of these
+-- itself (queries.lua underlines those, and their marks aren't plain text, so
+-- inline_marks leaves them), but not one ending in a digit ("__1, 3 or 9__").
+function M.underlines(text)
+  local list = {}
+  local start = 1
+  while true do
+    local from = text:find("__[^%s_]", start)
+    if not from then break end
+    start = from + 2
+    if not text:sub(from - 1, from - 1):match("[%w_]") then
+      local close = text:find("__", from + 2, true)
+      if close and not text:sub(from, close):find("\n")
+          and not text:sub(close - 1, close - 1):match("[%s_]")
+          and not text:sub(close + 2, close + 2):match("[%w_]") then
+        list[#list + 1] = { from, close + 2 }
+        start = close + 2
+      end
+    end
+  end
+  return list
+end
+
+-- ==highlights==, --strikethroughs-- and the __underlines__ markdown's parser
+-- missed: the marks hidden, the text colored.
 local function inline_marks(buf, scan, node, add)
   local text = vim.treesitter.get_node_text(node, buf)
   local start_row, start_col = node:range()
@@ -258,6 +284,7 @@ local function inline_marks(buf, scan, node, add)
   end
   for from, to in text:gmatch("()==[^=]+==()") do mark(from, to, "NotedownHighlight") end
   for _, strike in ipairs(M.strikes(text)) do mark(strike[1], strike[2], "NotedownStrikethrough") end
+  for _, under in ipairs(M.underlines(text)) do mark(under[1], under[2], "@markup.underline.markdown_inline") end
 end
 
 function M.marks(buf, scan, add)

@@ -43,15 +43,15 @@ never closed, so not a block
 0:2  to 0:7  inline "󰋽 Note":NotedownNote  conceal ""
 1:0  inline "▋ ":NotedownNote
 1:0  line_hl NotedownNoteBg
-1:0  win_col "▋":NotedownNote  win_col 0  repeat
+1:0  win_col "▋ ":NotedownNote  win_col 0  repeat
 2:0  inline "▋ ":NotedownNote
 2:0  to 2:2  overlay "":NotedownBullet
-2:0  win_col "▋":NotedownNote  win_col 0  repeat
+2:0  win_col "▋ ":NotedownNote  win_col 0  repeat
 2:0  line_hl NotedownNoteBg
 2:0  inline "  "
 3:0  inline "▋ ":NotedownNote
 3:0  to 3:2  overlay "":NotedownBullet
-3:0  win_col "▋":NotedownNote  win_col 0  repeat
+3:0  win_col "▋ ":NotedownNote  win_col 0  repeat
 3:0  line_hl NotedownNoteBg
 3:0  inline "  "
 4:0  inline "  "
@@ -61,14 +61,14 @@ never closed, so not a block
 6:2  to 6:25  inline "󰌶 Keyboard shortcuts":NotedownTip  conceal ""
 7:0  inline "▋ ":NotedownTip
 7:0  line_hl NotedownTipBg
-7:0  win_col "▋":NotedownTip  win_col 0  repeat
+7:0  win_col "▋ ":NotedownTip  win_col 0  repeat
 8:0  to 8:2  conceal_lines
 10:0  line_hl NotedownImportantBg
 10:0  overlay "▋ ":NotedownImportant
 10:2  to 10:12  inline "󰅾 Important":NotedownImportant  conceal ""
 11:0  inline "▋ ":NotedownImportant
 11:0  line_hl NotedownImportantBg
-11:0  win_col "▋":NotedownImportant  win_col 0  repeat
+11:0  win_col "▋ ":NotedownImportant  win_col 0  repeat
 12:0  to 12:2  conceal_lines
 14:0  overlay "  ":NotedownCodeLabel
 14:0  to 18:0  

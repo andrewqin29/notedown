@@ -129,12 +129,49 @@ local function cover_marker(placement, closing)
       id = id,
       virt_text = { { "  " } },
       virt_text_pos = "overlay",
+      hl_mode = "combine", -- on the line's background (a callout's tint)
       priority = 10002,
     })
   elseif id then
     pcall(vim.api.nvim_buf_del_extmark, placement.buf, marker_ns, id)
     markers[placement.id] = nil
   end
+end
+
+-- An image in a callout: on the callout's tint, which shows through where the
+-- image is clear, and the lines it adds below its text starting with the
+-- callout's bars, as the text's lines do.
+local function in_callout(placement, extmarks)
+  local range = placement.opts.range
+  if not range then return extmarks end
+  local blocks = require("notedown.blocks")
+  local callouts = blocks.callouts(blocks.scan(placement.buf), range[1] - 1)
+  if #callouts == 0 then return extmarks end
+  local tint = callouts[#callouts].kind.bg
+  local bars = blocks.BAR_WIDTH * #callouts
+  for _, extmark in ipairs(extmarks) do
+    if extmark.virt_text then extmark.hl_mode = "combine" end
+    if extmark.virt_lines then
+      extmark.virt_lines = vim.tbl_map(function(chunks)
+        local line = {}
+        for _, callout in ipairs(callouts) do line[#line + 1] = { blocks.BAR .. " ", callout.kind.fg } end
+        for i, chunk in ipairs(chunks) do
+          local text, hl = chunk[1], chunk[2]
+          -- (the bars take the first columns of the padding before the image)
+          if i == 1 and not hl then text = text:sub(bars + 1) end
+          if type(hl) == "table" then
+            hl = { tint, unpack(hl) }
+          else
+            hl = hl and { tint, hl } or tint
+          end
+          line[#line + 1] = { text, hl }
+        end
+        line[#line + 1] = { (" "):rep(vim.o.columns), tint }
+        return line
+      end, extmark.virt_lines)
+    end
+  end
+  return extmarks
 end
 
 -- The window column that centers an image, or nil to leave it: for one with
@@ -293,7 +330,7 @@ function M.setup()
 
   -- What snacks finds in a note: its pictures and inline math, the >> latex
   -- and >> mermaid blocks, and the # and ## headings outside fences and >>
-  -- blocks, but not the one the cursor is on.
+  -- blocks, but not the one the cursor is on (outside reading mode).
   local doc = require("snacks.image.doc")
   local find = doc.find
   doc.find = function(buf, cb, opts)
@@ -305,7 +342,8 @@ function M.setup()
         local from, to = opts and opts.from, opts and opts.to
         matches = own_matches(buf, matches)
         vim.list_extend(matches, block_matches(buf, scan, from, to))
-        local cursor = buf == vim.api.nvim_get_current_buf() and vim.api.nvim_win_get_cursor(0)[1]
+        local cursor = buf == vim.api.nvim_get_current_buf() and not require("notedown.render").renders_cursor(buf)
+          and vim.api.nvim_win_get_cursor(0)[1]
         editing[buf] = nil
         for _, heading in ipairs(require("notedown.heading_images").matches(scan, from, to, window_width(buf))) do
           if heading.pos[1] == cursor then
@@ -348,6 +386,7 @@ function M.setup()
   --   ones within a line of text stay put
   -- * put a picture's alt text under it as a caption, centered
   -- * keep a picture shown below its line while the cursor is on it
+  -- * in a callout, draw it on the callout's tint, after its bars
   local render = placement._render
   placement._render = function(self, extmarks)
     local type = self.opts.type
@@ -372,11 +411,11 @@ function M.setup()
     if type == "image" and self.hidden then
       -- drawn as if shown, so snacks doesn't blank it
       self.hidden = false
-      render(self, below(self, extmarks))
+      render(self, in_callout(self, below(self, extmarks)))
       self.hidden = true
       return
     end
-    render(self, extmarks)
+    render(self, in_callout(self, extmarks))
     cover_marker(self)
   end
   local close = placement.close

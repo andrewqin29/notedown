@@ -7,6 +7,10 @@
 --   (c) 2026      ©    (only before a year, so lists of (a), (b), (c) stay)
 --   Acme(r)       ®    (only right after a word)
 --   (tm)          ™
+--   ⟸ ⟹ ⟺ ⟼      ⇐ ⇒ ⇔ ↦  (the long arrows, as typed or pasted: few
+--                       monospace fonts have them, and the terminal's
+--                       fallback draws them two columns wide in the one
+--                       column they're given, over the next character)
 --
 -- Everything is drawn in exactly the columns the typed text takes: hiding
 -- characters would leave nvim wrapping the line as if they were still there,
@@ -25,6 +29,7 @@ local M = {}
 
 local SUPERSCRIPT = { "⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹" }
 local SUBSCRIPT = { "₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉" }
+local ARROWS = { ["⟸"] = "⇐", ["⟹"] = "⇒", ["⟺"] = "⇔", ["⟼"] = "↦" }
 
 -- Byte ranges of `code`, $math$ and <html> in a line, to leave alone.
 local function protected(line)
@@ -112,6 +117,11 @@ local function replacements(line)
   end
   for pos in line:gmatch("()%([tT][mM]%)") do put(pos, 4, "™   ") end
 
+  -- Long arrows, as their one-column forms.
+  for pos, arrow in line:gmatch("()(\226\159[\184-\188])") do
+    if ARROWS[arrow] then put(pos, #arrow, ARROWS[arrow]) end
+  end
+
   return out
 end
 
@@ -128,12 +138,23 @@ function M.smarten(text)
 end
 
 -- Marks for render.lua. Not in fences or lines that aren't markdown (scan,
--- blocks.lua).
+-- blocks.lua), or indented code: a line indented 4 or more that isn't in a
+-- list (in one, it's a nested item or more of an item's text). A list runs
+-- from an item until a line that's not indented after a blank one.
 function M.marks(scan, add)
+  local in_list, blank_before = false, true
   for i, line in ipairs(scan.lines) do
     local row = i - 1
-    if not scan.fenced[row] and not scan.verbatim[row] and line:find("[%-\"'/%(]")
-        and not line:match("^[%s|:%-]+$") and not line:match("^    ") then
+    local blank = not line:find("%S")
+    if line:match("^%s*[-*+]%s") or line:match("^%s*%d+[.)]%s") then
+      in_list = true
+    elseif not blank and blank_before and not line:match("^%s") then
+      in_list = false
+    end
+    blank_before = blank
+    local code = line:match("^    ") and not in_list
+    if not scan.fenced[row] and not scan.verbatim[row] and (line:find("[%-\"'/%(]") or line:find("\226\159", 1, true))
+        and not line:match("^[%s|:%-]+$") and not code then
       for _, r in ipairs(replacements(line)) do
         add(row, r[1] - 1, true, {
           end_col = r[1] - 1 + r[2],

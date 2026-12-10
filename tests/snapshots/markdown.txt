@@ -40,7 +40,7 @@ text.
 Not highlighted: ==in code== and bold ==inside== bold.
 Some struck text, ~~not struck~~, a —— dash and --help.
 
-▋ !NOTE
+▋ [!NOTE]
 ▋ a plain quote: callouts are >> blocks
 
 ```python

@@ -149,8 +149,8 @@ local function plan(line, width)
 end
 
 -- Marks for render.lua. Not in fences, lines that aren't markdown or boxed
--- blocks (scan, blocks.lua). A line in a >> note block starts 2 columns in on every screen
--- line, after its bar, and its added spaces are on the block's tint.
+-- blocks (scan, blocks.lua). A line in a >> note block starts after its bars on every
+-- screen line, and its added spaces are on the block's tint.
 function M.marks(buf, scan, add)
   local win = require("notedown.window")(buf)
   if not win or not vim.wo[win].wrap or not vim.wo[win].linebreak then return end
@@ -161,7 +161,7 @@ function M.marks(buf, scan, add)
   for i, line in ipairs(scan.lines) do
     local row = i - 1
     local note = scan.note[row]
-    local indent = note and 2 or 0
+    local indent = scan.indent[row] or 0
     if not scan.fenced[row] and not scan.verbatim[row] and not scan.box[row] and eligible(line)
         and vim.api.nvim_strwidth(line) > width - indent - 1 then
       for _, space in ipairs(plan(line, width - indent)) do

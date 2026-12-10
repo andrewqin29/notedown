@@ -9,6 +9,9 @@
 --   **x**            plain text, its marks showing
 --   [ ] and [X]      ([-] and [x])  plain text
 --   ~~x~~            (--x--)  plain text too
+--   [x] [x][] [x][y] plain text, brackets showing: markdown reads these as
+--                    links only when the note has a "[x]: url" line, which
+--                    its parser can't check, so math like [G : H] was one
 --
 -- and emphasis is *bold*, _italic_ and __underlined__ (markdown reads * and _
 -- both as italic, and ** and __ both as bold).
@@ -50,6 +53,10 @@ local EMPHASIS = [[
 (emphasis (emphasis_delimiter) @conceal (#set! conceal ""))
 (strong_emphasis (emphasis_delimiter) @conceal (#eq? @conceal "_") (#set! conceal ""))
 ((code_span_delimiter) @conceal (#set! conceal ""))
+
+; Link text, of [text](url) links and pictures only (not [x] and the like).
+(inline_link [(link_text) (link_title)] @markup.link.label)
+(image (image_description) @markup.link.label)
 ]]
 
 function M.setup()
@@ -70,13 +77,19 @@ function M.setup()
     -- Code in a fence highlighted as its language.
     "%(fenced_code_block%s*%(info_string%s*%(language%) @injection%.language%)%s*%(code_fence_content%) @injection%.content%)",
   }))
-  -- The emphasis rules, and the conceal rule they share with code spans (put
-  -- back in EMPHASIS, without emphasis in **x**).
+  -- The emphasis and link rules, and the conceal rule emphasis shares with
+  -- code spans (put back in EMPHASIS, without emphasis in **x**).
   local inline = without("markdown_inline", "highlights", {
     "%(emphasis%) @markup%.italic%s*\n",
     "%(strong_emphasis%) @markup%.strong%s*\n",
     "%(strikethrough%) @markup%.strikethrough%s*\n",
     "%(%[%s*%(code_span_delimiter%)%s*%(emphasis_delimiter%)%s*%] @conceal%s*%(#set! conceal \"\"%)%)",
+    -- Link text colored for every kind of link (put back in EMPHASIS for
+    -- [text](url) and pictures), and [x] [x][] [x][y] links' brackets hidden.
+    "%[%s*%(link_label%)%s*%(link_text%)%s*%(link_title%)%s*%(image_description%)%s*%] @markup%.link%.label",
+    "%(full_reference_link%s*%[.-%] @markup%.link%s*%(#set! conceal \"\"%)%)",
+    "%(collapsed_reference_link%s*%[.-%] @markup%.link%s*%(#set! conceal \"\"%)%)",
+    "%(shortcut_link%s*%[.-%] @markup%.link%s*%(#set! conceal \"\"%)%)",
   })
   set("markdown_inline", "highlights", inline and (inline .. "\n" .. EMPHASIS))
 end
