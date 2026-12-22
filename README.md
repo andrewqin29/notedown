@@ -183,7 +183,7 @@ highlight groups (`lua/notedown/highlights.lua`) that a colorscheme can set.
 
 ## Themes
 
-`:theme` lists color themes for notes in the middle of the screen: `j` and `k` show each
+`:theme` (or `:themes`) lists color themes for notes in the middle of the screen: `j` and `k` show each
 one on the note, `Enter` keeps it, and `Esc` goes back. `:theme winter` turns one on
 directly. Only notes change, not the rest of Neovim, and the one you keep is on again
 the next time. They are Default (your colorscheme's colors), Winter, Spring, Summer,

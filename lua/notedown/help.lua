@@ -43,7 +43,7 @@ local SECTIONS = {
     { ":read", "reading mode: Esc leaves" },
     { ":raw", "reading mode, nothing rendered" },
     { ":setwidth 80", "text 80 columns wide, centered; 0 fills the window" },
-    { ":theme  :theme winter", "colors for notes: j/k to look, Enter keeps, Esc goes back" },
+    { ":theme  :theme winter", "(or :themes) colors for notes: j/k to look, Enter keeps, Esc goes back" },
     { ":Notedown", "rendering off and on" },
     { ":help  F1", "this help; :help topic for nvim's" },
   },

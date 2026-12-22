@@ -260,16 +260,18 @@ function M.setup()
       cursor()
     end,
   })
-  vim.api.nvim_create_user_command("Theme", function(opts)
-    if opts.args == "" then M.open() else M.set(opts.args) end
-  end, {
-    nargs = "?",
-    desc = "Pick a theme for notes",
-    complete = function(start)
-      local names = vim.tbl_map(function(entry) return entry.id end, M.list())
-      return vim.tbl_filter(function(name) return vim.startswith(name, start:lower()) end, names)
-    end,
-  })
+  for _, name in ipairs({ "Theme", "Themes" }) do
+    vim.api.nvim_create_user_command(name, function(opts)
+      if opts.args == "" then M.open() else M.set(opts.args) end
+    end, {
+      nargs = "?",
+      desc = "Pick a theme for notes",
+      complete = function(start)
+        local names = vim.tbl_map(function(entry) return entry.id end, M.list())
+        return vim.tbl_filter(function(id) return vim.startswith(id, start:lower()) end, names)
+      end,
+    })
+  end
 end
 
 return M

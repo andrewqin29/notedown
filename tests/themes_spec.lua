@@ -127,6 +127,11 @@ t.test(":theme lists them: moving shows one, Esc goes back, Enter keeps", functi
     t.eq({ themes.current, saved(), vim.bo.filetype }, { "winter", "winter", "notedown" })
     t.keys(":theme nord<CR>")
     t.eq({ themes.current, saved() }, { "nord", "nord" })
+    t.keys(":themes winter<CR>")
+    t.eq(themes.current, "winter", ":themes is the same")
+    t.keys(":themes<CR>")
+    t.eq(vim.bo.filetype, "notedown_themes")
+    t.keys("<Esc>")
   end)
 end)
 
