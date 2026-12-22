@@ -401,3 +401,8 @@ t.test("==text== only with its marks against it", function()
   t.open({ "if a == b and c == d, a==b and c==d, ==yes==" })
   t.eq(t.body()[1], "if a == b and c == d, a==b and c==d, yes")
 end)
+
+t.test("a callout's title shows its marks as they are in text", function()
+  t.open({ ">> note A *bold* `code` title", "x", "<<" })
+  t.ok(t.body()[1]:find("A bold code title", 1, true), t.body()[1])
+end)

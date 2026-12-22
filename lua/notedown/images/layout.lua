@@ -112,6 +112,8 @@ end
 --   callouts       the ones it's in
 --   tinted         whether its line has a background, a callout's or a heading's
 --   hidden         whether its text shows instead, the cursor being on it
+--   caption        what gives a picture's caption in lines of at most some width: each its
+--                  virtual text and width
 function M.marks(item, at)
   local marks = {}
   local function add(row, col, opts)
@@ -145,8 +147,15 @@ function M.marks(item, at)
     below[#below + 1] = { { spaces(offset) }, { rows[r], at.group } }
   end
   if item.caption and #below > 0 then
-    for _, line in ipairs(convert.wrap(item.caption, math.max(1, math.floor(at.columns * CAPTION_WIDTH)))) do
-      below[#below + 1] = { { spaces(center(vim.api.nvim_strwidth(line))) }, { line, "NotedownImageCaption" } }
+    local most = math.max(1, math.floor(at.columns * CAPTION_WIDTH))
+    if at.caption then
+      for _, line in ipairs(at.caption(most)) do
+        below[#below + 1] = vim.list_extend({ { spaces(center(line[2])) } }, line[1])
+      end
+    else
+      for _, line in ipairs(convert.wrap(item.caption, most)) do
+        below[#below + 1] = { { spaces(center(vim.api.nvim_strwidth(line))) }, { line, "NotedownImageCaption" } }
+      end
     end
   end
   if at.hidden and not stays then below = vim.tbl_map(function() return { { "" } } end, below) end

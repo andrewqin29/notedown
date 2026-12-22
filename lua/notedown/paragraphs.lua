@@ -108,6 +108,25 @@ local function words(list, fit)
   return out
 end
 
+-- Pieces (pieces.lua) of a text in lines of at most that many columns: each its pieces, and
+-- its width.
+function M.lines(list, columns)
+  local out = {}
+  for n, line in ipairs(justify.break_lines(words(list, columns), columns, true)) do
+    local shown, width = {}, 0
+    for k, word in ipairs(line) do
+      vim.list_extend(shown, word.pieces)
+      width = width + word.w
+      if k < #line and word.gap > 0 then
+        shown[#shown + 1] = { (" "):rep(word.gap), word.space }
+        width = width + word.gap
+      end
+    end
+    out[n] = { shown, width }
+  end
+  return out
+end
+
 -- A line as it shows, in lines of at most that many columns.
 local function wrap(line, columns, marks, formulas, picture)
   local start = 0

@@ -195,7 +195,7 @@ function Page:callout(block)
       block.rest ~= "" and ' <span class="name">' .. self:words(block.rest, { color = kind.fg }) .. "</span>" or "",
       block.number and ('<span class="number">(%s)</span>'):format(block.number) or "")
   else
-    local title = block.title ~= "" and line:find(block.title, 1, true)
+    local title = block.title ~= "" and #line:gsub("%s+$", "") - #block.title + 1
     head = ('<div class="head" style="color:%s">%s %s</div>'):format(hex(highlights.get(kind.fg).fg), kind.icon,
       title and self:text({ { block.first, title - 1, #line } }, { kind = kind }) or escape(kind.title))
   end
@@ -266,7 +266,7 @@ function Page:paragraph(slices, at, tag)
       if item.type == "picture" then
         local asset = self.asset(item.source)
         figures[#figures + 1] = self:display(item.source, { slice[1], slice[1] }, at)
-          .. (item.caption and asset and not asset.problem and ('<div class="caption" style="%s">%s</div>'):format(css({ "NotedownImageCaption" }), escape(item.caption)) or "")
+          .. (item.caption and asset and not asset.problem and ('<div class="caption" style="%s">%s</div>'):format(css({ "NotedownImageCaption" }), self:words(item.caption, { color = "NotedownImageCaption" })) or "")
         alone = alone or only
       elseif only and item.source.kind == "latex" then
         figures[#figures + 1] = self:display(item.source, { slice[1], slice[1] }, at)

@@ -488,8 +488,9 @@ function M.highlights(kind, code)
   return highlighted((kind.parser or "") .. "\n" .. kind.code .. "\n" .. table.concat(code, "\n"))
 end
 
--- Called by render.lua on every render.
-function M.marks(buf, scan, add)
+-- Called by render.lua on every render. pictures(row, color) gives what shows math on the
+-- row (pieces.lua).
+function M.marks(buf, scan, add, pictures)
   local lines = scan.lines
   set_list_pattern(buf, scan)
   require("notedown.theorems").list(buf, scan)
@@ -567,8 +568,14 @@ function M.marks(buf, scan, add)
       -- The diagram, video or typeset formulas go over the block (images/);
       -- without images the source just shows.
     else
-      local title = { { (kind.icon or "") .. " " .. (block.title ~= "" and block.title or kind.title or ""), kind.fg } }
-      if kind.theorem then
+      local title = { { (kind.icon or "") .. " " .. (kind.title or ""), kind.fg } }
+      local first = lines[block.first + 1]
+      local at = not kind.theorem and block.title ~= "" and #first:gsub("%s+$", "") - #block.title + 1
+      if at then
+        local pieces = require("notedown.pieces")
+        local shown = pieces.render(first, at, #first, {}, pieces.math(first), pictures(block.first, kind.fg), kind.fg)
+        title = pieces.on_tint(kind, vim.list_extend({ { kind.icon .. " ", kind.fg } }, vim.tbl_map(pieces.chunk, shown)))
+      elseif kind.theorem then
         title = { { " " .. block.tag .. " ", "NotedownTheoremTag" }, { " ", hl }, { block.rest, "NotedownTheoremTitle" } }
       end
       -- The bar and title in the kind's color on its tint, which is behind the

@@ -171,10 +171,10 @@ function M.start(buf) used[buf], far[buf], colors[buf], epochs[buf] = {}, {}, ma
 
 -- What gives the piece that shows math on the row, in a window with that many
 -- columns: nil while it's being made, after which again is called. Far from the
--- window (near says if it is) only math made before shows.
-function M.pictures(buf, row, columns, near, again)
+-- window (near says if it is) only math made before shows. color is a highlight group for it.
+function M.pictures(buf, row, columns, near, again, color)
   return function(tex)
-    local source = { kind = "inline", text = tex }
+    local source = { kind = "inline", text = tex, color = color }
     local image, stands_in
     if near(row) then
       image, stands_in = store.get(source, columns, again)

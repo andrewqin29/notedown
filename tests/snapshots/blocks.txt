@@ -59,7 +59,7 @@ never closed, so not a block
 5:0  win_col "▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔":NotedownNoteEdge  win_col 0
 6:0  line_hl NotedownTipBg
 6:0  overlay "▋ ":NotedownTip
-6:2  to 6:25  inline "󰌶 Keyboard shortcuts":NotedownTip  conceal ""
+6:2  to 6:25  inline "󰌶 ":NotedownTip "Keyboard shortcuts":NotedownTip  conceal ""
 7:0  inline "▋ ":NotedownTip
 7:0  line_hl NotedownTipBg
 7:0  win_col "▋ ":NotedownTip  win_col 0  repeat

@@ -175,8 +175,29 @@ local function beside(scan, item)
   return before, blank(item.last + 1)
 end
 
+-- What gives a picture's caption, its *bold*, math and so on as they show (layout.lua's
+-- caption). Its math's images are put in drawn.math.
+local function caption(item, drawn, size, redraw)
+  drawn.math = {}
+  if not item.caption or item.type ~= "picture" then return nil end
+  local pieces = require("notedown.pieces")
+  local group = "NotedownImageCaption"
+  local function picture(tex)
+    local image = store.get({ kind = "inline", text = tex, color = group }, size.columns, redraw)
+    if image.state ~= "ready" then return nil end
+    local width, height = store.size(image, math.min(size.columns, layout.MAX), 1, true)
+    table.insert(drawn.math, { image, width, height })
+    return { layout.placeholders(width, height)[1], { store.show(image, width, height) }, width, image = true }
+  end
+  local shown = pieces.render(item.caption, 1, #item.caption, {}, pieces.math(item.caption), picture, group)
+  return function(most)
+    return vim.tbl_map(function(line) return { vim.tbl_map(pieces.chunk, line[1]), line[2] } end,
+      require("notedown.paragraphs").lines(shown, most))
+  end
+end
+
 -- Put the item's marks in the buffer, in place of the ones drawn before.
-local function put(buf, item, drawn, lines, callouts, size, before_shows, after_shows)
+local function put(buf, item, drawn, lines, callouts, size, before_shows, after_shows, redraw)
   local bars = blocks.BAR_WIDTH * #callouts
   -- The widest line's width, how many lines from the first fit in the window, and
   -- the rows they all take.
@@ -207,6 +228,7 @@ local function put(buf, item, drawn, lines, callouts, size, before_shows, after_
     callouts = callouts,
     tinted = #callouts > 0 or item.source.color ~= nil,
     hidden = drawn.hidden,
+    caption = caption(item, drawn, size, redraw),
   })
   local ids, rows = {}, {}
   for i, mark in ipairs(marks) do
@@ -246,6 +268,9 @@ end
 
 -- Whether the terminal has what's drawn, if it's an image.
 local function there(drawn)
+  for _, math in ipairs(drawn.math or {}) do
+    if not store.sent(unpack(math)) then return false end
+  end
   return drawn.image.state == "failed" or drawn.size and store.sent(drawn.image, unpack(drawn.size))
 end
 
@@ -302,7 +327,10 @@ function M.draw(buf, win)
     if image.state == "failed" then
       put_problem(buf, item, drawn, callouts, size)
     else
-      put(buf, item, drawn, lines, callouts, size, before, after)
+      put(buf, item, drawn, lines, callouts, size, before, after, function()
+        drawn.text = nil -- (math in its caption is made)
+        state.redraw()
+      end)
     end
     changed = true
   end
