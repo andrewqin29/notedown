@@ -85,10 +85,13 @@ local function wants(win)
 end
 
 -- The cursor is often white, in the terminal's color: on a light page it's in the text's.
+-- Not in the command line, which is in the colorscheme's colors.
 -- Only this is added to 'guicursor' and taken out of it: other plugins change it too.
 local CURSOR = "a:NotedownCursor"
 local function cursor()
-  local light = wants(vim.api.nvim_get_current_win()) and highlights.is_light(highlights.page())
+  local light = vim.api.nvim_get_mode().mode:sub(1, 1) ~= "c"
+    and wants(vim.api.nvim_get_current_win())
+    and highlights.is_light(highlights.page())
   local parts = vim.split(vim.o.guicursor, ",", { trimempty = true })
   if light == vim.list_contains(parts, CURSOR) then return end
   parts = vim.tbl_filter(function(part) return part ~= CURSOR end, parts)
@@ -115,6 +118,7 @@ end
 function M.popup(win)
   vim.w[win].notedown_popup = true
   M.window(win)
+  cursor()
 end
 
 -- The color around the column in reading mode.
@@ -253,13 +257,17 @@ function M.setup()
       if entry.id == saved[1] then show(entry) end
     end
   end
+  local group = vim.api.nvim_create_augroup("notedown.themes", { clear = true })
   vim.api.nvim_create_autocmd({ "BufWinEnter", "FileType", "WinNew", "WinEnter" }, {
-    group = vim.api.nvim_create_augroup("notedown.themes", { clear = true }),
+    group = group,
     callback = function()
       M.window(vim.api.nvim_get_current_win())
-      cursor()
+      -- (after it: for a buffer in no window, or another one, that isn't where the cursor is)
+      vim.schedule(cursor)
     end,
   })
+  vim.api.nvim_create_autocmd("CmdlineEnter", { group = group, callback = function() cursor() end })
+  vim.api.nvim_create_autocmd("CmdlineLeave", { group = group, callback = function() vim.schedule(cursor) end })
   for _, name in ipairs({ "Theme", "Themes" }) do
     vim.api.nvim_create_user_command(name, function(opts)
       if opts.args == "" then M.open() else M.set(opts.args) end

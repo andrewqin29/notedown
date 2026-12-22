@@ -170,3 +170,13 @@ t.test("a drawing is made in the colors it's exported in, not the theme on", fun
   has(sources[1], "\\color[HTML]{000000}")
   has(sources[1], "{darkgray}{HTML}{BFBFBF}")
 end)
+
+t.test("the box's cursor is dark on a light theme", function()
+  local themes = require("notedown.themes")
+  themes.set("print")
+  local ok, err = pcall(opened, function() t.ok(vim.o.guicursor:find("a:NotedownCursor$"), "in the box") end)
+  themes.set("default")
+  t.settle()
+  t.ok(not vim.o.guicursor:find("NotedownCursor"), "after")
+  if not ok then error(err, 0) end
+end)

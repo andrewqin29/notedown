@@ -103,9 +103,23 @@ t.test("the cursor is in the text's color on a light page, and nvim's own elsewh
     themes.set("paper")
     t.ok(vim.o.guicursor:find("a:NotedownCursor$"), "light")
     vim.cmd("vnew")
+    t.settle()
     t.eq(vim.o.guicursor, before, "another window")
     vim.cmd("wincmd p")
+    t.settle()
     t.ok(vim.o.guicursor:find("a:NotedownCursor$"), "back")
+    -- A buffer that isn't in the window.
+    vim.bo[vim.api.nvim_create_buf(false, true)].filetype = "other"
+    t.settle()
+    t.ok(vim.o.guicursor:find("a:NotedownCursor$"), "a buffer elsewhere")
+    -- The command line.
+    local typing
+    vim.keymap.set("c", "<F5>", function() typing = vim.o.guicursor end)
+    vim.api.nvim_feedkeys(vim.keycode(":<F5><Esc>"), "xt", false)
+    vim.keymap.del("c", "<F5>")
+    t.settle()
+    t.eq(typing, before, "the command line")
+    t.ok(vim.o.guicursor:find("a:NotedownCursor$"), "after it")
     -- What another plugin sets meanwhile stays, and what it takes out stays out.
     vim.o.guicursor = vim.o.guicursor .. ",a:Other"
     themes.set("winter")
