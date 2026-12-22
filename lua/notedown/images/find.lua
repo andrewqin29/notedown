@@ -126,6 +126,8 @@ local function pictures_and_math(buf, scan, add)
       local item = { first = first, last = last, col = col, end_col = end_col }
       if scan.verbatim[first] or scan.fenced[first] then
         -- (code)
+      elseif found.math and not scan.block[first] and scan.lines[first + 1]:find("^ ? ? ?##?%s") then
+        -- (a heading is an image itself, with math in it as typed)
       elseif found.picture then
         local address = vim.treesitter.get_node_text(found.address, buf)
         local alt = vim.trim(scan.lines[first + 1]:sub(col + 1):match("^!%[(.-)%]") or "")
@@ -135,10 +137,14 @@ local function pictures_and_math(buf, scan, add)
         add(item, address)
       else
         local text = vim.treesitter.get_node_text(found.math, buf)
-        local tex = text:match("^%$([^$].*)%$$")
-        if tex then
+        -- (no space inside the $s, so "$5 or $6" isn't math)
+        local tex = text:match("^%$([^$%s].*)%$$") or text:match("^%$([^$%s])%$$")
+        if tex and not tex:find("%s$") then
+          tex = vim.trim(tex:gsub("^`", ""):gsub("`$", ""))
+          local line = scan.lines[first + 1]
+          local in_text = first == last and (line:sub(1, col) .. line:sub(end_col + 1)):find("%S")
           item.type = "math"
-          item.source = { kind = "latex", text = "\\[" .. vim.trim(tex:gsub("^`", ""):gsub("`$", "")) .. "\\]" }
+          item.source = in_text and { kind = "inline", text = tex } or { kind = "latex", text = "\\[" .. tex .. "\\]" }
           add(item, text)
         end
       end

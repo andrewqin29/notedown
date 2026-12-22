@@ -13,6 +13,7 @@ local SECTIONS = {
     title = "Write",
     { ">> note … <<", "a callout (also tip, important, warning, caution)" },
     { ">> python … <<", "highlighted code (also c, cpp, java, rust, ocaml)" },
+    { "$\\phi: G \\to H$", "math in a line of text" },
     { ">> latex … <<", "typeset formulas, one per line" },
     { ">> mermaid … <<", "a diagram" },
     { ">> tikz … <<", "a TikZ drawing" },

@@ -1,6 +1,7 @@
 -- Making the PNG files that notes' images are shown from:
 --
 --   latex    typeset with pdflatex
+--   inline   math in a line of text, the same, on a canvas one row tall
 --   tikz     drawn with pdflatex and TikZ
 --   mermaid  drawn by mermaid-cli (mmdc), in white on black (assets/mermaid)
 --   heading  # or ## text drawn larger with ImageMagick, in the terminal's
@@ -104,19 +105,42 @@ local TIKZ = [[
 ]]
 
 -- Typeset text after the packages, as white as the formulas. partial: with an
--- error in it, whether what could be typeset is shown.
-local function typeset(packages, text, partial)
+-- error in it, whether what could be typeset is shown. draw(pdf, out) makes the
+-- PNG; by default, cropped to what's on the page.
+local function crop(pdf, out) return magick("-density", "192", pdf, "-trim", KEEP_DENSITY, out) end
+
+local function typeset(packages, text, partial, draw)
   local document = LATEX:format(packages, hex("NotedownMath"), text)
   return document, function(out, base)
     write(base .. ".tex", document)
     local command = { "pdflatex", "-interaction=nonstopmode", "-no-shell-escape", base .. ".tex" }
     local ok = run(command, M.CACHE)
     if not (ok or partial) or vim.fn.getfsize(base .. ".pdf") <= 0 then return false end
-    return magick("-density", "192", base .. ".pdf[0]", "-trim", KEEP_DENSITY, out)
+    return (draw or crop)(base .. ".pdf[0]", out)
   end
 end
 
 function kinds.latex(source) return typeset("", source.text, true) end
+
+-- Math in a line of text, as large as the text and on its baseline. A row of the
+-- terminal is LINE points of LaTeX's 12pt type, DEPTH of them below the baseline:
+-- so capitals are as tall as the terminal font's (0.73 of its size to 0.68). The
+-- canvas is one row by whole cells, for the terminal to show it unscaled; math
+-- taller than a row is shrunk to it.
+local LINE, DEPTH = 15.3, 3.3
+local STRUT = ("\\rule[-%.1fpt]{0pt}{%.1fpt}"):format(DEPTH, LINE)
+local SHARP = 2 -- pixels made for each on the screen
+
+function kinds.inline(source)
+  local cell = terminal.cell()
+  local width, height = math.floor(cell.width * SHARP + 0.5), math.floor(cell.height * SHARP + 0.5)
+  local document, make = typeset("", "\\hbox{" .. STRUT .. "$" .. source.text .. "$}", true, function(pdf, out)
+    return magick("-density", ("%.2f"):format(height * 72.27 / LINE), "-background", "none", pdf,
+      "-resize", "x" .. height .. ">", "-gravity", "center",
+      "-extent", ("%%[fx:ceil(w/%d)*%d]x%d"):format(width, width, height), out)
+  end)
+  return ("%d %d\n%s"):format(width, height, document), make
+end
 
 -- (half a drawing is a jumble: its source shows instead)
 function kinds.tikz(source) return typeset(TIKZ, source.text, false) end

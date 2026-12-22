@@ -95,6 +95,7 @@ end
 --   group          its placeholders' highlight group (store.lua)
 --   columns        the window's, for text
 --   wraps          whether its lines are wider than a window
+--   fits           whether its line, with what notedown adds, surely fits in one
 --   callouts       the ones it's in
 --   hidden         whether its text shows instead, the cursor being on it
 function M.marks(item, at)
@@ -138,7 +139,18 @@ function M.marks(item, at)
   end
 
   local whole = { end_row = item.last, end_col = item.end_col, conceal = "" }
-  if in_line then
+  if in_line and at.fits and at.width <= item.end_col - item.col then
+    -- Over the start of its text, the rest hidden: nvim wraps a line by its
+    -- hidden text too, and would count an image put in the line on top of it.
+    add(item.first, item.col, {
+      virt_text = { { rows[1], at.group } },
+      virt_text_pos = "overlay",
+      hl_mode = #at.callouts > 0 and "combine" or nil,
+      end_col = item.end_col,
+      invalidate = true,
+    })
+    add(item.first, item.col + at.width, { end_col = item.end_col, conceal = "" })
+  elseif in_line then
     whole.virt_text = { { rows[1], at.group } }
     whole.virt_text_pos = "inline"
     whole.virt_text_hide = true

@@ -18,7 +18,7 @@ M.LIMIT = 200 * 1024 * 1024
 local pid = vim.fn.getpid()
 local BASE = bit.lshift(bit.band(bit.bxor(pid, bit.rshift(pid, 5), bit.rshift(pid, 10)), 0x3ff), 14) + 8192
 
--- By key (convert.lua): { id, file, state, width, height, bytes, sent, used,
+-- By key (convert.lua): { id, file, kind, state, width, height, bytes, sent, used,
 -- waiting }. state is "making", "ready" or "failed"; width and height are in
 -- the screen's pixels; sent, once the terminal has it, its placements by
 -- number; used, when it was last shown; waiting, what to call once it's made.
@@ -69,7 +69,7 @@ function M.get(source, columns, made)
   local image = images[key]
   if not image then
     count = count + 1
-    image = { id = BASE + count % 8192, file = file, state = "making", used = 0, waiting = {} }
+    image = { id = BASE + count % 8192, file = file, kind = source.kind, state = "making", used = 0, waiting = {} }
     images[key] = image
     if make then
       make(function(ok)
@@ -88,9 +88,14 @@ end
 
 -- The image's size in cells: its own if that's within max_width by
 -- max_height, else the largest of its shape that is. In a line of text (inline)
--- a small one is made one row tall.
+-- a small one is made one row tall. Inline math is made for one row, and as wide
+-- as that makes it.
 function M.size(image, max_width, max_height, inline)
   local cell = terminal.cell()
+  if image.kind == "inline" then
+    local width = image.width / image.height * cell.height / cell.width
+    return math.max(1, math.min(max_width, math.floor(width + 0.5))), 1
+  end
   -- (a hair less, so a whole number of cells isn't rounded up to one more)
   local width = math.max(1, math.ceil(image.width / cell.width - 0.001))
   local height = math.max(1, math.ceil(image.height / cell.height - 0.001))

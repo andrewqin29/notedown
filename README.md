@@ -11,6 +11,7 @@ Early development: expect changes.
 | `>> note` … `<<`                                 | a callout (also `tip`, `important`, `warning`, `caution`)   |
 | `>> python` … `<<`                               | highlighted code (also `c`, `cpp`, `java`, `rust`, `ocaml`) |
 | `>> latex` … `<<`                                | typeset formulas, one per line                              |
+| `$\phi: G \to H$`                                | math in a line of text                                      |
 | `>> mermaid` … `<<`                              | a mermaid diagram                                           |
 | `>> tikz` … `<<`                                 | a TikZ drawing, or a `tikzcd` diagram                       |
 | `>> boxed` … `<<`                                | its lines in a box                                          |

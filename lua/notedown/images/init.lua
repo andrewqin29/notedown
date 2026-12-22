@@ -27,6 +27,7 @@
 -- (M.draw, by render.lua); once drawn they stay, so scrolling back finds them
 -- in place.
 
+local blocks = require("notedown.blocks")
 local find = require("notedown.images.find")
 local layout = require("notedown.images.layout")
 local store = require("notedown.images.store")
@@ -130,6 +131,8 @@ local function put(buf, item, drawn, lines, callouts, size)
     group = store.show(drawn.image, width, height),
     columns = size.columns,
     wraps = widest > size.wrap,
+    -- (a list's indent and a checkbox add up to 4 columns)
+    fits = widest + blocks.BAR_WIDTH * #callouts + 4 < size.wrap and not lines[1]:sub(item.col + 1, item.end_col):find("[\128-\255\t]"),
     callouts = callouts,
     hidden = drawn.hidden,
   })
@@ -150,7 +153,6 @@ function M.draw(buf, win)
   if not state or not terminal.supported(state.redraw) then return end
 
   local items = require("notedown.render").shows(buf) and find.items(buf) or {}
-  local blocks = require("notedown.blocks")
   local scan = blocks.scan(buf)
   local tick = vim.api.nvim_buf_get_changedtick(buf)
   local size = room(buf, win)

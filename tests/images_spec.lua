@@ -23,13 +23,18 @@ t.test("finds headings, blocks, pictures and inline math", function()
     "math 2-5 \\begin{gather*}\nx \\\\\ny\n\\end{gather*}",
     "chart 6-8 graph LR",
     "picture 9-9 " .. PICTURE,
-    "math 9-9 \\[z^2\\]",
+    "math 9-9 z^2",
   })
 end)
 
 t.test("a block starting with \\begin is typeset as it is, an empty one not at all", function()
   t.eq(found({ ">> latex", "\\begin{aligned}", "x", "\\end{aligned}", "<<", ">> latex", "", "<<" }),
     { "math 0-4 \\begin{aligned}\nx\n\\end{aligned}" })
+end)
+
+t.test("math in text is typeset for the line, alone on one as a formula", function()
+  t.eq(found({ "a $x$ b", "", "$x$", "", "$5 or $6", "", "## Heading $x$", "", "### Small $x$" }),
+    { "math 0-0 x", "math 2-2 \\[x\\]", "heading 6-6 Heading $x$", "math 8-8 x" })
 end)
 
 t.test("a tikz block is a tikzpicture's commands, or its own environment", function()
@@ -119,6 +124,23 @@ t.test("sizes keep an image's shape", function()
   t.eq({ store.size(image, 80, 5) }, { 20, 5 })
   image.height = 2 * cell.height
   t.eq({ store.size(image, 80, 20, true) }, { 22, 1 })
+end)
+
+t.test("inline math is one row tall, as wide as its canvas", function()
+  local cell = terminal.cell()
+  local image = { kind = "inline", width = 7 * cell.width, height = cell.height }
+  t.eq({ store.size(image, 80, 20, true) }, { 7, 1 })
+end)
+
+t.test("math on a line that fits goes over its text, so the line wraps as typed", function()
+  local item = { type = "math", first = 0, last = 0, col = 2, end_col = 9 }
+  local at = { lines = { "a $x + y$ b" }, width = 4, height = 1, group = "G", columns = 80, callouts = {}, fits = true }
+  local marks = layout.marks(item, at)
+  t.eq({ #marks, marks[1][2], marks[1][3].virt_text_pos }, { 2, 2, "overlay" })
+  t.eq({ marks[2][2], marks[2][3].end_col, marks[2][3].conceal }, { 6, 9, "" })
+  at.fits = false
+  marks = layout.marks(item, at)
+  t.eq({ #marks, marks[1][3].virt_text_pos, marks[1][3].conceal }, { 1, "inline", "" })
 end)
 
 -- Run fn with a terminal that shows images; what's sent to it is in sent.
