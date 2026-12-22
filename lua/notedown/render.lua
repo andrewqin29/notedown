@@ -1,7 +1,6 @@
 -- Drawing notes. Each note gets marks (extmarks) from every part of
--- the format: markdown.lua, blocks.lua, justify.lua, typography.lua and
--- footnotes.lua. They
--- are worked out again after a change, or when the window's width changes,
+-- the format: markdown.lua, blocks.lua, justify.lua, typography.lua,
+-- footnotes.lua and links.lua. They are worked out again after a change, or when the window's width changes,
 -- and kept while the cursor moves.
 --
 -- A mark is { row, col, typed, opts }: opts is what nvim_buf_set_extmark
@@ -118,6 +117,7 @@ local function marks(buf)
   require("notedown.justify").marks(buf, scan, add)
   require("notedown.typography").marks(scan, add)
   require("notedown.footnotes").marks(scan, add)
+  require("notedown.links").marks(buf, scan, add)
   return list, rows
 end
 
@@ -354,6 +354,18 @@ function M.attach(buf)
       hold(buf, buffers[buf])
       images.map_space(buf)
       M.request(buf)
+    end,
+  })
+  -- A file it links to may have been made or deleted meanwhile.
+  vim.api.nvim_create_autocmd({ "BufEnter", "FocusGained" }, {
+    group = group,
+    buffer = buf,
+    callback = function()
+      local state = buffers[buf]
+      if state and state.tick and require("notedown.links").outdated(buf) then
+        state.tick = nil
+        M.request(buf)
+      end
     end,
   })
   vim.api.nvim_create_autocmd("BufWipeout", {

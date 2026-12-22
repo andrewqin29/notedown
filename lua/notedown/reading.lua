@@ -19,20 +19,24 @@ M.WIDTH, M.MIN = 0, 60
 local EDIT_KEYS = { "i", "I", "a", "A", "o", "O", "s", "S", "c", "C", "x", "X", "d", "D",
   "p", "P", "r", "R", "J", "u", "U", ".", "<C-r>", "<C-a>", "<C-x>", "<", ">", "=" }
 
-local state -- { buf, zen, modifiable, statusline, raw } while reading
+local state -- { buf, zen, below, modifiable, statusline, raw } while reading; below is the window under it
+
+-- Make the note as it was.
+local function release(s)
+  if not vim.api.nvim_buf_is_valid(s.buf) then return end
+  vim.bo[s.buf].modifiable = s.modifiable
+  for _, key in ipairs(EDIT_KEYS) do pcall(vim.keymap.del, { "n", "x" }, key, { buffer = s.buf }) end
+  pcall(vim.keymap.del, "n", "<Esc>", { buffer = s.buf })
+  local render = require("notedown.render")
+  render.everywhere(s.buf, false)
+  render.raw(s.buf, false)
+end
 
 local function exit()
   if not state then return end
   local s = state
   state = nil
-  if vim.api.nvim_buf_is_valid(s.buf) then
-    vim.bo[s.buf].modifiable = s.modifiable
-    for _, key in ipairs(EDIT_KEYS) do pcall(vim.keymap.del, { "n", "x" }, key, { buffer = s.buf }) end
-    pcall(vim.keymap.del, "n", "<Esc>", { buffer = s.buf })
-    local render = require("notedown.render")
-    render.everywhere(s.buf, false)
-    render.raw(s.buf, false)
-  end
+  release(s)
   vim.o.statusline = s.statusline
   pcall(function() require("lualine").hide({ unhide = true }) end)
   if s.zen:valid() then s.zen:close() end
@@ -47,6 +51,40 @@ local function look(raw)
   vim.o.statusline = "%#Comment#  %t" .. (raw and "  ·  raw" or "") .. "%=%p%%  "
 end
 
+-- Read the note in state: read-only, and Esc leaves reading mode (clearing
+-- search highlights too, as Esc commonly does).
+local function take(raw)
+  local buf = state.buf
+  state.modifiable = vim.bo[buf].modifiable
+  vim.bo[buf].modifiable = false
+  for _, key in ipairs(EDIT_KEYS) do
+    vim.keymap.set({ "n", "x" }, key, "<Nop>", { buffer = buf, desc = "Reading mode: read-only" })
+  end
+  vim.keymap.set("n", "<Esc>", function()
+    vim.cmd("nohlsearch")
+    exit()
+  end, { buffer = buf, desc = "Leave reading mode" })
+  look(raw)
+end
+
+-- Another file came into the window, by a link or Ctrl-o: read it, if it's a
+-- note, else leave reading mode for it.
+local function switched()
+  if not state or not state.zen or vim.api.nvim_get_current_win() ~= state.zen.win then return end
+  local buf = vim.api.nvim_get_current_buf()
+  if buf == state.buf then return end
+  release(state)
+  -- (the window below has it too: it's where leaving goes, with the cursor)
+  if vim.api.nvim_win_is_valid(state.below) then vim.api.nvim_win_set_buf(state.below, buf) end
+  state.buf = buf
+  if vim.bo[buf].filetype == "notedown" then
+    take(state.raw)
+  else
+    state.modifiable = vim.bo[buf].modifiable
+    vim.schedule(exit)
+  end
+end
+
 local function enter(raw)
   local buf = vim.api.nvim_get_current_buf()
   if vim.bo[buf].filetype ~= "notedown" then
@@ -54,7 +92,7 @@ local function enter(raw)
     return
   end
 
-  state = { buf = buf, modifiable = vim.bo[buf].modifiable, statusline = vim.o.statusline }
+  state = { buf = buf, below = vim.api.nvim_get_current_win(), statusline = vim.o.statusline }
   local zen = Snacks.zen({
     toggles = {},
     show = { statusline = true, tabline = false },
@@ -84,18 +122,8 @@ local function enter(raw)
   vim.w[zen.win].notedown_reading = true
   require("notedown.breadcrumb").update(zen.win)
 
-  vim.bo[buf].modifiable = false
-  for _, key in ipairs(EDIT_KEYS) do
-    vim.keymap.set({ "n", "x" }, key, "<Nop>", { buffer = buf, desc = "Reading mode: read-only" })
-  end
-  -- Esc leaves reading mode (clearing search highlights too, as Esc
-  -- commonly does).
-  vim.keymap.set("n", "<Esc>", function()
-    vim.cmd("nohlsearch")
-    exit()
-  end, { buffer = buf, desc = "Leave reading mode" })
   pcall(function() require("lualine").hide({ place = { "statusline" }, unhide = false }) end)
-  look(raw)
+  take(raw)
 end
 
 -- Reading mode, or with raw raw reading mode: on, off, or switched to the
@@ -114,6 +142,10 @@ end
 function M.active() return state ~= nil end
 
 function M.setup()
+  vim.api.nvim_create_autocmd("BufWinEnter", {
+    group = vim.api.nvim_create_augroup("notedown.reading", { clear = true }),
+    callback = switched,
+  })
   vim.api.nvim_create_user_command("Read", function() M.toggle(false) end, { desc = "Toggle reading mode" })
   vim.api.nvim_create_user_command("Raw", function() M.toggle(true) end,
     { desc = "Toggle raw reading mode: nothing rendered" })

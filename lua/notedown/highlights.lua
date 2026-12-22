@@ -26,6 +26,8 @@ local LINKS = {
   NotedownDash = "LineNr",
   -- a footnote's number in the text
   NotedownFootnoteRef = "@markup.link",
+  -- a link to a note or heading that isn't there
+  NotedownLinkMissing = "Comment",
   -- where an image in a line of text goes, when it's shown below the line
   NotedownImageAnchor = "Special",
   -- what you type, in the help popup

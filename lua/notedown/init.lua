@@ -9,6 +9,7 @@
 --   justify         justified paragraphs, lines broken for the whole paragraph
 --   typography      dashes, curly quotes, fractions, © ® ™
 --   footnotes       [^label] numbered, and the section of them kept up to date
+--   links           Enter opens the link under the cursor
 --   images          typeset math, diagrams, pictures, and # and ## drawn
 --                   larger, in terminals that show images
 --   queries         the notes' language, a copy of markdown: syntax
@@ -32,6 +33,7 @@ local function note(buf)
   -- The table of contents popup, in place of nvim's own gO (location list).
   vim.keymap.set("n", "gO", function() require("notedown.toc").open() end, { buffer = buf, desc = "Table of contents" })
   require("notedown.footnotes").attach(buf)
+  require("notedown.links").attach(buf)
   require("notedown.complete").setup()
   vim.keymap.set("n", "<F1>", function() require("notedown.help").open() end, { buffer = buf, desc = "notedown help" })
 end

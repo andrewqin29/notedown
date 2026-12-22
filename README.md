@@ -24,6 +24,7 @@ Early development: expect changes.
 | `*bold*` `_italic_` `==highlight==` `--struck--` | bold, italic, highlighted, struck through                   |
 | `__underline__`                                  | underlined                                                  |
 | `![caption](picture.png)`                        | the picture, centered, with its caption                     |
+| `[text](address)`                                | a link (below)                                              |
 | `[^label]`                                       | a numbered footnote (below)                                 |
 | `--` `"quotes"` `1/2` `(c) 2026`                 | — “quotes” ½ ©                                              |
 
@@ -49,6 +50,19 @@ It waits while it's off the screen, and is read again when its file changes, so 
 [manim](https://www.manim.community) scene can be rendered again beside the note.
 Over ssh only its first frame shows. The block's text shows above the video while
 the cursor is on it.
+
+`Enter` on a link opens it, and `Ctrl-o` goes back. The address is a web page, or
+the path of a file from the note's folder (or from `/` or `~`):
+
+| Address               | Opens                                                    |
+| --------------------- | -------------------------------------------------------- |
+| `https://neovim.io`   | the browser                                              |
+| `algebra/rings.nd`    | that note, or a new one if there's none, once it's saved |
+| `rings.nd#Ideals`     | that note, at the heading                                |
+| `#Ideals`             | the heading in this note                                 |
+| `papers/galois.pdf`   | what the system opens PDFs with                          |
+
+Links to notes and headings that aren't there are dimmed.
 
 Footnotes are numbered by first use, with any label: `[^bits]` shows as ¹.
 Their definitions, `[^bits]: text`, are kept at the end of the note: a stub
@@ -147,7 +161,7 @@ Polish:
 Missing, from render-markdown.nvim:
 
 - [ ] Tables: borders and aligned columns
-- [ ] Links: icons, and `[[wiki links]]`
+- [x] Links: `Enter` opens web pages, notes and headings
 - [x] Completion of `>>` tags
 - [x] `>>` code in any language, not only six
 
@@ -156,8 +170,6 @@ New:
 - [ ] Theorem blocks: `>> theorem Lagrange`, also `definition`, `lemma`, `proof`
       (ending in ∎) and `example`, numbered, with references (`@lagrange`) that
       show as "Theorem 3.2" and jump there
-- [ ] Linked notes: `Enter` on `[[Rings]]` opens or creates that note, and a list
-      of the notes that link to this one
 - [ ] Folding of proofs and sections
 - [ ] Running code blocks, with the output under them
 - [ ] `:export` to PDF
