@@ -1,0 +1,256 @@
+-- Images in notes, in a terminal with kitty's graphics protocol (Ghostty,
+-- kitty):
+--
+--   >> latex     the formulas typeset, one per line, centered
+--   >> mermaid   the diagram
+--   # and ##     larger headings
+--   ![alt](...)  the picture, centered, with its alt text as a caption
+--   $x$          inline math, typeset in the line
+--
+-- Each hides the text under it, which shows while the cursor rests on it
+-- (render.lua): a picture then shows below its line, the others not at all. A
+-- heading being edited, or a formula or diagram in insert mode, isn't made into
+-- an image until the cursor leaves it. Where images can't be shown, the text
+-- shows as typed. None show while rendering is off (:Notedown) or in raw reading
+-- mode.
+--
+-- Its parts:
+--
+--   find      the images in a note
+--   convert   making each one's PNG
+--   store     the ones made, their sizes, and which the terminal has
+--   layout    the marks that show one in place of its text
+--   terminal  kitty's graphics protocol
+--
+-- Those in the window, and a window's height above and below it, are drawn
+-- (M.draw, by render.lua); once drawn they stay, so scrolling back finds them
+-- in place.
+
+local find = require("notedown.images.find")
+local layout = require("notedown.images.layout")
+local store = require("notedown.images.store")
+local terminal = require("notedown.images.terminal")
+
+local M = {}
+
+local ns = vim.api.nvim_create_namespace("notedown.images")
+
+-- Largest size of a picture or diagram: rows tall, and share of the window's
+-- width; and of math, columns by rows. Each keeps its shape.
+local PICTURE_ROWS, PICTURE_WIDTH = 20, 0.8
+local MATH_COLUMNS, MAX_ROWS = 80, 40
+
+-- By buffer: { drawn, redraw }. drawn has the images drawn, by key (find.lua):
+-- its marks' ids and rows, from the item's first, and what they were drawn for
+-- (M.draw). redraw is what to call when one has been made.
+local buffers = {}
+
+-- Goes up when every image needs drawing again (the colorscheme changed).
+local generation = 0
+
+-- Room for the buffer's images, in the windows showing it: the text columns of
+-- the one it's measured for (window.lua), the smallest width and height, and
+-- the narrowest that wraps its lines.
+local function room(buf, win)
+  local info = vim.fn.getwininfo(win)[1]
+  local size = { columns = info.width - info.textoff, width = vim.o.columns, height = vim.o.lines, wrap = math.huge }
+  for _, w in ipairs(vim.fn.win_findbuf(buf)) do
+    local i = vim.fn.getwininfo(w)[1]
+    size.width = math.min(size.width, i.width)
+    size.height = math.min(size.height, i.height)
+    if vim.wo[w].wrap then size.wrap = math.min(size.wrap, i.width - i.textoff) end
+  end
+  return size
+end
+
+local function limits(item, size)
+  local width, height = size.width, math.min(size.height, MAX_ROWS)
+  if item.type == "math" then
+    width = math.min(width, MATH_COLUMNS)
+  elseif item.type == "heading" then
+    width = math.min(width, size.columns)
+  else
+    width, height = math.min(width, math.floor(size.columns * PICTURE_WIDTH)), math.min(height, PICTURE_ROWS)
+  end
+  return math.max(1, math.min(width, layout.MAX)), math.max(1, height)
+end
+
+-- The rows (from 0) drawn: those in the buffer's windows, and as many again
+-- either side.
+local function near(buf)
+  local ranges = {}
+  for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+    local info = vim.fn.getwininfo(win)[1]
+    ranges[#ranges + 1] = { info.topline - 1 - info.height, info.botline - 1 + info.height }
+  end
+  return function(item)
+    for _, range in ipairs(ranges) do
+      if item.last >= range[1] and item.first <= range[2] then return true end
+    end
+    return false
+  end
+end
+
+-- The rows (from 0) whose text shows: the cursor's, or in visual mode those
+-- selected, in the buffer you're in.
+local function typed_rows(buf)
+  if buf ~= vim.api.nvim_get_current_buf() or require("notedown.render").renders_cursor(buf) then return 0, -1 end
+  local a, b = vim.fn.line(".") - 1, vim.fn.line("v") - 1
+  return math.min(a, b), math.max(a, b)
+end
+
+-- Whether an item the cursor is on may be about to change: each version of it
+-- would be an image, made for nothing. (In normal mode a formula or diagram is
+-- made while the cursor is still on it, so it's there when the cursor leaves.)
+local function being_edited(item)
+  return item.type == "heading" or item.type ~= "picture" and vim.fn.mode():find("^[iR]") ~= nil
+end
+
+-- Whether the item's marks are still where they were drawn, on the rows it has
+-- now: a change elsewhere in the note moves them along with its text.
+local function in_place(buf, item, drawn)
+  for i, id in ipairs(drawn.ids) do
+    if vim.api.nvim_buf_get_extmark_by_id(buf, ns, id, {})[1] ~= item.first + drawn.rows[i] then return false end
+  end
+  return true
+end
+
+-- Put the item's marks in the buffer, in place of the ones drawn before.
+local function put(buf, item, drawn, lines, callouts, size)
+  local widest = 0
+  for _, line in ipairs(lines) do widest = math.max(widest, vim.api.nvim_strwidth(line)) end
+  local before, after = layout.around(item, lines)
+  local max_width, max_height = limits(item, size)
+  local width, height = store.size(drawn.image, max_width, max_height, #lines == 1 and (before or after))
+  local marks = layout.marks(item, {
+    lines = lines,
+    width = width,
+    height = height,
+    group = store.show(drawn.image, width, height),
+    columns = size.columns,
+    wraps = widest > size.wrap,
+    callouts = callouts,
+    hidden = drawn.hidden,
+  })
+  local ids, rows = {}, {}
+  for i, mark in ipairs(marks) do
+    mark[3].id = drawn.ids[i]
+    ids[i] = vim.api.nvim_buf_set_extmark(buf, ns, mark[1], mark[2], mark[3])
+    rows[i] = mark[1] - item.first
+  end
+  for i = #marks + 1, #drawn.ids do vim.api.nvim_buf_del_extmark(buf, ns, drawn.ids[i]) end
+  drawn.ids, drawn.rows = ids, rows
+end
+
+-- Draw the buffer's images, shown in win: the ones not drawn yet, or drawn for
+-- a different text, window, or place of the cursor.
+function M.draw(buf, win)
+  local state = buffers[buf]
+  if not state or not terminal.supported(state.redraw) then return end
+
+  local items = require("notedown.render").shows(buf) and find.items(buf) or {}
+  local blocks = require("notedown.blocks")
+  local scan = blocks.scan(buf)
+  local tick = vim.api.nvim_buf_get_changedtick(buf)
+  local size = room(buf, win)
+  local window = table.concat({ size.columns, size.width, size.height, size.wrap, generation }, " ")
+  local first, last = typed_rows(buf)
+  local is_near = near(buf)
+  local changed = false
+
+  local function draw_item(item, drawn, hidden)
+    if drawn and drawn.tick == tick and drawn.window == window and drawn.hidden == hidden and drawn.image.sent then
+      return
+    end
+    if not drawn and hidden and being_edited(item) then return end
+    local lines = vim.list_slice(scan.lines, item.first + 1, item.last + 1)
+    local callouts = blocks.callouts(scan, item.first)
+    -- All that its image and marks depend on, but for which rows it's on. (And
+    -- a picture's file, looked at again when the cursor goes on or off it.)
+    local around = { window, item.col, item.end_col, table.concat(lines, "\n") }
+    for _, callout in ipairs(callouts) do around[#around + 1] = callout.kind.bg end
+    local text = table.concat(around, "\n")
+    if drawn and drawn.text == text and drawn.hidden == hidden and drawn.image.sent and in_place(buf, item, drawn) then
+      drawn.tick, drawn.window = tick, window
+      return
+    end
+    local image = store.get(item.source, size.columns, state.redraw)
+    if image.state ~= "ready" then return end
+    drawn = drawn or { ids = {} }
+    drawn.tick, drawn.window, drawn.text, drawn.hidden, drawn.image = tick, window, text, hidden, image
+    state.drawn[item.key] = drawn
+    put(buf, item, drawn, lines, callouts, size)
+    changed = true
+  end
+
+  local present = {}
+  for _, item in ipairs(items) do
+    present[item.key] = true
+    if is_near(item) then draw_item(item, state.drawn[item.key], item.last >= first and item.first <= last) end
+  end
+  for key, drawn in pairs(state.drawn) do
+    if not present[key] then
+      for _, id in ipairs(drawn.ids) do vim.api.nvim_buf_del_extmark(buf, ns, id) end
+      state.drawn[key] = nil
+      changed = true
+    end
+  end
+  -- Nvim redraws only the lines whose marks changed, and gets the ones below
+  -- wrong when several change height at once with hidden lines between them: have
+  -- it redraw the window.
+  if changed then vim.api.nvim__redraw({ buf = buf, valid = false }) end
+end
+
+-- Whether an image shows on the row, in place of its text.
+function M.shown_at(buf, row)
+  local state = buffers[buf]
+  if not state or next(state.drawn) == nil then return false end
+  for _, item in ipairs(find.items(buf)) do
+    local drawn = state.drawn[item.key]
+    if drawn and not drawn.hidden and row >= item.first and row <= item.last then return true end
+  end
+  return false
+end
+
+-- Show images in the buffer; redraw is called when there are more to draw.
+function M.attach(buf, redraw)
+  buffers[buf] = { drawn = {}, redraw = redraw }
+end
+
+function M.detach(buf) buffers[buf] = nil end
+
+local function redraw_all()
+  for _, state in pairs(buffers) do state.redraw() end
+end
+
+function M.setup()
+  local group = vim.api.nvim_create_augroup("notedown.images", { clear = true })
+
+  -- Ghostty can lose images when its window is resized (another pane opening
+  -- beside it, say): send them again once a resize settles.
+  local settle = assert(vim.uv.new_timer())
+  local function resend()
+    store.resend()
+    redraw_all()
+  end
+  vim.api.nvim_create_autocmd("VimResized", {
+    group = group,
+    callback = function()
+      store.resized()
+      settle:start(300, 0, vim.schedule_wrap(resend))
+    end,
+  })
+  vim.api.nvim_create_autocmd("VimResume", { group = group, callback = resend })
+  -- (scheduled, for highlights.lua to set the colors images are made in first)
+  vim.api.nvim_create_autocmd("ColorScheme", {
+    group = group,
+    callback = vim.schedule_wrap(function()
+      store.recolor()
+      generation = generation + 1
+      redraw_all()
+    end),
+  })
+  vim.api.nvim_create_autocmd("VimLeavePre", { group = group, callback = store.clear })
+end
+
+return M

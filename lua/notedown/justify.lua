@@ -21,6 +21,8 @@
 -- math, ==highlights==, --strikethroughs--, HTML). The line under the cursor shows as typed.
 -- Called by render.lua on every render.
 
+local memo = require("notedown.memo")
+
 local M = {}
 
 M.THRESHOLD = 0.8
@@ -110,9 +112,11 @@ local function break_lines(list, fit)
   return lines
 end
 
--- Extra spaces for one line: { byte, count } pairs.
+-- Extra spaces for one line: { byte, count } pairs, none for a line that isn't
+-- a paragraph wider than width.
 local function plan(line, width)
   local fit = width - 1
+  if #line <= fit or not eligible(line) or vim.api.nvim_strwidth(line) <= fit then return {} end
   local lines = break_lines(tokens(line), fit)
   if #lines < 2 then return {} end
 
@@ -148,6 +152,18 @@ local function plan(line, width)
   return extra
 end
 
+-- plan, remembered by width (and 'breakat', which it follows) and line. A few
+-- widths are kept: a window being resized goes through many.
+local plans, widths = {}, 0
+local function planned(line, width)
+  local key = width .. vim.o.breakat
+  if not plans[key] then
+    if widths >= 8 then plans, widths = {}, 0 end
+    plans[key], widths = memo(function(text) return plan(text, width) end), widths + 1
+  end
+  return plans[key](line)
+end
+
 -- Marks for render.lua. Not in fences, lines that aren't markdown or boxed
 -- blocks (scan, blocks.lua). A line in a >> note block starts after its bars on every
 -- screen line, and its added spaces are on the block's tint.
@@ -162,9 +178,8 @@ function M.marks(buf, scan, add)
     local row = i - 1
     local note = scan.note[row]
     local indent = scan.indent[row] or 0
-    if not scan.fenced[row] and not scan.verbatim[row] and not scan.box[row] and eligible(line)
-        and vim.api.nvim_strwidth(line) > width - indent - 1 then
-      for _, space in ipairs(plan(line, width - indent)) do
+    if #line >= width - indent and not scan.fenced[row] and not scan.verbatim[row] and not scan.box[row] then
+      for _, space in ipairs(planned(line, width - indent)) do
         add(row, space[1], true, {
           virt_text = { { (" "):rep(space[2]), note and note.bg } },
           virt_text_pos = "inline",

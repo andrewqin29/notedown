@@ -16,11 +16,15 @@
 -- and emphasis is *bold*, _italic_ and __underlined__ (markdown reads * and _
 -- both as italic, and ** and __ both as bold).
 --
--- Also elsewhere: > [!NOTE] callouts are plain quotes (markdown.lua draws no
--- callouts), and ```math, $$...$$ and ```mermaid show no image (images.lua).
+-- None of the rules apply in >> code blocks, whose lines are markdown to its
+-- parser: "# a comment" is no heading there, and x[i](y) no link with its
+-- brackets hidden (outside_code).
 --
--- A rule that can't be found (the query changed upstream) leaves that query
--- as it is.
+-- Also elsewhere: > [!NOTE] callouts are plain quotes (markdown.lua draws no
+-- callouts), and ```math, $$...$$ and ```mermaid show no image (images/).
+--
+-- A rule that can't be found (the query changed upstream) leaves that query's
+-- rules as they are.
 
 local M = {}
 
@@ -35,6 +39,23 @@ local function without(lang, name, removals)
     query = new
   end
   return query
+end
+
+-- The query with each of its patterns matching only outside >> code blocks: a
+-- predicate added to it, on its first capture.
+local function outside_code(query)
+  local root = vim.treesitter.get_string_parser(query, "query"):parse()[1]:root()
+  local capture = vim.treesitter.query.parse("query", "(capture) @capture")
+  local out = {}
+  for pattern in root:iter_children() do
+    local text = vim.treesitter.get_node_text(pattern, query)
+    local _, first = capture:iter_captures(pattern, query)()
+    if first then
+      text = ("(%s (#notedown-outside-code? %s))"):format(text, vim.treesitter.get_node_text(first, query))
+    end
+    out[#out + 1] = text
+  end
+  return table.concat(out, "\n")
 end
 
 local function set(lang, name, query)
@@ -60,7 +81,12 @@ local EMPHASIS = [[
 ]]
 
 function M.setup()
-  set("markdown", "highlights", without("markdown", "highlights", {
+  vim.treesitter.query.add_predicate("notedown-outside-code?", function(match, _, source, predicate)
+    local node = (match[predicate[2]] or {})[1]
+    return not node or type(source) ~= "number" or not require("notedown.blocks").is_code(source, (node:range()))
+  end, { force = true })
+
+  local highlights = without("markdown", "highlights", {
     -- Setext headings.
     "%(setext_heading%s*%(paragraph%) @markup%.heading%.1%s*%(setext_h1_underline%) @markup%.heading%.1%)",
     "%(setext_heading%s*%(paragraph%) @markup%.heading%.2%s*%(setext_h2_underline%) @markup%.heading%.2%)",
@@ -72,7 +98,8 @@ function M.setup()
     "%(%(fenced_code_block%) @markup%.raw%.block%s*%(#set! priority 90%)%)",
     "%(fenced_code_block%s*%(fenced_code_block_delimiter%) @markup%.raw%.block%s*%(#set! conceal \"\"%)%s*%(#set! conceal_lines \"\"%)%)",
     "%(fenced_code_block%s*%(info_string%s*%(language%) @label%s*%(#set! conceal \"\"%)%s*%(#set! conceal_lines \"\"%)%)%)",
-  }))
+  })
+  set("markdown", "highlights", outside_code(highlights or without("markdown", "highlights", {})))
   set("markdown", "injections", without("markdown", "injections", {
     -- Code in a fence highlighted as its language.
     "%(fenced_code_block%s*%(info_string%s*%(language%) @injection%.language%)%s*%(code_fence_content%) @injection%.content%)",
@@ -91,7 +118,11 @@ function M.setup()
     "%(collapsed_reference_link%s*%[.-%] @markup%.link%s*%(#set! conceal \"\"%)%)",
     "%(shortcut_link%s*%[.-%] @markup%.link%s*%(#set! conceal \"\"%)%)",
   })
-  set("markdown_inline", "highlights", inline and (inline .. "\n" .. EMPHASIS))
+  inline = inline and (inline .. "\n" .. EMPHASIS) or without("markdown_inline", "highlights", {})
+  set("markdown_inline", "highlights", outside_code(inline))
+  -- (<html> and $latex$ in text)
+  local injections = without("markdown_inline", "injections", {})
+  set("markdown_inline", "injections", injections and outside_code(injections))
 end
 
 return M

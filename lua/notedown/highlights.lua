@@ -17,16 +17,17 @@ local LINKS = {
   NotedownH4Bg = "DiffDelete",
   NotedownH5Bg = "Visual",
   NotedownH6Bg = "CursorColumn",
-  -- >> code blocks and `code`, and a code block's label
+  -- `code`, and a >> code block's label
   NotedownCode = "ColorColumn",
   NotedownCodeLabel = "@label",
-  NotedownBullet = "Normal",
   NotedownUnchecked = "@markup.list.unchecked",
   NotedownChecked = "@markup.list.checked",
   NotedownQuote = "@markup.quote",
   NotedownDash = "LineNr",
   -- a footnote's number in the text
   NotedownFootnoteRef = "@markup.link",
+  -- where an image in a line of text goes, when it's shown below the line
+  NotedownImageAnchor = "Special",
   -- what you type, in the help popup
   NotedownHelpKey = "@label",
 }
@@ -43,6 +44,10 @@ local function blend(fg, bg, amount)
   return bit.bor(channel(16), channel(8), channel(0))
 end
 
+local function is_light(color)
+  return bit.rshift(color, 16) + bit.band(bit.rshift(color, 8), 0xff) + bit.band(color, 0xff) > 3 * 127
+end
+
 local function get(name)
   return vim.api.nvim_get_hl(0, { name = name, link = false })
 end
@@ -52,20 +57,30 @@ function M.define()
     vim.api.nvim_set_hl(0, name, { link = link, default = true })
   end
 
-  -- Callouts (blocks.lua): the tint behind the block, and the bar and title
-  -- in the callout's color on it.
+  -- Bullets and list numbers: the text's color, with no background of their
+  -- own, so a callout's tint shows behind them.
   local normal = get("Normal")
+  vim.api.nvim_set_hl(0, "NotedownBullet", { fg = normal.fg, default = true })
+
+  -- Callouts (blocks.lua): the tint behind the block, and the bar and title
+  -- in the callout's color on it, and the tint as a text color, for the strip
+  -- under the block.
   for _, kind in pairs(require("notedown.blocks").kinds) do
     if kind.icon then
       local fg = get(kind.color).fg or 0xffffff
       local tint = blend(fg, normal.bg or 0, M.TINT)
       vim.api.nvim_set_hl(0, kind.bg, { bg = tint })
       vim.api.nvim_set_hl(0, kind.fg, { fg = fg, bg = tint })
+      vim.api.nvim_set_hl(0, kind.edge, { fg = tint })
     end
   end
 
   -- ==highlights==, bright yellow; --strikethroughs--; picture captions, dim and italic.
   vim.api.nvim_set_hl(0, "NotedownHighlight", { bg = "#ffd700", fg = "#000000" })
+  -- In a callout the tint replaces any background, so there the yellow is a
+  -- reversed text color, and the text is in the tint's color; on a light tint,
+  -- a dark yellow, for the text to be readable.
+  vim.api.nvim_set_hl(0, "NotedownCalloutHighlight", { fg = is_light(normal.bg or 0) and "#7a5c00" or "#ffd700", reverse = true })
   vim.api.nvim_set_hl(0, "NotedownStrikethrough", { strikethrough = true })
   -- Footnotes at the end of a note: the text's color, halfway to the
   -- background.
@@ -75,7 +90,7 @@ function M.define()
   vim.api.nvim_set_hl(0, "NotedownBoxText", { fg = "#ffffff" })
   vim.api.nvim_set_hl(0, "NotedownBoxBorder", { fg = normal.fg })
   -- Typeset math is drawn in this color.
-  vim.api.nvim_set_hl(0, "SnacksImageMath", { fg = "#ffffff" })
+  vim.api.nvim_set_hl(0, "NotedownMath", { fg = "#ffffff" })
 
   -- Markdown's own inline text: `code` on the code background, and emphasis
   -- bold, italic and underlined whatever the colorscheme does elsewhere.

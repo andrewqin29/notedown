@@ -1,13 +1,12 @@
 # Images checklist
 
-Open this note in Ghostty (or kitty) with snacks.nvim's images on, and check
-each item. The automated tests can't see images. The checks are in
+Open this note in Ghostty (or kitty) and check each item. The automated tests can't see images. The checks are in
 `>> note` blocks; the cases follow them.
 
 ## Headings
 
 >> note
-The two headings above and below are images: # 1.5 times the text's size, ## 1.25 times, each two rows tall, in their heading colors. On the cursor's line a heading shows as text. Make the window narrow: a long heading wraps onto more rows instead of shrinking.
+The two headings above and below are images: # 1.5 times the text's size, ## 1.25 times, each two rows tall, in their heading colors. Rest the cursor on a heading and it shows as text; hold j past it and nothing moves. Make the window narrow: a long heading wraps onto more rows instead of shrinking.
 
 Edit the heading below in insert mode: it stays text as you type, with no image flashing over it, and becomes an image again once the cursor leaves its line.
 <<
@@ -53,5 +52,5 @@ Open another window beside this one, then close it: every image comes back, re-c
 ## Reading mode
 
 >> note
-Run :read. The images stay shown, except an image on the cursor's line, which snacks.nvim shows as its text until the cursor moves off. Esc leaves reading mode.
+Run :read. Every image stays shown, the one on the cursor's line too. Esc leaves reading mode.
 <<

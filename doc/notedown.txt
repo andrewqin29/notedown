@@ -23,6 +23,8 @@ COMMANDS                                                    *notedown-commands*
                     window again; `:setwidth` alone says the width. *:Setwidth*
 :Notedown           Toggle rendering.                               *:Notedown*
 
+`:checkhealth notedown` says what images need that isn't installed.
+
 ==============================================================================
 COLORS                                                        *notedown-colors*
 

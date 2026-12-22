@@ -28,11 +28,12 @@ block still open, so a formula in a note is `>> note`, its text, `>> latex`,
 the formula, `<<`, then `<<`.
 
 Paragraphs are justified, a breadcrumb at the top of the window shows the
-headings above the cursor, and the line under the cursor shows as typed. In
-insert mode the whole block you're editing (paragraph, list, `>>` block)
-shows as typed, and the rest of the note stays rendered. Only
-markdown files are rendered: not other buffers holding markdown, such as LSP
-hover popups.
+headings above the cursor, and the line under the cursor shows as typed. Images,
+and the `<<` that ends a callout or code, wait until the cursor has rested on
+them for 0.3 seconds, so the page doesn't jump as you move past. In insert mode
+the whole block you're editing (paragraph, list, `>>` block) shows as typed, and
+the rest of the note stays rendered. Only markdown files are rendered: not other
+buffers holding markdown, such as LSP hover popups.
 
 Footnotes are numbered by first use, with any label: `[^bits]` shows as ¹.
 Their definitions, `[^bits]: text`, are kept at the end of the note: a stub
@@ -71,7 +72,7 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
   dependencies = {
     "nvim-treesitter/nvim-treesitter",
     "nvim-tree/nvim-web-devicons",
-    { "folke/snacks.nvim", opts = { image = { enabled = true } } },
+    "folke/snacks.nvim",
   },
 }
 ```
@@ -84,18 +85,22 @@ highlight groups (`lua/notedown/highlights.lua`) that a colorscheme can set.
 
 - Neovim 0.11+, nvim-treesitter with the `markdown` and `markdown_inline`
   parsers, and the parsers of any `>> language` you use.
-- Images (formulas, diagrams, headings, pictures): snacks.nvim with
-  `image = { enabled = true }`, in a terminal with kitty's graphics protocol
-  (Ghostty, kitty), and ImageMagick.
-- Formulas: `pdflatex`.
+- Images (formulas, diagrams, headings, pictures): a terminal with kitty's
+  graphics protocol (Ghostty, kitty), `termguicolors`, and ImageMagick.
+- Formulas: `pdflatex` and Ghostscript.
 - Diagrams: [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) (`mmdc`)
   and Google Chrome.
+- Reading mode: [snacks.nvim](https://github.com/folke/snacks.nvim).
+
+`:checkhealth notedown` says what's missing.
 
 ## How it's built
 
 `lua/notedown/init.lua` lists the parts. `render.lua` draws each note: every
 part returns marks (extmarks) for the whole buffer after a change, and the
-marks on the cursor's line give way so it shows as typed.
+marks on the cursor's line give way so it shows as typed. `images/` finds the
+note's images, makes each into a PNG (kept in `stdpath("cache")/notedown`) and
+has the terminal show it.
 
 ## Tests
 

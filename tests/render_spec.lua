@@ -42,11 +42,29 @@ t.test("the cursor's line shows as typed", function()
   t.eq(vim.list_slice(t.body(), 1, 3), { "Title", "  " .. DOT .. " item", "> quote" })
 end)
 
-t.test("a block's lines show as typed while the cursor is in it", function()
-  t.open({ ">> python", "x = 1", "<<" })
-  t.eq(vim.list_slice(t.body(), 1, 2), { "  python", " x = 1" })
-  t.cursor(2)
-  t.eq(vim.list_slice(t.body(), 1, 3), { "  python", "x = 1", "<<" })
+t.test("code is the note's own text, its << shown while the cursor rests on it", function()
+  t.open({ ">> python", "x = 1", "<<", "text" })
+  local rendered = { "  python", "x = 1", "text" }
+  t.eq(t.body(), rendered)
+  t.rest(2)
+  t.eq(t.body(), rendered, "in the code")
+  t.rest(3)
+  t.eq(t.body(), { "  python", "x = 1", "<<", "text" }, "on the <<")
+end)
+
+t.test("code is highlighted as its language, and none of it as markdown", function()
+  local code = { "# define A", "int *a* = b[i](c), **d**, `e`;", "", "- x[y] <b>", "===", "<<" }
+  local buf = t.open(vim.list_extend({ "x[i](y) *b*", "", ">> c" }, vim.list_extend(vim.deepcopy(code), { "*after*" })))
+  t.eq(vim.list_slice(t.body(), 4, 8), vim.list_slice(code, 1, 5), "nothing hidden")
+  t.eq(t.body()[1], "xi b", "markdown outside")
+  t.eq(t.body()[9], "after", "markdown after")
+  t.ok(table.concat(t.marks(buf), "\n"):find("4:0  to 4:3  hl @type.builtin.c", 1, true))
+  for row = 3, 7 do
+    for col = 0, #code[row - 2] - 1 do
+      t.eq(vim.tbl_filter(function(c) return c.capture:find("^markup") end,
+        vim.treesitter.get_captures_at_pos(buf, row, col)), {}, row .. ":" .. col)
+    end
+  end
 end)
 
 t.test("--text-- is struck through", function()
@@ -91,6 +109,94 @@ t.test("a heading in a box: its text in the heading's color, no bar", function()
   local marks = table.concat(t.marks(buf), "\n")
   t.ok(marks:find("hl NotedownH2", 1, true), marks)
   t.ok(not marks:find("line_hl", 1, true), marks)
+end)
+
+-- The colors a cell of the screen is drawn in, as { text, background }.
+local function colors(text)
+  for row, line in ipairs(t.screen()) do
+    local at = line:find(text, 1, true)
+    if at then
+      local col = vim.api.nvim_strwidth(line:sub(1, at - 1))
+      local attrs = vim.api.nvim__inspect_cell(1, row - 1, col)[2]
+      if attrs.reverse then return { attrs.background, attrs.foreground } end
+      return { attrs.foreground, attrs.background }
+    end
+  end
+end
+
+t.test("in a callout: ==highlights== stand out, and bullets are on its tint", function()
+  local scheme, background, termguicolors = vim.g.colors_name or "default", vim.o.background, vim.o.termguicolors
+  vim.o.termguicolors = true
+  for _, case in ipairs({ { "dark", 0xffd700 }, { "light", 0x7a5c00 } }) do
+    vim.o.background = case[1]
+    vim.cmd.colorscheme("default")
+    vim.api.nvim_set_hl(0, "Normal", case[1] == "dark" and { fg = 0xcccccc, bg = 0x101010 } or { fg = 0x202020, bg = 0xf0f0f0 })
+    require("notedown.highlights").define()
+    t.open({ "==outside==", "", ">> note", "some ==marked== text", "", "1. first", "- second", "", "> quote", "<<" })
+    local tint = vim.api.nvim_get_hl(0, { name = "NotedownNoteBg" }).bg
+    t.eq(colors("outside"), { 0x000000, 0xffd700 }, case[1] .. ", outside")
+    t.eq(colors("marked"), { tint, case[2] }, case[1] .. ", in the callout")
+    t.eq(colors("1. first")[2], tint, case[1] .. ", list number")
+    t.eq(colors("\u{f444} second")[2], tint, case[1] .. ", bullet")
+    t.eq(colors("▋ quote")[2], tint, case[1] .. ", quote bar")
+  end
+  vim.o.background, vim.o.termguicolors = background, termguicolors
+  vim.cmd.colorscheme(scheme)
+end)
+
+t.test("a strip of a callout's tint under it, on a blank line only", function()
+  t.open({ ">> note", "a", "<<", "", ">> tip", "b", "<<", "text" })
+  local strip = ("▔"):rep(vim.o.columns)
+  t.eq(t.body(), { "▋ 󰋽 Note", "▋ a", strip, "▋ 󰌶 Tip", "▋ b", "text" })
+  t.rest(3)
+  t.eq(vim.list_slice(t.body(), 2, 4), { "▋ a", "<<", "" }, "on the <<")
+  t.cursor(4)
+  t.eq(t.body()[3], strip, "on the blank line")
+end)
+
+-- A note as if an image showed on its row 1 (from 0), the cursor put there. (The
+-- tests' terminal has no images.)
+local function on_image()
+  local images = require("notedown.images")
+  local shown_at = images.shown_at
+  images.shown_at = function(_, row) return row == 1 end
+  t.open({ "a -- b", "c -- d", "e -- f" })
+  t.cursor(2)
+  images.shown_at = shown_at
+end
+
+t.test("a line with an image stays rendered until the cursor rests on it", function()
+  on_image()
+  t.eq(t.body()[2], "c —— d", "passing")
+  t.eq(vim.wo.concealcursor, "nc")
+  t.wait(300)
+  t.eq(t.body()[2], "c -- d", "resting")
+  t.eq(vim.wo.concealcursor, "")
+end)
+
+t.test("leaving a line with an image shows the next one as typed at once", function()
+  on_image()
+  t.cursor(3)
+  t.eq(vim.list_slice(t.body(), 2, 3), { "c —— d", "e -- f" })
+  t.eq(vim.wo.concealcursor, "")
+end)
+
+t.test("insert mode shows a line with an image as typed at once", function()
+  on_image()
+  t.keys("i")
+  t.eq(t.body()[2], "c -- d")
+  t.keys("<Esc>")
+end)
+
+t.test("the << of code or a callout stays hidden until the cursor rests on it", function()
+  for _, tag in ipairs({ ">> python", ">> note" }) do
+    t.open({ tag, "a", "<<", "text" })
+    local rendered = t.body()
+    t.cursor(3)
+    t.eq(t.body(), rendered, tag .. ", passing")
+    t.wait(300)
+    t.ok(vim.tbl_contains(t.body(), "<<"), tag .. ", resting")
+  end
 end)
 
 t.test("visual mode shows the note as typed, with the window's own options", function()

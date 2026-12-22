@@ -1,8 +1,18 @@
--- The headings of a markdown buffer, for the breadcrumb and the outline: each
+-- The headings of a markdown buffer, for the breadcrumb, the outline and
+-- heading images: each
 -- { row (0-based), level (number of #s), text (plain) }, in order. Not "# ..."
 -- lines in fenced code or >> blocks. Worked out again only after a change.
 
 local M = {}
+
+-- A heading as plain text: emphasis and code marks dropped, punctuation made
+-- typographic (typography.lua).
+local plain = require("notedown.memo")(function(text)
+  text = text:gsub("%s+#+%s*$", "") -- closing #s
+  text = text:gsub("`", ""):gsub("%*%*", ""):gsub("__", "")
+  text = text:gsub("%f[%w%*]%*(.-)%*", "%1"):gsub("%[(.-)%]%b()", "%1")
+  return vim.trim(require("notedown.typography").smarten(text))
+end)
 
 local cache = {} -- by buffer: { tick, list }
 
@@ -11,7 +21,6 @@ function M.list(buf)
   if cache[buf] and cache[buf].tick == tick then return cache[buf].list end
 
   local scan = require("notedown.blocks").scan(buf)
-  local plain = require("notedown.heading_images").plain
   local list = {}
   for i, line in ipairs(scan.lines) do
     local row = i - 1

@@ -1,0 +1,185 @@
+-- Images (images/): which are found in a note, where each goes, and what's
+-- sent to the terminal, with a pretend one. How they look can't be checked
+-- here: tests/manual/images.md.
+local t = require("tests.t")
+local find = require("notedown.images.find")
+local layout = require("notedown.images.layout")
+local store = require("notedown.images.store")
+local terminal = require("notedown.images.terminal")
+
+local PICTURE = t.root .. "/tests/manual/picture.png"
+
+local function found(lines)
+  local buf = t.open(lines)
+  return vim.tbl_map(function(item)
+    return ("%s %d-%d %s"):format(item.type, item.first, item.last, item.source.text or item.source.path)
+  end, find.items(buf))
+end
+
+t.test("finds headings, blocks, pictures and inline math", function()
+  t.eq(found({ "# A *title*", "### small", ">> latex", "x", "y", "<<", ">> mermaid", "graph LR", "<<",
+    "![a](" .. PICTURE .. ") and $z^2$" }), {
+    "heading 0-0 A title",
+    "math 2-5 \\begin{gather*}\nx \\\\\ny\n\\end{gather*}",
+    "chart 6-8 graph LR",
+    "picture 9-9 " .. PICTURE,
+    "math 9-9 \\[z^2\\]",
+  })
+end)
+
+t.test("a block starting with \\begin is typeset as it is, an empty one not at all", function()
+  t.eq(found({ ">> latex", "\\begin{aligned}", "x", "\\end{aligned}", "<<", ">> latex", "", "<<" }),
+    { "math 0-4 \\begin{aligned}\nx\n\\end{aligned}" })
+end)
+
+t.test("finds nothing in code, or in $$math$$", function()
+  t.eq(found({ ">> python", "# no", "a = '$x$'", "<<", "`$x$`", "", "$$y$$", "", "```", "# no", "$x$", "```" }), {})
+end)
+
+t.test("the same image twice has two keys, and keeps them as the note changes", function()
+  local buf = t.open({ "$x$", "", "$x$" })
+  local before = vim.tbl_map(function(item) return item.key end, find.items(buf))
+  t.ok(before[1] ~= before[2])
+  vim.api.nvim_buf_set_lines(buf, 0, 0, false, { "new", "" })
+  t.eq(vim.tbl_map(function(item) return item.key end, find.items(buf)), before)
+end)
+
+-- An item's marks, one line each: images as <width>, spaces as their number.
+local function marks(item, at)
+  item = vim.tbl_extend("keep", item, { type = "math", first = 0, last = #at.lines - 1, col = 0,
+    end_col = #at.lines[#at.lines] })
+  at = vim.tbl_extend("keep", at, { group = "G", columns = 20, wraps = false, callouts = {}, hidden = false })
+  local function text(chunks)
+    return table.concat(vim.tbl_map(function(chunk)
+      if chunk[1]:find("\u{10EEEE}", 1, true) then return "<" .. vim.fn.strchars(chunk[1]) / 3 .. ">" end
+      return chunk[1]:match("^ *$") and tostring(#chunk[1]) or chunk[1]
+    end, chunks), " ")
+  end
+  return vim.tbl_map(function(mark)
+    local opts = mark[3]
+    local out = { mark[1] .. ":" .. mark[2] }
+    if opts.conceal then out[#out + 1] = "hide" end
+    if opts.conceal_lines then out[#out + 1] = "hide lines to " .. opts.end_row end
+    if opts.virt_text then
+      out[#out + 1] = (opts.virt_text_win_col and "at " .. opts.virt_text_win_col or opts.virt_text_pos)
+        .. " " .. text(opts.virt_text)
+    end
+    for _, line in ipairs(opts.virt_lines or {}) do out[#out + 1] = "/ " .. text(line) end
+    return table.concat(out, " ")
+  end, layout.marks(item, at))
+end
+
+t.test("an image over its lines, centered, with more below", function()
+  t.eq(marks({}, { lines = { "a", "b" }, width = 4, height = 3 }), { "0:0 hide at 8 <4>", "1:0 at 8 <4>", "1:0 / 8 <4>" })
+end)
+
+t.test("an image shorter than its text hides the rest", function()
+  t.eq(marks({ block = true }, { lines = { "a", "b", "c" }, width = 4, height = 1 }),
+    { "0:0 hide at 8 <4>", "1:0 hide lines to 2", "0:0 overlay 2" })
+end)
+
+t.test("an image in a line of text: in it when one row tall, else below", function()
+  local item = { type = "picture", col = 2, end_col = 3, caption = "cap" }
+  t.eq(marks(item, { lines = { "a b c" }, width = 4, height = 1 }), { "0:2 hide inline <4>" })
+  t.eq(marks(item, { lines = { "a b c" }, width = 4, height = 2 }),
+    { "0:2 hide inline \u{f03e}  / 0 <4> / 0 <4> / 8 cap" })
+end)
+
+t.test("a heading isn't centered, and goes below lines that wrap", function()
+  local item = { type = "heading" }
+  t.eq(marks(item, { lines = { "# a" }, width = 4, height = 2 }), { "0:0 hide at 0 <4>", "0:0 / 0 <4>" })
+  t.eq(marks(item, { lines = { "# a" }, width = 4, height = 2, wraps = true }), { "0:0 hide / 0 <4> / 0 <4>" })
+end)
+
+t.test("with the cursor on it: a picture below its line, others blank", function()
+  t.eq(marks({ type = "picture", caption = "cap" }, { lines = { "a" }, width = 4, height = 2, hidden = true }),
+    { "0:0 / 8 <4> / 8 <4> / 8 cap" })
+  t.eq(marks({}, { lines = { "a" }, width = 4, height = 2, hidden = true }), { "0:0 / 0" })
+  t.eq(marks({}, { lines = { "a", "b", "c" }, width = 4, height = 1, hidden = true }), {})
+end)
+
+t.test("in a callout, lines below have its bar", function()
+  local note = { kind = require("notedown.blocks").kinds.note }
+  t.eq(marks({}, { lines = { "a" }, width = 4, height = 2, callouts = { note } }),
+    { "0:0 hide at 8 <4>", "0:0 / ▋  6 <4> " .. vim.o.columns })
+end)
+
+t.test("sizes keep an image's shape", function()
+  local cell = terminal.cell()
+  local image = { width = 40 * cell.width, height = 10 * cell.height }
+  t.eq({ store.size(image, 80, 20) }, { 40, 10 })
+  t.eq({ store.size(image, 20, 20) }, { 20, 5 })
+  t.eq({ store.size(image, 80, 5) }, { 20, 5 })
+  image.height = 2 * cell.height
+  t.eq({ store.size(image, 80, 20, true) }, { 22, 1 })
+end)
+
+-- Run fn with a terminal that shows images; what's sent to it is in sent.
+local function with_terminal(fn)
+  local supported, write, sent = terminal.supported, terminal.write, {}
+  terminal.supported = function() return true end
+  terminal.write = function(data) sent[#sent + 1] = data end
+  store.resend()
+  local ok, err = pcall(fn, sent)
+  terminal.supported, terminal.write = supported, write
+  if not ok then error(err, 0) end
+end
+
+local function image_marks(buf)
+  local ns = vim.api.nvim_get_namespaces()["notedown.images"]
+  return vim.api.nvim_buf_get_extmarks(buf, ns, 0, -1, { details = true })
+end
+
+local function count(sent, pattern)
+  return #vim.tbl_filter(function(data) return data:find(pattern) ~= nil end, sent)
+end
+
+t.test("a picture is sent and placed once, however often it's shown", function()
+  with_terminal(function(sent)
+    local line = "![one](" .. PICTURE .. ")"
+    local buf = t.open({ line, "", line, "" })
+    t.eq({ count(sent, "a=t"), count(sent, "a=p") }, { 1, 1 })
+    t.ok(#image_marks(buf) >= 4)
+    t.cursor(1)
+    t.cursor(4)
+    t.eq({ count(sent, "a=t"), count(sent, "a=p") }, { 1, 1 }, "after moving over it")
+    store.resend()
+    t.cursor(5)
+    t.eq(count(sent, "a=t"), 2, "after the terminal lost it")
+  end)
+end)
+
+t.test("a picture goes when its text does, or rendering is off", function()
+  with_terminal(function()
+    local buf = t.open({ "![one](" .. PICTURE .. ")", "" })
+    t.ok(#image_marks(buf) > 0)
+    vim.cmd("Notedown")
+    t.settle()
+    t.eq(#image_marks(buf), 0, "off")
+    vim.cmd("Notedown")
+    t.settle()
+    t.ok(#image_marks(buf) > 0, "on")
+    vim.api.nvim_buf_set_lines(buf, 0, 1, false, { "text" })
+    vim.api.nvim_exec_autocmds("TextChanged", { buffer = buf })
+    t.settle()
+    t.eq(#image_marks(buf), 0, "deleted")
+  end)
+end)
+
+t.test("a picture far from the window isn't drawn until it's near", function()
+  with_terminal(function(sent)
+    local lines = {}
+    for i = 1, 300 do lines[i] = "text" end
+    lines[1] = "![one](" .. PICTURE .. ")"
+    local buf = t.open(lines)
+    t.eq({ count(sent, "a=t"), #image_marks(buf) }, { 0, 0 })
+    vim.cmd("normal! gg")
+    t.cursor(3)
+    t.eq(count(sent, "a=t"), 1)
+  end)
+end)
+
+t.test("images are left to notedown by snacks.nvim", function()
+  t.open({ "text" })
+  t.eq(vim.b.snacks_image_attached, true)
+end)

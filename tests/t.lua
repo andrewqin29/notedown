@@ -68,6 +68,12 @@ function M.cursor(row)
   M.settle()
 end
 
+-- The cursor left on a row long enough for its text to show (render.lua, REST).
+function M.rest(row)
+  M.cursor(row)
+  M.wait(300)
+end
+
 -- The screen's text, each line without its trailing spaces, up to the last
 -- line with anything on it.
 function M.screen()

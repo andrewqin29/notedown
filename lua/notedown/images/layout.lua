@@ -1,0 +1,174 @@
+-- Where an image goes: the marks (extmarks) that show it in place of its text.
+--
+--   * over its lines, the text hidden, with more lines below for what doesn't
+--     fit, or lines hidden when it's shorter than its text
+--   * below them, when it can't be over them: text after it on the line, or
+--     lines that wrap
+--   * in the line, when it's one row tall
+--
+-- Math, pictures and diagrams on lines of their own are centered in the
+-- window, a picture with its caption under it. In a callout, images are on its
+-- tint and the lines added have its bars.
+--
+-- While the cursor is on it its text shows as typed: a picture then shows
+-- below its line, and the others leave the lines they added blank, so nothing
+-- around them moves.
+
+local blocks = require("notedown.blocks")
+
+local M = {}
+
+-- Above notedown's own marks on the same lines.
+local PRIORITY = 10001
+
+-- In place of an image in a line of text that shows below it.
+local ICONS = { math = "\u{f0a9a} ", chart = "\u{f0127} ", picture = "\u{f03e} " }
+
+-- A cell of an image: this character, then a mark for its row and one for its
+-- column, from the list the protocol gives.
+local PLACEHOLDER = "\u{10EEEE}"
+-- stylua: ignore
+local MARKS = [[
+  0305 030D 030E 0310 0312 033D 033E 033F 0346 034A 034B 034C 0350 0351 0352 0357 035B 0363
+  0364 0365 0366 0367 0368 0369 036A 036B 036C 036D 036E 036F 0483 0484 0485 0486 0487 0592
+  0593 0594 0595 0597 0598 0599 059C 059D 059E 059F 05A0 05A1 05A8 05A9 05AB 05AC 05AF 05C4
+  0610 0611 0612 0613 0614 0615 0616 0617 0657 0658 0659 065A 065B 065D 065E 06D6 06D7 06D8
+  06D9 06DA 06DB 06DC 06DF 06E0 06E1 06E2 06E4 06E7 06E8 06EB 06EC 0730 0732 0733 0735 0736
+  073A 073D 073F 0740 0741 0743 0745 0747 0749 074A 07EB 07EC 07ED 07EE 07EF 07F0 07F1 07F3
+  0816 0817 0818 0819 081B 081C 081D 081E 081F 0820 0821 0822 0823 0825 0826 0827 0829 082A
+  082B 082C 082D 0951 0953 0954 0F82 0F83 0F86 0F87 135D 135E 135F 17DD 193A 1A17 1A75 1A76
+  1A77 1A78 1A79 1A7A 1A7B 1A7C 1B6B 1B6D 1B6E 1B6F 1B70 1B71 1B72 1B73 1CD0 1CD1 1CD2 1CDA
+  1CDB 1CE0 1DC0 1DC1 1DC3 1DC4 1DC5 1DC6 1DC7 1DC8 1DC9 1DCB 1DCC 1DD1 1DD2 1DD3 1DD4 1DD5
+  1DD6 1DD7 1DD8 1DD9 1DDA 1DDB 1DDC 1DDD 1DDE 1DDF 1DE0 1DE1 1DE2 1DE3 1DE4 1DE5 1DE6 1DFE
+  20D0 20D1 20D4 20D5 20D6 20D7 20DB 20DC 20E1 20E7 20E9 20F0 2CEF 2CF0 2CF1 2DE0 2DE1 2DE2
+  2DE3 2DE4 2DE5 2DE6 2DE7 2DE8 2DE9 2DEA 2DEB 2DEC 2DED 2DEE 2DEF 2DF0 2DF1 2DF2 2DF3 2DF4
+  2DF5 2DF6 2DF7 2DF8 2DF9 2DFA 2DFB 2DFC 2DFD 2DFE 2DFF A66F A67C A67D A6F0 A6F1 A8E0 A8E1
+  A8E2 A8E3 A8E4 A8E5 A8E6 A8E7 A8E8 A8E9 A8EA A8EB A8EC A8ED A8EE A8EF A8F0 A8F1 AAB0 AAB2
+  AAB3 AAB7 AAB8 AABE AABF AAC1 FE20 FE21 FE22 FE23 FE24 FE25 FE26 10A0F 10A38 1D185 1D186 1D187
+  1D188 1D189 1D1AA 1D1AB 1D1AC 1D1AD 1D242 1D243 1D244
+]]
+
+local mark_list = {}
+for code in MARKS:gmatch("%x+") do mark_list[#mark_list + 1] = vim.fn.nr2char(tonumber(code, 16)) end
+
+-- The most cells an image can be across or down.
+M.MAX = #mark_list
+
+local function placeholders(width, height)
+  local rows = {}
+  for r = 1, height do
+    local cells = {}
+    for c = 1, width do cells[c] = PLACEHOLDER .. mark_list[r] .. mark_list[c] end
+    rows[r] = table.concat(cells)
+  end
+  return rows
+end
+
+-- Whether there's text on the image's lines before or after it.
+function M.around(item, lines)
+  return lines[1]:sub(1, item.col):find("%S") ~= nil, lines[#lines]:sub(item.end_col + 1):find("%S") ~= nil
+end
+
+local function spaces(n) return (" "):rep(math.max(0, n)) end
+
+-- In callouts (outermost first): an added line starting with their bars, which
+-- take the first columns of the space before the image, on the innermost one's
+-- tint to the window's edge.
+local function in_callouts(callouts, line)
+  local tint = callouts[#callouts].kind.bg
+  local out = {}
+  for _, callout in ipairs(callouts) do out[#out + 1] = { blocks.BAR .. " ", callout.kind.fg } end
+  for i, chunk in ipairs(line) do
+    local text, hl = chunk[1], chunk[2]
+    if i == 1 and not hl then text = text:sub(blocks.BAR_WIDTH * #callouts + 1) end
+    out[#out + 1] = { text, hl and { tint, hl } or tint }
+  end
+  out[#out + 1] = { spaces(vim.o.columns), tint }
+  return out
+end
+
+-- The marks for an item (find.lua), each { row, col, opts }. at is where and
+-- how it's shown:
+--
+--   lines          the text of its lines
+--   width, height  its size in cells
+--   group          its placeholders' highlight group (store.lua)
+--   columns        the window's, for text
+--   wraps          whether its lines are wider than a window
+--   callouts       the ones it's in
+--   hidden         whether its text shows instead, the cursor being on it
+function M.marks(item, at)
+  local marks = {}
+  local function add(row, col, opts)
+    opts.priority = opts.priority or PRIORITY
+    opts.undo_restore = false
+    opts.strict = false
+    marks[#marks + 1] = { row, col, opts }
+  end
+
+  local before, after = M.around(item, at.lines)
+  local alone = not before and not after
+  local centered = alone and item.type ~= "heading"
+  local function center(width) return math.max(0, math.floor((at.columns - width) / 2)) end
+
+  local rows = placeholders(at.width, at.height)
+  local one_line = #at.lines == 1
+  local in_line = #rows == 1 and one_line
+  local over = not in_line and not at.wraps and (not after or not one_line)
+  local offset = centered and center(at.width) or over and item.col or 0
+  -- How many of its rows are over its lines, and the rest, below them.
+  local covering = over and math.min(#rows, #at.lines) or in_line and 1 or 0
+  if item.type == "picture" and at.hidden then covering = 0 end
+  local below = {}
+  for r = covering + 1, #rows do
+    below[#below + 1] = { { spaces(offset) }, { rows[r], at.group } }
+  end
+  if item.caption and #below > 0 then
+    below[#below + 1] = { { spaces(center(vim.api.nvim_strwidth(item.caption))) }, { item.caption, "NotedownImageCaption" } }
+  end
+  if at.hidden and item.type ~= "picture" then below = vim.tbl_map(function() return { { "" } } end, below) end
+  if #at.callouts > 0 then
+    below = vim.tbl_map(function(line) return in_callouts(at.callouts, line) end, below)
+  end
+  if #below == 0 then below = nil end
+
+  if at.hidden then
+    if below then add(item.last, 0, { virt_lines = below }) end
+    return marks
+  end
+
+  local whole = { end_row = item.last, end_col = item.end_col, conceal = "" }
+  if in_line then
+    whole.virt_text = { { rows[1], at.group } }
+    whole.virt_text_pos = "inline"
+    whole.virt_text_hide = true
+    whole.invalidate = true
+    if #at.callouts > 0 then whole.hl_mode = "combine" end
+    add(item.first, item.col, whole)
+  elseif over then
+    for r = 1, covering do
+      local opts = r == 1 and whole or {}
+      opts.virt_text = { { rows[r], at.group } }
+      opts.virt_text_win_col = offset
+      if #at.callouts > 0 then opts.hl_mode = "combine" end
+      add(item.first + r - 1, r == 1 and item.col or 0, opts)
+    end
+    if covering < #at.lines then
+      add(item.first + covering, 0, { end_row = item.last, conceal_lines = "" })
+    end
+    if below then add(item.last, 0, { virt_lines = below }) end
+  else
+    whole.virt_text = not alone and { { ICONS[item.type], "NotedownImageAnchor" } } or nil
+    whole.virt_text_pos = "inline"
+    whole.virt_lines = below
+    add(item.first, item.col, whole)
+  end
+  if item.block then
+    -- The >> isn't under the image, which is centered: cover it.
+    add(item.first, 0, { virt_text = { { "  " } }, virt_text_pos = "overlay", hl_mode = "combine",
+      priority = PRIORITY + 1 })
+  end
+  return marks
+end
+
+return M

@@ -16,9 +16,8 @@
 --   <<
 --
 -- shows the formulas typeset, one per line and centered, as an image made with
--- pdflatex by snacks.nvim's image module (images.lua). The LaTeX shows
--- while the cursor is in the block. A block that already starts with \begin
--- (aligned, cases, ...) is typeset as it is.
+-- pdflatex (images/). The LaTeX shows while the cursor is in the block. A block
+-- that already starts with \begin (aligned, cases, ...) is typeset as it is.
 --
 -- Where images can't be shown (a terminal without kitty's graphics protocol),
 -- the block shows as typed, as a mermaid block does.
@@ -29,7 +28,7 @@
 --   <<
 --
 -- shows the diagram as an image made by mermaid-cli (mmdc), sized and centered
--- like other images, in colors to match (assets/mermaid/config.json).
+-- like other images, in white on black (assets/mermaid/config.json).
 --
 --   >> boxed
 --   Chapter 1: A Tour of Computer Systems
@@ -56,17 +55,19 @@
 -- isn't markdown, so other markdown viewers (GitHub included) show the >> and
 -- << lines as they are.
 
+local memo = require("notedown.memo")
+
 local M = {}
 
 -- Each kind of block. Callouts have an icon and title, and are drawn in
--- their color (a diagnostic color) on a tint of it (highlights.lua defines fg
--- and bg).
+-- their color (a diagnostic color) on a tint of it (highlights.lua defines
+-- fg, bg and edge, the tint as a text color).
 M.kinds = {
-  note      = { icon = "󰋽", title = "Note",      color = "DiagnosticInfo",  fg = "NotedownNote",      bg = "NotedownNoteBg" },
-  tip       = { icon = "󰌶", title = "Tip",       color = "DiagnosticOk",    fg = "NotedownTip",       bg = "NotedownTipBg" },
-  important = { icon = "󰅾", title = "Important", color = "DiagnosticHint",  fg = "NotedownImportant", bg = "NotedownImportantBg" },
-  warning   = { icon = "󰀪", title = "Warning",   color = "DiagnosticWarn",  fg = "NotedownWarning",   bg = "NotedownWarningBg" },
-  caution   = { icon = "󰳦", title = "Caution",   color = "DiagnosticError", fg = "NotedownCaution",   bg = "NotedownCautionBg" },
+  note      = { icon = "󰋽", title = "Note",      color = "DiagnosticInfo",  fg = "NotedownNote",      bg = "NotedownNoteBg", edge = "NotedownNoteEdge" },
+  tip       = { icon = "󰌶", title = "Tip",       color = "DiagnosticOk",    fg = "NotedownTip",       bg = "NotedownTipBg", edge = "NotedownTipEdge" },
+  important = { icon = "󰅾", title = "Important", color = "DiagnosticHint",  fg = "NotedownImportant", bg = "NotedownImportantBg", edge = "NotedownImportantEdge" },
+  warning   = { icon = "󰀪", title = "Warning",   color = "DiagnosticWarn",  fg = "NotedownWarning",   bg = "NotedownWarningBg", edge = "NotedownWarningEdge" },
+  caution   = { icon = "󰳦", title = "Caution",   color = "DiagnosticError", fg = "NotedownCaution",   bg = "NotedownCautionBg", edge = "NotedownCautionEdge" },
   latex     = { math = true },
   mermaid   = { chart = true },
   boxed     = { box = true },
@@ -144,6 +145,7 @@ end
 --   block     rows of a block, its >> and << lines included
 --   verbatim  rows that aren't markdown: a block's >> and << lines, and the
 --             lines of code, latex and mermaid blocks
+--   code      rows of a code block's lines
 --   note      rows inside a callout, to the innermost one's kind
 --   indent    rows inside a callout, to the columns of bars before their text
 --   box       rows inside a boxed block: markdown text, but nothing that
@@ -167,8 +169,8 @@ function M.scan(buf)
   if scans[buf] and scans[buf].tick == tick then return scans[buf] end
 
   local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-  local scan = { tick = tick, lines = lines, blocks = {}, block = {}, verbatim = {}, note = {}, indent = {}, box = {},
-    fenced = {} }
+  local scan = { tick = tick, lines = lines, blocks = {}, block = {}, verbatim = {}, code = {}, note = {}, indent = {},
+    box = {}, fenced = {} }
   local stack, fence = {}, nil -- the blocks open, innermost last
   for i, line in ipairs(lines) do
     local row = i - 1
@@ -210,6 +212,7 @@ function M.scan(buf)
       local inside = row > block.first and row < block.last
       if not (markdown and inside) then
         scan.verbatim[row] = true
+        scan.code[row] = inside and block.kind.code ~= nil or nil
       elseif block.kind.box then
         scan.box[row] = true
       else
@@ -220,6 +223,12 @@ function M.scan(buf)
   end
   scans[buf] = scan
   return scan
+end
+
+-- Whether the row is code in a >> block, for the highlight queries
+-- (queries.lua): in a buffer that isn't rendered (never scanned), none is.
+function M.is_code(buf, row)
+  return scans[buf] ~= nil and M.scan(buf).code[row] == true
 end
 
 -- The callouts the row is inside, outermost first.
@@ -237,61 +246,46 @@ vim.api.nvim_create_autocmd("BufWipeout", {
   callback = function(ev) scans[ev.buf] = nil end,
 })
 
--- Highlighted code by language and text, so a render parses only code it
--- hasn't seen.
-local highlighted_cache = {}
-
--- The code's lines as virtual lines: highlighted by the language's tree-sitter
--- highlights, on the code block background, padded to the longest line.
-local function highlighted(code, lang)
-  local text = table.concat(code, "\n")
-  local key = lang .. "\0" .. text
-  if highlighted_cache[key] then return highlighted_cache[key] end
-
-  -- The highlight group at each byte, later (more specific) captures winning.
-  local groups = {}
-  for row = 1, #code do groups[row] = {} end
+-- The highlights of code, by its language's tree-sitter highlights: { row, from,
+-- to, group } each, rows and bytes from 0. key is the language and the code, on
+-- a line of its own.
+local highlighted = memo(function(key)
+  local lang, text = key:match("^(.-)\n(.*)$")
   local ok, parser = pcall(vim.treesitter.get_string_parser, text, lang)
   local query = ok and vim.treesitter.query.get(lang, "highlights")
-  if query then
-    local tree = parser:parse()[1]
-    for id, node in query:iter_captures(tree:root(), text) do
-      local name = query.captures[id]
-      if not name:find("^_") and name ~= "spell" and name ~= "nospell" and name ~= "conceal" then
-        local group = "@" .. name .. "." .. lang
-        local start_row, start_col, end_row, end_col = node:range()
-        for row = start_row, math.min(end_row, #code - 1) do
-          local from = row == start_row and start_col or 0
-          local to = row == end_row and end_col or #code[row + 1]
-          for col = from, to - 1 do groups[row + 1][col] = group end
-        end
+  if not query then return {} end
+
+  -- The highlight group at each byte, later (more specific) captures winning.
+  local code = vim.split(text, "\n", { plain = true })
+  local groups = {}
+  for row = 1, #code do groups[row] = {} end
+  local tree = parser:parse()[1]
+  for id, node in query:iter_captures(tree:root(), text) do
+    local name = query.captures[id]
+    if not name:find("^_") and name ~= "spell" and name ~= "nospell" and name ~= "conceal" then
+      local group = "@" .. name .. "." .. lang
+      local start_row, start_col, end_row, end_col = node:range()
+      for row = start_row, math.min(end_row, #code - 1) do
+        local from = row == start_row and start_col or 0
+        local to = row == end_row and end_col or #code[row + 1]
+        for col = from, to - 1 do groups[row + 1][col] = group end
       end
     end
   end
 
-  local tab = (" "):rep(vim.bo.tabstop)
-  local width = 0
-  for _, line in ipairs(code) do width = math.max(width, vim.api.nvim_strwidth((line:gsub("\t", tab)))) end
-
-  local bg = "NotedownCode"
   local out = {}
   for row, line in ipairs(code) do
-    local chunks = { { " ", bg } }
     local start = 0
     for col = 1, #line do
       if col == #line or groups[row][col] ~= groups[row][start] then
         local group = groups[row][start]
-        chunks[#chunks + 1] = { line:sub(start + 1, col):gsub("\t", tab), group and { bg, group } or bg }
+        if group then out[#out + 1] = { row - 1, start, col, group } end
         start = col
       end
     end
-    local shown = vim.api.nvim_strwidth((line:gsub("\t", tab)))
-    chunks[#chunks + 1] = { (" "):rep(width - shown + 1), bg }
-    out[row] = chunks
   end
-  highlighted_cache[key] = out
   return out
-end
+end)
 
 -- Called by render.lua on every render.
 function M.marks(buf, scan, add)
@@ -302,16 +296,16 @@ function M.marks(buf, scan, add)
     local kind = block.kind
 
     if kind.code then
-      -- The >> line becomes a label (the language's icon and name), the code
-      -- shows highlighted below it, and the code's own lines and the << are
-      -- hidden. The code's lines come back while the cursor is in them; on
-      -- the >> line it shows as typed.
+      -- The >> line becomes a label (the language's icon and name), the code is
+      -- highlighted, and the << line hidden. The code's lines stay as typed, so
+      -- the cursor moves through them as through any text.
       local ok, devicons = pcall(require, "nvim-web-devicons")
       local icon, icon_hl
       if ok then icon, icon_hl = devicons.get_icon_by_filetype(kind.code) end
       add(block.first, 0, true, {
         virt_text = { { (icon or " ") .. " ", icon_hl or "NotedownCodeLabel" } },
         virt_text_pos = "overlay",
+        hl_mode = "combine",
       })
       add(block.first, 2, true, {
         end_col = #lines[block.first + 1],
@@ -320,26 +314,10 @@ function M.marks(buf, scan, add)
         virt_text_pos = "inline",
       })
       local code = vim.list_slice(lines, block.first + 2, block.last)
-      if #code > 0 then
-        local virt_lines = highlighted(code, kind.code)
-        -- In a callout, its bars before the code and its tint after.
-        local inner = block.parents[#block.parents]
-        if inner then
-          virt_lines = vim.tbl_map(function(chunks)
-            local line = {}
-            for _, parent in ipairs(block.parents) do line[#line + 1] = { BAR .. " ", parent.kind.fg } end
-            vim.list_extend(line, chunks)
-            line[#line + 1] = { (" "):rep(vim.o.columns), inner.kind.bg }
-            return line
-          end, virt_lines)
-        end
-        add(block.first, 0, true, { end_row = block.last, virt_lines = virt_lines })
+      for _, hl in ipairs(highlighted(kind.code .. "\n" .. table.concat(code, "\n"))) do
+        add(block.first + 1 + hl[1], hl[2], false, { end_col = hl[3], hl_group = hl[4] })
       end
-      add(block.first + 1, 0, true, {
-        end_row = block.last,
-        end_col = #lines[block.last + 1],
-        conceal_lines = "",
-      })
+      add(block.last, 0, true, { end_col = #lines[block.last + 1], conceal_lines = "" })
     elseif kind.box then
       -- A box around the lines: the top border over the >> line, "│ " before
       -- each line and "│" after the longest at the same window column on
@@ -356,6 +334,7 @@ function M.marks(buf, scan, add)
       add(block.first, 0, true, {
         virt_text = { { "┌" .. ("─"):rep(width + 2) .. "┐", border } },
         virt_text_pos = "overlay",
+        hl_mode = "combine",
       })
       for row = block.first + 1, block.last - 1 do
         local line = lines[row + 1]
@@ -372,10 +351,11 @@ function M.marks(buf, scan, add)
       add(block.last, 0, true, {
         virt_text = { { "└" .. ("─"):rep(width + 2) .. "┘", border } },
         virt_text_pos = "overlay",
+        hl_mode = "combine",
       })
     elseif kind.chart or kind.math then
-      -- snacks draws the diagram or the typeset formulas over the block
-      -- (images.lua); without images the source just shows.
+      -- The diagram or the typeset formulas go over the block (images/);
+      -- without images the source just shows.
     else
       local title = block.title ~= "" and block.title or kind.title
       -- The bar and title in the kind's color on its tint, which is behind the
@@ -418,6 +398,20 @@ function M.marks(buf, scan, add)
           virt_text = { { BAR .. " ", hl } },
           virt_text_win_col = M.BAR_WIDTH * depth,
           virt_text_repeat_linebreak = true,
+        })
+      end
+
+      -- Text sits low in its row, so a tint ending right under the last line
+      -- looks cut off. A strip of it, an eighth of a row, goes on the row below
+      -- the << to leave about as much room as above the title. Only if that row
+      -- is blank, so it takes no room of its own; it gives way with the <<.
+      local below = lines[block.last + 2]
+      if below and not below:find("%S") then
+        add(block.last + 1, 0, { block.last, block.last }, {
+          virt_text = { { ("▔"):rep(vim.o.columns), kind.edge } },
+          virt_text_win_col = M.BAR_WIDTH * depth,
+          hl_mode = "combine",
+          priority = 1, -- under the rule over the footnotes
         })
       end
 

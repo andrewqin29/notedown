@@ -1,0 +1,234 @@
+-- Making the PNG files that notes' images are shown from:
+--
+--   latex    typeset with pdflatex
+--   mermaid  drawn by mermaid-cli (mmdc), in white on black (assets/mermaid)
+--   heading  # or ## text drawn larger with ImageMagick, in the terminal's
+--            font, bold, in the heading's color: a terminal draws all text at
+--            one size
+--   picture  a file or URL: a PNG as it is, others with ImageMagick
+--
+-- Each is made once and kept in CACHE, named by a hash of all that it depends
+-- on. A PNG's density (pixels per centimetre) says how large to show it
+-- (store.lua).
+
+local terminal = require("notedown.images.terminal")
+
+local M = {}
+
+M.CACHE = vim.fn.stdpath("cache") .. "/notedown"
+
+-- Programs run at once, and the longest one may take (ms).
+local AT_ONCE, TIMEOUT = 3, 30000
+
+-- # is 1.5x the size of normal text and ## 1.25x, both at least two rows tall.
+local HEADING_SCALE, HEADING_ROWS = { 1.5, 1.25 }, 2
+local HEADING_FONT = "JetBrainsMono Nerd Font:bold"
+-- JetBrains Mono's characters are 0.6 of the font size wide, so the size
+-- normal text is drawn at follows from the terminal's cell width.
+local GLYPH_WIDTH = 0.6
+
+-- ImageMagick writes the density it read an image at with this, rather than
+-- converting it to a PNG's units.
+local KEEP_DENSITY = { "-set", "units", "PixelsPerCentimeter" }
+
+-- The plugin's own directory, for its assets.
+local ROOT = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":h:h:h:h")
+
+-- Programs ---------------------------------------------------------------
+
+local running, queue = 0, {}
+
+local function start_next()
+  while running < AT_ONCE and #queue > 0 do
+    running = running + 1
+    table.remove(queue, 1)()
+  end
+end
+
+-- Run a program from a coroutine, which waits for it. Whether it succeeded,
+-- and its output.
+local function run(command, cwd)
+  local co = coroutine.running()
+  local function done(result)
+    running = running - 1
+    start_next()
+    assert(coroutine.resume(co, result.code == 0, result.stdout or ""))
+  end
+  queue[#queue + 1] = function()
+    local ok = pcall(vim.system, command, { cwd = cwd, timeout = TIMEOUT }, vim.schedule_wrap(done))
+    if not ok then vim.schedule(function() done({ code = -1 }) end) end -- not installed
+  end
+  vim.schedule(start_next)
+  return coroutine.yield()
+end
+
+local function magick(...)
+  return (run(vim.iter({ "magick", ... }):flatten():totable()))
+end
+
+local function write(path, content)
+  local file = assert(io.open(path, "wb"))
+  file:write(content)
+  file:close()
+end
+
+-- Kinds of image ---------------------------------------------------------
+
+-- By kind, from what find.lua found: what the image depends on, as a string,
+-- and make(out, base), called in a coroutine, which writes the PNG out and says
+-- whether it could. base starts the names of files it needs on the way, which
+-- are deleted after.
+local kinds = {}
+
+local function hex(group)
+  local color = vim.api.nvim_get_hl(0, { name = group, link = false }).fg
+  return ("%06X"):format(color or 0xffffff)
+end
+
+local LATEX = [[
+\documentclass[preview,border=0pt,varwidth,12pt]{standalone}
+\usepackage{amscd, amsfonts, amsmath, amssymb, mathtools, xcolor}
+\begin{document}
+{ \normalsize \selectfont
+  \color[HTML]{%s}
+%s}
+\end{document}
+]]
+
+function kinds.latex(source)
+  local document = LATEX:format(hex("NotedownMath"), source.text)
+  return document, function(out, base)
+    write(base .. ".tex", document)
+    local command = { "pdflatex", "-interaction=nonstopmode", "-no-shell-escape", base .. ".tex" }
+    run(command, M.CACHE)
+    -- (with an error in the formula, what could be typeset still is)
+    if vim.fn.getfsize(base .. ".pdf") <= 0 then return false end
+    return magick("-density", "192", base .. ".pdf[0]", "-trim", KEEP_DENSITY, out)
+  end
+end
+
+local mermaid_config
+function kinds.mermaid(source)
+  local assets = ROOT .. "/assets/mermaid/"
+  mermaid_config = mermaid_config or table.concat(vim.fn.readfile(assets .. "config.json"), "\n")
+  local scale = tostring(terminal.cell().scale)
+  return table.concat({ scale, mermaid_config, source.text }, "\n"), function(out, base)
+    write(base .. ".mmd", source.text)
+    return (run({ "mmdc", "-i", base .. ".mmd", "-o", out, "-b", "transparent", "-s", scale,
+      "-p", assets .. "puppeteer.json", "-c", assets .. "config.json" }))
+  end
+end
+
+-- Words of text in lines of at most width characters.
+local function wrap(text, width)
+  local lines, line = {}, ""
+  for word in text:gmatch("%S+") do
+    if line ~= "" and vim.fn.strchars(line .. " " .. word) > width then
+      lines[#lines + 1] = line
+      line = word
+    else
+      line = line == "" and word or line .. " " .. word
+    end
+  end
+  lines[#lines + 1] = line
+  return table.concat(lines, "\n")
+end
+
+local font_file
+
+-- A heading wider than the window (columns) wraps onto more lines rather than
+-- being drawn smaller.
+function kinds.heading(source, columns)
+  local cell = terminal.cell()
+  local scale = HEADING_SCALE[source.level]
+  local size = math.floor(cell.width / GLYPH_WIDTH * scale + 0.5)
+  local text = wrap(source.text, math.max(1, math.floor((columns - 1) * cell.width / (size * GLYPH_WIDTH))))
+  local color = "#" .. hex("NotedownH" .. source.level)
+  local key = table.concat({ text, size, color, cell.width, cell.height, HEADING_FONT }, "\n")
+  return key, function(out)
+    if not font_file then
+      local ok, file = run({ "fc-match", "-f", "%{file}", HEADING_FONT })
+      if not ok or file == "" then return false end
+      font_file = file
+    end
+    -- Exactly whole cells, at a density that shows it at its own size.
+    local width = ("%%[fx:ceil(ceil(w/%f)*%f)]"):format(cell.width, cell.width)
+    local height = ("%%[fx:floor(max(%d,ceil(h/%f))*%f)]"):format(HEADING_ROWS, cell.height, cell.height)
+    -- (label: reads a file for text starting with @, and expands % escapes)
+    local label = "label:" .. text:gsub("\\", "\\\\"):gsub("%%", "%%%%"):gsub("^@", "\\@")
+    return magick("-background", "none", "-fill", color, "-font", font_file, "-pointsize", tostring(size), label,
+      "-gravity", "west", "-extent", width .. "x" .. height,
+      "-units", "PixelsPerCentimeter", "-density", tostring(96 * cell.scale), out)
+  end
+end
+
+local VECTOR = { svg = true, eps = true, ai = true }
+
+function kinds.picture(source)
+  local path = source.path
+  local url, data = path:find("^%w%w+://") ~= nil, path:match("^data:image/[%w+.-]+;base64,(.+)$")
+  local key = path
+  if not url and not data then
+    local stat = vim.uv.fs_stat(path)
+    -- (a picture saved again is a new image)
+    key = stat and table.concat({ path, stat.mtime.sec, stat.mtime.nsec, stat.size }, "\n") or path
+  end
+  return key, function(out, base)
+    local input = path
+    if url then
+      input = base .. ".data"
+      if not run({ "curl", "-fsSL", "-o", input, path }) then return false end
+    elseif data then
+      input = base .. ".data"
+      local ok, decoded = pcall(vim.base64.decode, data)
+      if not ok then return false end
+      write(input, decoded)
+    end
+    local ext = path:match("%.(%w+)$")
+    ext = ext and ext:lower()
+    if ext == "pdf" then
+      return magick("-density", "192", input .. "[0]", "-background", "white", "-alpha", "remove", "-trim",
+        KEEP_DENSITY, out)
+    elseif VECTOR[ext] then
+      return magick("-background", "none", "-density", "192", input .. "[0]", KEEP_DENSITY, out)
+    end
+    return magick(input .. "[0]", "-scale", "1920x1080>", KEEP_DENSITY, out)
+  end
+end
+
+-- Files ------------------------------------------------------------------
+
+local function is_png(path)
+  local file = io.open(path, "rb")
+  local start = file and file:read(8)
+  if file then file:close() end
+  return start == "\137PNG\r\n\26\n"
+end
+
+-- The PNG for what find.lua found, in a window with that many columns for
+-- text: its path, a key naming its content, and, unless it's there already,
+-- make(done), which makes it and calls done with whether it could.
+function M.png(source, columns)
+  local depends, make = kinds[source.kind](source, columns)
+  if source.kind == "picture" and is_png(source.path) then return source.path, depends end
+
+  local base = M.CACHE .. "/" .. source.kind .. "-" .. vim.fn.sha256(depends):sub(1, 24)
+  local path = base .. ".png"
+  if vim.uv.fs_stat(path) then return path, path end
+  return path, path, function(done)
+    coroutine.wrap(function()
+      vim.fn.mkdir(M.CACHE, "p")
+      -- Moved into place once whole, so one cut short is never shown. Named
+      -- for this nvim, as another may be making the same one.
+      local work = base .. "-" .. vim.fn.getpid()
+      local out = work .. ".part.png"
+      local ok = make(out, work) and is_png(out) and vim.uv.fs_rename(out, path)
+      for _, ext in ipairs({ ".tex", ".pdf", ".aux", ".log", ".mmd", ".data", ".part.png" }) do
+        vim.uv.fs_unlink(work .. ext)
+      end
+      done(ok == true)
+    end)()
+  end
+end
+
+return M

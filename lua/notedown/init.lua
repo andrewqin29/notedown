@@ -9,8 +9,8 @@
 --   justify         justified paragraphs, lines broken for the whole paragraph
 --   typography      dashes, curly quotes, fractions, © ® ™
 --   footnotes       [^label] numbered, and the section of them kept up to date
---   images          typeset math, diagrams and pictures, with snacks.nvim
---   heading_images  # and ## drawn larger, as images
+--   images          typeset math, diagrams, pictures, and # and ## drawn
+--                   larger, in terminals that show images
 --   queries         markdown syntax the format replaces does nothing;
 --                   *bold* and _italic_
 --   highlights      colors
@@ -54,7 +54,10 @@ local function lowercase()
 end
 
 local function attach(buf)
-  if require("notedown.render").attach(buf) then markdown_file(buf) end
+  if not require("notedown.render").attach(buf) then return end
+  -- snacks.nvim, if its images are on, leaves the buffer's to notedown.
+  vim.b[buf].snacks_image_attached = true
+  markdown_file(buf)
 end
 
 -- Called once, at startup (plugin/notedown.lua): before any markdown file

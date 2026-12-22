@@ -7,7 +7,14 @@
 -- A mark is { row, col, typed, opts }: opts is what nvim_buf_set_extmark
 -- takes, and typed marks give way while the cursor is on their lines, so the
 -- line under the cursor shows as typed. Marks that only color (a note block's
--- tint, a ==highlight==) aren't typed and stay.
+-- tint, a ==highlight==) aren't typed and stay. typed can also be the rows a
+-- mark gives way on, as { first, last }, if they aren't its own.
+--
+-- Some lines take more or fewer rows as typed than rendered: an image's, and
+-- the << of a callout or code. What's below them moves when they give way, so to
+-- keep moving through a note smooth, they stay rendered (held) until the cursor
+-- has rested on them for REST. Typing, a change or a selection shows their text
+-- at once.
 --
 -- In insert mode the block being edited shows as typed, and the rest of the
 -- note stays rendered: the editing zone. It's the >> block or fence the cursor
@@ -20,6 +27,8 @@
 -- Notes show rendered in normal, command-line, terminal, insert and replace
 -- mode, and as typed in visual mode, in diff windows and when scrolled
 -- sideways.
+
+local images = require("notedown.images")
 
 local M = {}
 
@@ -35,6 +44,10 @@ local TYPING = { i = true, R = true }
 -- changes keep coming, and while typing in insert mode at most once per
 -- DEBOUNCE_TYPING (marks move with the text in between).
 local DEBOUNCE, DEBOUNCE_TYPING = 100, 300
+
+-- How long, in ms, the cursor rests on a held line before its text shows: longer
+-- than between two presses of j, short enough not to wait for.
+local REST = 300
 
 -- The editing zone's extent, as an extmark from its first line to the end of
 -- its last, which widens as text is put in at either end.
@@ -60,10 +73,11 @@ local defaults = {}
 M.enabled = true
 
 -- By buffer: { marks, rows, hidden, shown, tick, width, timer, pending,
--- everywhere, raw, zone }. rows has the typed marks on each row; hidden, the ones
+-- scheduled, everywhere, held, rest, raw, zone }. rows has the typed marks on each row; hidden, the ones
 -- given way for the cursor; shown, whether the rest are placed. tick and width
 -- are what the marks were worked out for. everywhere is reading mode's (no line
--- shows as typed), raw raw reading mode's (nothing rendered). zone is the editing zone's extmark, in insert mode.
+-- shows as typed); held is the same while the cursor passes over a line
+-- that would move the ones below it, and rest the timer that ends it. raw is raw reading mode's (nothing rendered). zone is the editing zone's extmark, in insert mode.
 local buffers = {}
 
 local function show(buf, mark)
@@ -90,7 +104,9 @@ local function marks(buf)
     local mark = { row = row, col = col, typed = typed, opts = opts }
     list[#list + 1] = mark
     if typed then
-      for r = row, opts.end_row or row do
+      local first, last = row, opts.end_row or row
+      if typed ~= true then first, last = typed[1], typed[2] end
+      for r = first, last do
         rows[r] = rows[r] or {}
         table.insert(rows[r], mark)
       end
@@ -151,12 +167,46 @@ local function set_option(win, name, value)
   end
 end
 
-local function draw(buf)
-  local state = buffers[buf]
-  if not state or not vim.api.nvim_buf_is_valid(buf) then return end
-  local win = require("notedown.window")(buf)
-  if not win then return end
+-- 'concealcursor' while rendered: when the cursor's line is rendered too,
+-- concealed text stays concealed under the cursor.
+local function concealcursor(state)
+  return (state.everywhere or state.held) and "nc" or WINDOW.concealcursor
+end
 
+-- Whether showing the row as typed would add or take away rows: it has an image,
+-- or a mark shown that hides lines.
+local function reflows(buf, state, row)
+  for _, mark in ipairs(state.rows[row] or {}) do
+    if mark.id and (mark.opts.conceal_lines) then return true end
+  end
+  return images.shown_at(buf, row)
+end
+
+-- Hold the cursor's line rendered, if it would reflow, until the cursor rests.
+-- Called as the cursor moves, before nvim redraws: 'concealcursor' set any later
+-- would let the text flash.
+local function hold(buf, state)
+  local mode = vim.fn.mode(true):sub(1, 1)
+  if mode == "c" then return end -- (the cursor stays where it is)
+  state.rest:stop()
+  local moving = mode == "n" and buf == vim.api.nvim_get_current_buf()
+    and vim.api.nvim_buf_get_changedtick(buf) == state.tick
+  local held = moving and state.shown == true and not state.everywhere and reflows(buf, state, vim.api.nvim_win_get_cursor(0)[1] - 1)
+  if held then
+    state.rest:start(REST, 0, vim.schedule_wrap(function()
+      if buffers[buf] ~= state then return end
+      state.held = false
+      M.request(buf)
+    end))
+  end
+  if held ~= (state.held or false) then
+    state.held = held
+    if moving then set_option(0, "concealcursor", concealcursor(state)) end
+  end
+end
+
+-- Draw the marks, for the buffer shown in win.
+local function draw_marks(buf, win, state)
   local mode = vim.fn.mode(true):sub(1, 1)
   local rendered = M.enabled
     and not state.raw
@@ -167,10 +217,8 @@ local function draw(buf)
     for name, value in pairs(WINDOW) do
       if not rendered then
         value = defaults[name]
-      elseif name == "concealcursor" and state.everywhere then
-        -- concealed text stays concealed under the cursor too, which also
-        -- keeps snacks from showing an image's source there
-        value = "nc"
+      elseif name == "concealcursor" then
+        value = concealcursor(state)
       end
       set_option(w, name, value)
     end
@@ -201,7 +249,7 @@ local function draw(buf)
   -- The typed marks on the cursor's line, or in insert mode its editing zone,
   -- in the buffer you're in, give way.
   local hidden, set = {}, {}
-  if not state.everywhere and buf == vim.api.nvim_get_current_buf() then
+  if not M.renders_cursor(buf) and buf == vim.api.nvim_get_current_buf() then
     local row = vim.api.nvim_win_get_cursor(win)[1] - 1
     local first, last = row, row
     if typing then first, last = zone(buf, state, row) end
@@ -228,6 +276,35 @@ local function draw(buf)
   state.hidden = hidden
 end
 
+local function draw(buf)
+  local state = buffers[buf]
+  if not state or not vim.api.nvim_buf_is_valid(buf) then return end
+  local win = require("notedown.window")(buf)
+  if not win then return end
+  draw_marks(buf, win, state)
+  images.draw(buf, win)
+end
+
+-- Draw the buffer once nvim is done with what it's doing, however many times
+-- it's asked for until then.
+local function schedule(buf, state)
+  if state.scheduled then return end
+  state.scheduled = true
+  local function now()
+    state.scheduled = false
+    draw(buf)
+  end
+  vim.schedule(function()
+    -- While typing, the note is parsed a little at a time, in between keys,
+    -- and then drawn.
+    local typing = vim.api.nvim_buf_is_valid(buf) and TYPING[vim.fn.mode(true):sub(1, 1)]
+      and vim.api.nvim_buf_get_changedtick(buf) ~= state.tick
+    local parser = typing and vim.treesitter.get_parser(buf, "markdown", { error = false })
+    if not parser then return now() end
+    parser:parse(true, now)
+  end)
+end
+
 -- Draw the buffer soon: at once for the cursor moving or the mode changing,
 -- debounced for changes to the text.
 function M.request(buf)
@@ -243,11 +320,11 @@ function M.request(buf)
     state.timer:start(typing and DEBOUNCE_TYPING or DEBOUNCE, 0, function()
       if state.pending then
         state.pending = false
-        vim.schedule(function() draw(buf) end)
+        schedule(buf, state)
       end
     end)
   end
-  vim.schedule(function() draw(buf) end)
+  schedule(buf, state)
 end
 
 local group = vim.api.nvim_create_augroup("notedown.render", { clear = true })
@@ -262,19 +339,32 @@ function M.attach(buf)
   if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].filetype ~= "markdown" or vim.bo[buf].buftype ~= "" then
     return false
   end
-  buffers[buf] = { marks = {}, rows = {}, timer = assert(vim.uv.new_timer()) }
-  vim.api.nvim_create_autocmd(
-    { "BufWinEnter", "BufLeave", "CursorMoved", "CursorMovedI", "ModeChanged", "TextChanged", "TextChangedI",
-      "DiffUpdated" },
-    { group = group, buffer = buf, callback = function() M.request(buf) end }
-  )
+  buffers[buf] = { marks = {}, rows = {}, timer = assert(vim.uv.new_timer()), rest = assert(vim.uv.new_timer()) }
+  images.attach(buf, function() M.request(buf) end)
+  vim.api.nvim_create_autocmd({ "BufWinEnter", "CursorMovedI", "TextChangedI", "DiffUpdated" }, {
+    group = group,
+    buffer = buf,
+    callback = function() M.request(buf) end,
+  })
+  vim.api.nvim_create_autocmd({ "CursorMoved", "ModeChanged", "TextChanged", "BufLeave" }, {
+    group = group,
+    buffer = buf,
+    callback = function()
+      hold(buf, buffers[buf])
+      M.request(buf)
+    end,
+  })
   vim.api.nvim_create_autocmd("BufWipeout", {
     group = group,
     buffer = buf,
     callback = function()
       local state = buffers[buf]
       buffers[buf] = nil
-      if state then state.timer:close() end
+      images.detach(buf)
+      if state then
+        state.timer:close()
+        state.rest:close()
+      end
     end,
   })
   M.request(buf)
@@ -287,12 +377,13 @@ function M.everywhere(buf, on)
   if not state then return end
   state.everywhere = on
   M.request(buf)
-  require("notedown.images").update(buf)
 end
 
--- Whether the cursor's line is rendered too (reading mode).
+-- Whether the cursor's line is rendered too: in reading mode, or while its
+-- line is held.
 function M.renders_cursor(buf)
-  return buffers[buf] ~= nil and buffers[buf].everywhere == true
+  local state = buffers[buf]
+  return state ~= nil and (state.everywhere or state.held) == true
 end
 
 -- Raw reading mode: nothing rendered, images included.
@@ -301,10 +392,9 @@ function M.raw(buf, on)
   if not state then return end
   state.raw = on
   M.request(buf)
-  require("notedown.images").update(buf)
 end
 
--- Whether the buffer's images show (images.lua): not when rendering is off
+-- Whether the buffer's images show (images/): not when rendering is off
 -- or in raw reading mode.
 function M.shows(buf)
   return M.enabled and not (buffers[buf] and buffers[buf].raw)
@@ -312,14 +402,21 @@ end
 
 function M.toggle()
   M.enabled = not M.enabled
-  for buf in pairs(buffers) do
-    M.request(buf)
-    require("notedown.images").update(buf)
-  end
+  for buf in pairs(buffers) do M.request(buf) end
 end
 
 function M.setup()
   for name in pairs(WINDOW) do defaults[name] = vim.o[name] end
+  -- Scrolling brings images near the window that aren't drawn yet.
+  vim.api.nvim_create_autocmd("WinScrolled", {
+    group = group,
+    callback = function()
+      for win in pairs(vim.v.event) do
+        win = tonumber(win)
+        if win and vim.api.nvim_win_is_valid(win) then M.request(vim.api.nvim_win_get_buf(win)) end
+      end
+    end,
+  })
   -- A window changing size changes where lines wrap (justify.lua) and how
   -- wide some marks are.
   vim.api.nvim_create_autocmd("WinResized", {

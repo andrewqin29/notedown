@@ -2,17 +2,17 @@
 ▋ hello
 ▋    a list in a note
 ▋    another
-
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
 ▋ 󰌶 Keyboard shortcuts
 ▋ Press gO for the contents.
-
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
 ▋ 󰅾 Important
 ▋ Also warning and caution.
-
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   python
- # a comment, not a heading
- def f(x):
-     return x * 2  # "quotes" -- stay
+# a comment, not a heading
+def f(x):
+    return x * 2  # "quotes" -- stay
 
 ┌───────────────────────────────────────┐
 │ Chapter 1: A Tour of Computer Systems │
@@ -56,6 +56,7 @@ never closed, so not a block
 3:0  inline "  "
 4:0  inline "  "
 4:0  to 4:2  conceal_lines
+5:0  win_col "▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔":NotedownNoteEdge  win_col 0
 6:0  line_hl NotedownTipBg
 6:0  overlay "▋ ":NotedownTip
 6:2  to 6:25  inline "󰌶 Keyboard shortcuts":NotedownTip  conceal ""
@@ -63,6 +64,7 @@ never closed, so not a block
 7:0  line_hl NotedownTipBg
 7:0  win_col "▋ ":NotedownTip  win_col 0  repeat
 8:0  to 8:2  conceal_lines
+9:0  win_col "▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔":NotedownTipEdge  win_col 0
 10:0  line_hl NotedownImportantBg
 10:0  overlay "▋ ":NotedownImportant
 10:2  to 10:12  inline "󰅾 Important":NotedownImportant  conceal ""
@@ -70,13 +72,10 @@ never closed, so not a block
 11:0  line_hl NotedownImportantBg
 11:0  win_col "▋ ":NotedownImportant  win_col 0  repeat
 12:0  to 12:2  conceal_lines
+13:0  win_col "▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔":NotedownImportantEdge  win_col 0
 14:0  overlay "  ":NotedownCodeLabel
-14:0  to 18:0  
-      line " ":NotedownCode "# a comment, not a heading":NotedownCode "           ":NotedownCode  
-      line " ":NotedownCode "def f(x):":NotedownCode "                            ":NotedownCode  
-      line " ":NotedownCode '    return x * 2  # "quotes" -- stay':NotedownCode " ":NotedownCode
 14:2  to 14:9  inline "python":NotedownCodeLabel  conceal ""
-15:0  to 18:2  conceal_lines
+18:0  to 18:2  conceal_lines
 20:0  overlay "┌───────────────────────────────────────┐":NotedownBoxBorder
 21:0  inline "│ ":NotedownBoxBorder
 21:0  to 21:37  hl NotedownBoxText

@@ -1,7 +1,7 @@
 -- The markdown notedown draws, found in nvim's tree-sitter parse of the note:
 --
 --   # headings   the #s hidden; from ### down, a bar in the heading's color
---                across the window (# and ## are images, heading_images.lua)
+--                across the window (# and ## are images, images)
 --   - lists      a bullet by how deeply the list is nested, and the list moved
 --                in from the text around it; 1. 1. 1. numbered 1. 2. 3.
 --   [x] [-]      a checked and an unchecked box, as icons: at the start of a
@@ -15,8 +15,7 @@
 -- None of it in >> blocks that aren't markdown (code, latex, mermaid) or on a
 -- block's >> and << lines, and no headings in callouts (blocks.lua). In a
 -- boxed block only what keeps the text's width: a heading is its text in the
--- heading's color, and there are no lists, quotes or lines. Called by
--- render.lua on every render.
+-- heading's color, and there are no lists, quotes or lines.
 
 local M = {}
 
@@ -31,33 +30,6 @@ local QUOTE = "▋"
 local DASH = "─"
 -- The bar behind a heading, by level. None for # and ##, which are images.
 local HEADING_BARS = { [3] = "NotedownH3Bg", [4] = "NotedownH4Bg", [5] = "NotedownH5Bg", [6] = "NotedownH6Bg" }
-
-local queries = {}
-local function query(lang, source)
-  queries[source] = queries[source] or vim.treesitter.query.parse(lang, source)
-  return queries[source]
-end
-
-local BLOCK_QUERY = [[
-  (atx_heading) @heading
-  (list_item) @item
-  (block_quote_marker) @quote
-  (block_continuation) @continuation
-  (thematic_break) @dash
-]]
-local INLINE_QUERY = [[(inline) @inline]]
-
--- How many of node and its ancestors are of the type, and the outermost one.
-local function nesting(node, type)
-  local count, outermost = 0, nil
-  while node and node:type() ~= "document" do
-    if node:type() == type then
-      count, outermost = count + 1, node
-    end
-    node = node:parent()
-  end
-  return count, outermost
-end
 
 local function heading(node, add)
   local marker = node:named_child(0)
@@ -80,15 +52,6 @@ local function boxed_heading(buf, node, add)
   add(row, end_col, false, { end_col = #line, hl_group = "NotedownH" .. (end_col - col), priority = 201 })
 end
 
--- The list item's position among the items before it.
-local function position(item)
-  local count = 0
-  while item and item:type() == "list_item" do
-    count, item = count + 1, item:prev_sibling()
-  end
-  return count
-end
-
 -- The last row of the item that its list's indent goes on (exclusive): up to
 -- a list inside it, and not a blank line ending the whole list.
 local function indent_end(buf, item, list)
@@ -103,16 +66,15 @@ local function indent_end(buf, item, list)
   return end_row
 end
 
-local function bullet(buf, item, marker, add)
-  local level, list = nesting(item, "list")
+local function bullet(buf, item, marker, at, add)
   local text = vim.treesitter.get_node_text(marker, buf)
   local icon
   if marker:type() == "list_marker_dot" or marker:type() == "list_marker_parenthesis" then
     -- the number as written, or the item's position for lists of 1. 1. 1.
     local number = tonumber(vim.trim(text):sub(1, -2)) or 0
-    icon = (number > 1 and number or position(item)) .. "."
+    icon = (number > 1 and number or at.position) .. "."
   else
-    icon = BULLETS[(level - 1) % #BULLETS + 1]
+    icon = BULLETS[(at.lists - 1) % #BULLETS + 1]
   end
   -- (a marker can start with the indent before it: tree-sitter-markdown#127)
   local shown = text:match("^%s*") .. icon
@@ -123,12 +85,13 @@ local function bullet(buf, item, marker, add)
     end_col = end_col,
     virt_text = { { shown, "NotedownBullet" } },
     virt_text_pos = wider and "inline" or "overlay",
+    hl_mode = "combine", -- (on a callout's tint)
     conceal = wider and "" or nil,
   })
 
   local start = item:range()
-  local _, list_col = list:range()
-  for r = start, indent_end(buf, item, list) - 1 do
+  local _, list_col = at.list:range()
+  for r = start, indent_end(buf, item, at.list) - 1 do
     add(r, list_col, false, { virt_text = { { LIST_INDENT } }, virt_text_pos = "inline", priority = 100 })
   end
 end
@@ -155,7 +118,7 @@ local function checkbox(buf, marker, checked, add)
   })
 end
 
-local function list_item(buf, item, add)
+local function list_item(buf, item, at, add)
   local marker = item:named_child(0)
   if not marker or not marker:type():find("^list_marker") then return end
   local _, _, row, marker_end = marker:range()
@@ -163,7 +126,7 @@ local function list_item(buf, item, add)
   if checked ~= nil then
     checkbox(buf, marker, checked, add)
   else
-    bullet(buf, item, marker, add)
+    bullet(buf, item, marker, at, add)
   end
 end
 
@@ -187,18 +150,18 @@ end
 
 -- A bar over each > of the quote markers in node, as many as the quotes it's
 -- in: a marker is one >, a continuation line's start has one per quote.
-local function quote(buf, node, add)
+local function quote(buf, node, at, add)
   local row, col = node:range()
-  local depth = nesting(node, "block_quote")
   local text = vim.treesitter.get_node_text(node, buf)
   local n = 0
-  for at in text:gmatch("()>") do
+  for byte in text:gmatch("()>") do
     n = n + 1
-    if n > depth then break end
-    add(row, col + at - 1, true, {
-      end_col = col + at,
+    if n > at.quotes then break end
+    add(row, col + byte - 1, true, {
+      end_col = col + byte,
       virt_text = { { QUOTE, "NotedownQuote" } },
       virt_text_pos = "overlay",
+      hl_mode = "combine",
       virt_text_repeat_linebreak = true,
     })
   end
@@ -265,65 +228,91 @@ function M.underlines(text)
 end
 
 -- ==highlights==, --strikethroughs-- and the __underlines__ markdown's parser
--- missed: the marks hidden, the text colored.
+-- missed, in a paragraph's (or heading's, or table cell's) text: the marks
+-- hidden, the text colored. Only where they're plain text to markdown, not in
+-- `code` or a link.
 local function inline_marks(buf, scan, node, add)
   local text = vim.treesitter.get_node_text(node, buf)
   local start_row, start_col = node:range()
-  local function top_level(row, col)
-    local at = vim.treesitter.get_node({ bufnr = buf, pos = { row, col }, ignore_injections = false })
+  local function plain(row, col)
+    local at = node:named_descendant_for_range(row, col, row, col)
     return at and at:type() == "inline"
   end
-  local function mark(from, to, group)
+  -- (in_callout: the group in a callout, if it's another one)
+  local function mark(from, to, group, in_callout)
     local row, col = locate(start_row, start_col, text, from - 1)
     local end_row, end_col = locate(start_row, start_col, text, to - 1)
-    if not scan.verbatim[row] and not scan.verbatim[end_row] and top_level(row, col) and top_level(end_row, end_col) then
+    if not scan.verbatim[row] and not scan.verbatim[end_row] and plain(row, col) and plain(end_row, end_col) then
       add(row, col, true, { end_col = col + 2, conceal = "" })
       add(end_row, end_col - 2, true, { end_col = end_col, conceal = "" })
+      if in_callout and scan.note[row] then group = in_callout end
       add(row, col, false, { end_row = end_row, end_col = end_col, hl_group = group })
     end
   end
-  for from, to in text:gmatch("()==[^=]+==()") do mark(from, to, "NotedownHighlight") end
+  for from, to in text:gmatch("()==[^=]+==()") do mark(from, to, "NotedownHighlight", "NotedownCalloutHighlight") end
   for _, strike in ipairs(M.strikes(text)) do mark(strike[1], strike[2], "NotedownStrikethrough") end
   for _, under in ipairs(M.underlines(text)) do mark(under[1], under[2], "@markup.underline.markdown_inline") end
 end
 
+-- Blocks with nothing in them to draw, outside quotes (whose > marks can be
+-- anywhere in them).
+local LEAVES = { paragraph = true, atx_heading = true, setext_heading = true, thematic_break = true,
+  fenced_code_block = true, indented_code_block = true, html_block = true, pipe_table = true,
+  link_reference_definition = true }
+
+-- Draw a block and the ones in it. at is where it is: lists and quotes, how
+-- many it's in; list, the outermost list; position, a list item's place in its
+-- list. (Carried down, since finding a node's parents starts from the top of
+-- the note each time.) Blocks the parser found an error in are left as typed.
+local function block_marks(buf, scan, node, at, add)
+  local type, row = node:type(), node:range()
+  if type == "list" then
+    at = { lists = at.lists + 1, quotes = at.quotes, list = at.list or node }
+  elseif type == "block_quote" then
+    at = { lists = at.lists, quotes = at.quotes + 1, list = at.list }
+  elseif type == "atx_heading" then
+    if node:has_error() then
+      -- (as typed)
+    elseif scan.box[row] then
+      boxed_heading(buf, node, add)
+    elseif not scan.block[row] then
+      heading(node, add)
+    end
+  elseif not scan.verbatim[row] and not scan.box[row] then
+    if type == "list_item" then
+      if not node:has_error() then list_item(buf, node, at, add) end
+    elseif type == "block_quote_marker" or type == "block_continuation" then
+      if at.quotes > 0 then quote(buf, node, at, add) end
+    elseif type == "thematic_break" then
+      add(row, 0, true, { virt_text = { { DASH:rep(vim.o.columns), "NotedownDash" } }, virt_text_pos = "overlay",
+        hl_mode = "combine" })
+    end
+  end
+  if LEAVES[type] and at.quotes == 0 then return end
+
+  local position = 0
+  for child in node:iter_children() do
+    if type == "list" then
+      position = child:type() == "list_item" and position + 1 or 0
+      at.position = position
+    end
+    block_marks(buf, scan, child, at, add)
+  end
+end
+
+-- Called by render.lua on every render.
 function M.marks(buf, scan, add)
   local ok, parser = pcall(vim.treesitter.get_parser, buf, "markdown")
   if not ok or not parser then return end
   parser:parse(true)
   bare_checkboxes(scan, add)
-  parser:for_each_tree(function(tree, language_tree)
-    local lang = language_tree:lang()
-    if lang == "markdown" then
-      local q = query("markdown", BLOCK_QUERY)
-      for id, node in q:iter_captures(tree:root(), buf) do
-        local capture, row = q.captures[id], node:range()
-        if node:has_error() then
-          -- (left as typed)
-        elseif capture == "heading" then
-          if scan.box[row] then
-            boxed_heading(buf, node, add)
-          elseif not scan.block[row] then
-            heading(node, add)
-          end
-        elseif not scan.verbatim[row] and not scan.box[row] then
-          if capture == "item" then
-            list_item(buf, node, add)
-          elseif capture == "quote" or capture == "continuation" then
-            quote(buf, node, add)
-          elseif capture == "dash" then
-            add(row, 0, true, { virt_text = { { DASH:rep(vim.o.columns), "NotedownDash" } }, virt_text_pos = "overlay" })
-          end
-        end
-      end
-    elseif lang == "markdown_inline" then
-      local q = query("markdown_inline", INLINE_QUERY)
-      for _, node in q:iter_captures(tree:root(), buf) do
-        -- (each mark checks its own rows: a paragraph can start on a block's <<)
-        if not node:has_error() then inline_marks(buf, scan, node, add) end
-      end
-    end
-  end)
+  for _, tree in pairs(parser:trees()) do
+    block_marks(buf, scan, tree:root(), { lists = 0, quotes = 0 }, add)
+  end
+  for _, node in ipairs(require("notedown.inline").with(buf, scan, { "==", "--", "__" })) do
+    -- (each mark checks its own rows: a paragraph can start on a block's <<)
+    if not node:has_error() then inline_marks(buf, scan, node, add) end
+  end
 end
 
 return M

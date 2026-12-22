@@ -52,7 +52,7 @@ local function digits(number, table_)
 end
 
 -- The replacements in one line: { byte (1-based), bytes covered, text }.
-local function replacements(line)
+local replacements = require("notedown.memo")(function(line)
   local ranges = protected(line)
   local out = {}
   local function put(pos, len, text)
@@ -123,12 +123,12 @@ local function replacements(line)
   end
 
   return out
-end
+end)
 
 -- The text with the same replacements, for drawing elsewhere (heading images,
 -- which can use a one-column dash).
 function M.smarten(text)
-  local list = replacements(text)
+  local list = vim.list_slice(replacements(text))
   table.sort(list, function(a, b) return a[1] > b[1] end)
   for _, r in ipairs(list) do
     local replacement = r[3] == "——" and "—" or vim.trim(r[3])

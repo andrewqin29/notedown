@@ -1,0 +1,44 @@
+-- :checkhealth notedown: what images need, since a note shows as typed, and
+-- says nothing, where one can't be made.
+
+local M = {}
+
+local PROGRAMS = {
+  { "magick", "headings, formulas and pictures (ImageMagick)" },
+  { "fc-match", "headings (fontconfig)" },
+  { "pdflatex", "formulas" },
+  { "gs", "formulas (Ghostscript, for ImageMagick to read PDFs)" },
+  { "mmdc", "diagrams (mermaid-cli)" },
+  { "curl", "pictures on the web" },
+}
+
+function M.check()
+  local health = vim.health
+  health.start("notedown")
+  for _, lang in ipairs({ "markdown", "markdown_inline" }) do
+    if vim.treesitter.language.add(lang) then
+      health.ok(lang .. " parser")
+    else
+      health.error("no " .. lang .. " parser", "Install it with nvim-treesitter")
+    end
+  end
+
+  health.start("notedown: images")
+  if require("notedown.images.terminal").supported() then
+    health.ok("the terminal shows images")
+  else
+    health.warn("the terminal doesn't show images: they show as typed", "Use Ghostty or kitty")
+  end
+  if not vim.o.termguicolors then health.warn("'termguicolors' is off, and images need it") end
+  for _, program in ipairs(PROGRAMS) do
+    local name, use = unpack(program)
+    if vim.fn.executable(name) == 1 then
+      health.ok(name .. ": " .. use)
+    else
+      health.warn(name .. " isn't installed: needed for " .. use)
+    end
+  end
+  health.info("made images are kept in " .. require("notedown.images.convert").CACHE)
+end
+
+return M

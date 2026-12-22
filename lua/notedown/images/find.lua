@@ -1,0 +1,167 @@
+-- The images in a note, in order, each:
+--
+--   source        what to make it from (convert.lua)
+--   type          "math", "chart", "picture" or "heading"
+--   first, last   its rows, from 0
+--   col, end_col  the byte its text starts at in the first, and ends at in
+--                 the last
+--   block         for a >> block
+--   caption       a picture's
+--   key           the same for the same image after a change to the note
+--
+-- >> latex and >> mermaid blocks (blocks.lua), # and ## headings
+-- (headings.lua), and, by markdown's parser, ![pictures](...) and inline
+-- $math$: not in code or on a block's >> and << lines. ```math, $$...$$ and
+-- ```mermaid aren't part of the format (queries.lua). Worked out again only
+-- after a change.
+
+local M = {}
+
+-- Directories a picture is looked for in, beside the note's own and nvim's.
+local PICTURE_DIRS = { "img", "images", "assets", "static", "public", "media", "attachments" }
+
+-- A >> latex block's lines as one display: each line its own centered
+-- formula. A block that already starts with \begin (aligned, cases, ...) is
+-- typeset as it is.
+local function display(lines)
+  local body = {}
+  for _, line in ipairs(lines) do
+    local tex = vim.trim(line)
+    if tex ~= "" then body[#body + 1] = tex end
+  end
+  if #body == 0 then return nil end
+  if body[1]:find("^\\begin") then return table.concat(body, "\n") end
+  return "\\begin{gather*}\n" .. table.concat(body, " \\\\\n") .. "\n\\end{gather*}"
+end
+
+local function blocks(scan, add)
+  for _, block in ipairs(scan.blocks) do
+    local kind = block.kind
+    if kind.math or kind.chart then
+      local lines = vim.list_slice(scan.lines, block.first + 2, block.last)
+      local text
+      if kind.math then text = display(lines) elseif #lines > 0 then text = table.concat(lines, "\n") end
+      if text then
+        add({
+          source = { kind = kind.math and "latex" or "mermaid", text = text },
+          type = kind.math and "math" or "chart",
+          first = block.first,
+          last = block.last,
+          col = 0,
+          end_col = #scan.lines[block.last + 1],
+          block = true,
+        }, text)
+      end
+    end
+  end
+end
+
+local function headings(buf, scan, add)
+  for _, heading in ipairs(require("notedown.headings").list(buf)) do
+    if heading.level <= 2 and heading.text ~= "" then
+      add({
+        source = { kind = "heading", text = heading.text, level = heading.level },
+        type = "heading",
+        first = heading.row,
+        last = heading.row,
+        col = 0,
+        end_col = #scan.lines[heading.row + 1],
+      }, heading.level .. heading.text)
+    end
+  end
+end
+
+-- The file or URL a picture's address means: a file is looked for from nvim's
+-- directory and the note's, and in PICTURE_DIRS in each.
+local function resolve(buf, address)
+  if address:find("^data:") then return address end
+  address = address:gsub("|.*", ""):gsub("^<", ""):gsub(">$", "")
+  if address:find("^file://") then return vim.uri_to_fname(address) end
+  if address:find("^%w%w+://") then return address end
+  address = vim.uri_decode((address:gsub("%+", " ")))
+  if address:find("^[/~]") then return vim.fs.normalize(address) end
+  for _, root in ipairs({ vim.fs.dirname(vim.api.nvim_buf_get_name(buf)), vim.uv.cwd() }) do
+    for _, dir in ipairs({ root, unpack(vim.tbl_map(function(d) return root .. "/" .. d end, PICTURE_DIRS)) }) do
+      local path = dir .. "/" .. address
+      if vim.fn.filereadable(path) == 1 then return vim.fs.normalize(path) end
+    end
+  end
+  return vim.fs.normalize(address)
+end
+
+-- An Obsidian link, ![[picture.png]], too.
+local inline_query
+local INLINE_QUERY = [[
+  (image [
+    (link_destination) @address
+    (image_description (shortcut_link (link_text) @address))
+  ]) @picture
+  (latex_block) @math
+]]
+
+local function pictures_and_math(buf, scan, add)
+  for _, root in ipairs(require("notedown.inline").with(buf, scan, { "![", "$" })) do
+    inline_query = inline_query or vim.treesitter.query.parse("markdown_inline", INLINE_QUERY)
+    for _, match in inline_query:iter_matches(root, buf) do
+      local found = {}
+      for id, nodes in pairs(match) do found[inline_query.captures[id]] = nodes[1] end
+      local first, col, last, end_col = (found.picture or found.math):range()
+      local item = { first = first, last = last, col = col, end_col = end_col }
+      if scan.verbatim[first] or scan.fenced[first] then
+        -- (code)
+      elseif found.picture then
+        local address = vim.treesitter.get_node_text(found.address, buf)
+        local alt = vim.trim(scan.lines[first + 1]:sub(col + 1):match("^!%[(.-)%]") or "")
+        item.type = "picture"
+        item.source = { kind = "picture", path = resolve(buf, address) }
+        item.caption = alt ~= "" and alt or nil
+        add(item, address)
+      else
+        local text = vim.treesitter.get_node_text(found.math, buf)
+        local tex = text:match("^%$([^$].*)%$$")
+        if tex then
+          item.type = "math"
+          item.source = { kind = "latex", text = "\\[" .. vim.trim(tex:gsub("^`", ""):gsub("`$", "")) .. "\\]" }
+          add(item, text)
+        end
+      end
+    end
+  end
+end
+
+local cache = {} -- by buffer: { tick, items }
+
+function M.items(buf)
+  local tick = vim.api.nvim_buf_get_changedtick(buf)
+  if cache[buf] and cache[buf].tick == tick then return cache[buf].items end
+
+  local scan = require("notedown.blocks").scan(buf)
+  local items = {}
+  local function add(item, text)
+    item.key = item.type .. "\n" .. text
+    items[#items + 1] = item
+  end
+  blocks(scan, add)
+  headings(buf, scan, add)
+  pictures_and_math(buf, scan, add)
+  table.sort(items, function(a, b)
+    if a.first ~= b.first then return a.first < b.first end
+    return a.col < b.col
+  end)
+  -- The same image twice in a note: told apart by their order.
+  local seen = {}
+  for _, item in ipairs(items) do
+    local nth = (seen[item.key] or 0) + 1
+    seen[item.key] = nth
+    item.key = nth .. "\n" .. item.key
+  end
+  cache[buf] = { tick = tick, items = items }
+  return items
+end
+
+vim.api.nvim_create_autocmd("BufWipeout", {
+  group = vim.api.nvim_create_augroup("notedown.images.find", { clear = true }),
+  callback = function(ev) cache[ev.buf] = nil end,
+})
+
+return M
