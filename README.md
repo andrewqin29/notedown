@@ -237,7 +237,7 @@ Polish:
 - [x] Inline code in callouts keeps its background
 - [x] No blank rows under an image whose text is wider than the window
 - [x] Paragraphs with inline math fill their lines, instead of wrapping early
-- [x] Saved images are kept under 20 MB, those shown longest ago deleted first
+- [x] Saved images are kept under 20 MB, with LRU cache eviction
 
 Missing, from render-markdown.nvim:
 
