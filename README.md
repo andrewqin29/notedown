@@ -187,6 +187,16 @@ New:
 - [ ] Running code blocks, with the output under them
 - [ ] `:export` to PDF
 
+Before release:
+
+- [ ] Furnish this README, in this order:
+  - About: what notedown is and does, in 2 or 3 sentences
+  - Gallery: about six images and videos that show it off
+  - Install: how to install it
+  - Use: a concise guide to using it
+  - To do: what's planned and not done yet
+  - License: as it is now
+
 ## License
 
 MIT. notedown began as a fork of
