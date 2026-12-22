@@ -15,6 +15,7 @@
 --                   larger, in terminals that show images
 --   queries         the notes' language, a copy of markdown: syntax
 --                   the format replaces does nothing; *bold* and _italic_
+--   lists           Enter, Tab and Shift-Tab while writing a list
 --   complete        >> tags in blink.cmp's popup
 --   highlights      every color, from the colorscheme or a theme
 --   themes          :theme, colors for notes only; themes/ has them
@@ -35,6 +36,7 @@ local function note(buf)
   vim.bo[buf].formatlistpat = require("notedown.blocks").list_pattern
   require("notedown.footnotes").attach(buf)
   require("notedown.links").attach(buf)
+  require("notedown.lists").attach(buf)
   require("notedown.complete").setup()
   vim.keymap.set("n", "<F1>", function() require("notedown.help").open() end, { buffer = buf, desc = "notedown help" })
 end

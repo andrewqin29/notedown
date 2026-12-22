@@ -38,6 +38,8 @@ local SECTIONS = {
   },
   {
     title = "Commands",
+    { "Enter", "in a list, the next item; in an empty one, a level out, then out of the list" },
+    { "Tab  Shift-Tab", "while writing a list item, a level in or out, with the items under it" },
     { "Enter", "opens the link under the cursor; Ctrl-o goes back" },
     { "Enter", "in a proof or example, folds it or unfolds it" },
     { ":toc", "table of contents: Enter jumps, q closes" },

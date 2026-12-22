@@ -80,6 +80,11 @@ them for 0.3 seconds, so the page doesn't jump as you move past. In insert mode
 the whole block you're editing (paragraph, list, `>>` block) shows as typed, and
 the rest of the note stays rendered.
 
+In a list, `Enter` starts the next item: the same bullet, the next number, or an
+unchecked box (`o` in normal mode does too). `Tab` moves the item a level in and
+`Shift-Tab` a level out, with the items under it, and the numbers follow. `Enter` in an
+empty item moves it a level out, and at the outermost level ends the list.
+
 A `>> video` block holds the path of a video file. `<Space>` with the cursor on
 it plays and pauses. After the tag, `auto` plays it by itself, `loop` plays it
 again when it ends, and `mute` plays it without its sound: `>> video auto loop`.

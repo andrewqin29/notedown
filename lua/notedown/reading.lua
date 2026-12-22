@@ -26,6 +26,7 @@ local function release(s)
   if not vim.api.nvim_buf_is_valid(s.buf) then return end
   vim.bo[s.buf].modifiable = s.modifiable
   for _, key in ipairs(EDIT_KEYS) do pcall(vim.keymap.del, { "n", "x" }, key, { buffer = s.buf }) end
+  require("notedown.lists").attach(s.buf) -- (its o)
   pcall(vim.keymap.del, "n", "<Esc>", { buffer = s.buf })
   local render = require("notedown.render")
   render.everywhere(s.buf, false)
