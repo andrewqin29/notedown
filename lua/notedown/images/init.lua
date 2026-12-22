@@ -266,12 +266,14 @@ local function put_problem(buf, item, drawn, callouts, size)
   add(item.last, 0, { virt_lines = lines })
 end
 
--- Whether the terminal has what's drawn, if it's an image.
+-- Whether the terminal has what's drawn, if it's an image; if it couldn't be made, whether
+-- it isn't to be tried again.
 local function there(drawn)
   for _, math in ipairs(drawn.math or {}) do
     if not store.sent(unpack(math)) then return false end
   end
-  return drawn.image.state == "failed" or drawn.size and store.sent(drawn.image, unpack(drawn.size))
+  if drawn.image.state == "failed" then return not drawn.image.dropped end
+  return drawn.size and store.sent(drawn.image, unpack(drawn.size))
 end
 
 -- Draw the buffer's images, shown in win: the ones not drawn yet, or drawn for
@@ -467,6 +469,13 @@ function M.setup()
   })
   vim.api.nvim_create_autocmd("VimSuspend", { group = group, callback = video.wait_all })
   vim.api.nvim_create_autocmd("VimResume", { group = group, callback = resend })
+  -- What couldn't be downloaded is tried again on coming back to a note.
+  vim.api.nvim_create_autocmd({ "BufEnter", "FocusGained" }, {
+    group = group,
+    callback = function(event)
+      if (event.event == "FocusGained" or buffers[event.buf]) and store.retry() then redraw_all() end
+    end,
+  })
   -- (a video's file may have been saved again meanwhile)
   vim.api.nvim_create_autocmd({ "FocusGained", "TabEnter" }, { group = group, callback = redraw_all })
   -- (scheduled, for highlights.lua to set the colors images are made in first)

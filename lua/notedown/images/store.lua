@@ -26,13 +26,14 @@ local pid = vim.fn.getpid()
 local BASE = bit.lshift(bit.band(bit.bxor(pid, bit.rshift(pid, 5), bit.rshift(pid, 10)), 0x3ff), 14) + 8192
 
 -- By key (convert.lua): { id, ids, file, kind, state, width, height, pixels, bytes, sent,
--- waiting, problem }. id is a video's number, the same at any size, for its frames to go
+-- waiting, problem, failed, dropped }. id is a video's number, the same at any size, for its frames to go
 -- to; ids, others' by size. state is "making", "ready" or "failed", with why in problem; width and height are in
 -- the screen's pixels, and pixels its own; sent, once the terminal has it, when each size
 -- it has was last shown; waiting, what to call once it's made; fitted, whether it was made for the
 -- size of the terminal's text, and then cells, its size in those: it keeps it standing in
 -- for one of another size, so the lines below stay where they are; current, once it has been
--- shown rather than one standing in for it.
+-- shown rather than one standing in for it; failed, when a download did, and dropped, whether
+-- it's to be tried again since (M.retry).
 local images = {}
 
 -- By what they're of (convert.lua): the image last shown. And the ones being made while
@@ -129,7 +130,12 @@ function M.get(source, columns, made, most)
     images[key] = image
     if make then
       make(function(ok, problem)
-        if ok then measure(image) else image.state, image.problem = "failed", problem end
+        if ok then
+          measure(image)
+        else
+          image.state, image.problem = "failed", problem
+          if source.kind == "picture" and source.path:find("^%w%w+://") then image.failed = vim.uv.now() end
+        end
         local waiting = image.waiting
         image.waiting = {}
         for fn in pairs(waiting) do fn() end
@@ -148,6 +154,19 @@ function M.get(source, columns, made, most)
   image.current = true
   if what and image.state == "ready" then latest[what] = image end
   return image
+end
+
+-- Forget the pictures that couldn't be downloaded, RETRY ms or longer ago, so they're tried
+-- again when next asked for. Whether there were any.
+M.RETRY = 60000
+function M.retry()
+  local any = false
+  for key, image in pairs(images) do
+    if image.failed and vim.uv.now() - image.failed >= M.RETRY then
+      images[key], image.dropped, any = nil, true, true
+    end
+  end
+  return any
 end
 
 -- The same, only if it's been made before, or another can stand in for it.

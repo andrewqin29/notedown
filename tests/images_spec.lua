@@ -451,3 +451,15 @@ end)
 t.test("pictures: names with + and spaces, and no math from their captions", function()
   t.eq(sources({ "![a](c++.png)", "", "![b $x$](my pic.png)", "", "`![c](a b.png)`" }), { "picture c++.png", "picture my pic.png" })
 end)
+
+t.test("a picture that couldn't be downloaded is tried again, after a while", function()
+  local store = require("notedown.images.store")
+  local source = { kind = "picture", path = "http://127.0.0.1:9/none.png" }
+  local image = store.get(source, 80, function() end)
+  while image.state == "making" do t.wait(20) end
+  t.eq({ image.state, store.retry(), store.get(source, 80) == image }, { "failed", false, true })
+  local after = store.RETRY
+  store.RETRY = 0
+  t.eq({ store.retry(), image.dropped, store.get(source, 80) == image }, { true, true, false })
+  store.RETRY = after
+end)
