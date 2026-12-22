@@ -9,8 +9,8 @@ local ns = vim.api.nvim_create_namespace("notedown.toc")
 function M.open()
   local src_win = vim.api.nvim_get_current_win()
   local buf = vim.api.nvim_win_get_buf(src_win)
-  if vim.bo[buf].filetype ~= "markdown" then
-    vim.notify("Table of contents: not a markdown file", vim.log.levels.WARN)
+  if vim.bo[buf].filetype ~= "notedown" then
+    vim.notify("Table of contents: not a note (.nd)", vim.log.levels.WARN)
     return
   end
   local headings = require("notedown.headings")

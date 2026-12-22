@@ -1,0 +1,30 @@
+-- Editing a note (.nd): Neovim's settings for markdown, and [[ and ]] between
+-- headings.
+
+if vim.b.did_ftplugin then return end
+vim.b.did_ftplugin = 1
+
+vim.bo.comments = "fb:*,fb:-,fb:+,n:>"
+vim.bo.commentstring = "<!-- %s -->"
+vim.opt_local.formatoptions:append("tcqln")
+vim.opt_local.formatoptions:remove({ "r", "o" })
+vim.bo.expandtab = true
+vim.bo.tabstop, vim.bo.softtabstop, vim.bo.shiftwidth = 4, 4, 4
+vim.b.undo_ftplugin = "setl com< cms< fo< et< ts< sts< sw<"
+
+pcall(vim.treesitter.start, 0, "notedown")
+
+-- Go to the count'th heading after the cursor (or before it, step -1).
+local function jump(step)
+  local row = vim.api.nvim_win_get_cursor(0)[1] - 1
+  local rows = {}
+  for _, heading in ipairs(require("notedown.headings").list(0)) do
+    if (heading.row - row) * step > 0 then table.insert(rows, step > 0 and #rows + 1 or 1, heading.row) end
+  end
+  local to = rows[math.min(vim.v.count1, #rows)]
+  if not to then return end
+  vim.cmd("normal! m'")
+  vim.api.nvim_win_set_cursor(0, { to + 1, 0 })
+end
+vim.keymap.set({ "n", "x" }, "]]", function() jump(1) end, { buffer = true, desc = "Next heading" })
+vim.keymap.set({ "n", "x" }, "[[", function() jump(-1) end, { buffer = true, desc = "Previous heading" })

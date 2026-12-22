@@ -16,10 +16,6 @@ vim.o.ruler = false
 vim.o.showmode = false
 vim.o.swapfile = false
 vim.cmd("filetype plugin indent on")
-vim.api.nvim_create_autocmd("FileType", {
-  pattern = "markdown",
-  callback = function(ev) vim.treesitter.start(ev.buf) end,
-})
 vim.cmd.runtime("plugin/notedown.lua")
 
 local t = require("tests.t")

@@ -1,12 +1,13 @@
 *notedown.txt*  A note format for Neovim, built on markdown
 
-notedown renders markdown notes in the buffer, with a note format of its own.
+notedown renders notes (.nd files) in the buffer. Their format is its own,
+built on markdown; markdown files are left as they are.
 See the README (https://github.com/andrewqin29/notedown) for the format.
 
 ==============================================================================
 COMMANDS                                                    *notedown-commands*
 
-:help  or  <F1>     In a markdown file, a popup of what to write and the
+:help  or  <F1>     In a note, a popup of what to write and the
                     commands; q or <Esc> closes it. `:help {topic}` is
                     still Neovim's own |:help|.                     *:Help*
 :toc  or  gO        Table of contents popup: j/k to move, <CR> to jump, q or

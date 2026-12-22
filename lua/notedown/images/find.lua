@@ -142,7 +142,7 @@ local INLINE_QUERY = [[
 
 local function pictures_and_math(buf, scan, add)
   for _, root in ipairs(require("notedown.inline").with(buf, scan, { "![", "$" })) do
-    inline_query = inline_query or vim.treesitter.query.parse("markdown_inline", INLINE_QUERY)
+    inline_query = inline_query or vim.treesitter.query.parse("notedown_inline", INLINE_QUERY)
     for _, match in inline_query:iter_matches(root, buf) do
       local found = {}
       for id, nodes in pairs(match) do found[inline_query.captures[id]] = nodes[1] end

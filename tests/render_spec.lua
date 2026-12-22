@@ -7,7 +7,7 @@ local render = require("notedown.render")
 local DOT = "\u{f444}" -- the first level's bullet
 
 local function fixture(name)
-  return vim.fn.readfile(t.root .. "/tests/fixtures/" .. name .. ".md")
+  return vim.fn.readfile(t.root .. "/tests/fixtures/" .. name .. ".nd")
 end
 
 local function drawn(buf)
@@ -331,11 +331,11 @@ t.test("raw reading mode renders nothing, with the window's own options", functi
   t.ok(render.shows(buf), "images")
 end)
 
-t.test("only markdown files: not other buffers holding markdown", function()
+t.test("only notes' files: not other buffers with the filetype", function()
   local buf = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_set_current_buf(buf)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "# Title", "" })
-  vim.bo[buf].filetype = "markdown"
+  vim.bo[buf].filetype = "notedown"
   t.settle()
   t.eq(#t.marks(buf), 0)
   t.eq(vim.wo.winbar, "", "no breadcrumb")

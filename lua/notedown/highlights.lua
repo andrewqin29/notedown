@@ -92,12 +92,20 @@ function M.define()
   -- Typeset math is drawn in this color.
   vim.api.nvim_set_hl(0, "NotedownMath", { fg = "#ffffff" })
 
-  -- Markdown's own inline text: `code` on the code background, and emphasis
-  -- bold, italic and underlined whatever the colorscheme does elsewhere.
-  vim.api.nvim_set_hl(0, "@markup.raw.markdown_inline", { link = "NotedownCode" })
-  vim.api.nvim_set_hl(0, "@markup.strong.markdown_inline", { bold = true })
-  vim.api.nvim_set_hl(0, "@markup.italic.markdown_inline", { italic = true })
-  vim.api.nvim_set_hl(0, "@markup.underline.markdown_inline", { underline = true })
+  -- What markdown's parser finds, in the colors a colorscheme gives it in
+  -- markdown: the note's language is a copy of markdown (queries.lua).
+  for lang, markdown in pairs({ notedown = "markdown", notedown_inline = "markdown_inline" }) do
+    local ok, query = pcall(vim.treesitter.query.get, lang, "highlights")
+    for _, capture in ipairs(ok and query and query.captures or {}) do
+      vim.api.nvim_set_hl(0, "@" .. capture .. "." .. lang, { link = "@" .. capture .. "." .. markdown, default = true })
+    end
+  end
+  -- But `code` on the code background, and emphasis bold, italic and underlined
+  -- whatever the colorscheme does elsewhere.
+  vim.api.nvim_set_hl(0, "@markup.raw.notedown_inline", { link = "NotedownCode" })
+  vim.api.nvim_set_hl(0, "@markup.strong.notedown_inline", { bold = true })
+  vim.api.nvim_set_hl(0, "@markup.italic.notedown_inline", { italic = true })
+  vim.api.nvim_set_hl(0, "@markup.underline.notedown_inline", { underline = true })
 end
 
 function M.setup()

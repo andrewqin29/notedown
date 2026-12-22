@@ -10,10 +10,10 @@ local cache = setmetatable({}, { __mode = "k" }) -- by scan (blocks.lua), which 
 local function roots(buf, scan)
   if cache[scan] then return cache[scan] end
   local list = {}
-  local parser = vim.treesitter.get_parser(buf, "markdown", { error = false })
+  local parser = vim.treesitter.get_parser(buf, "notedown", { error = false })
   if parser then
     parser:parse(true)
-    local inline = parser:children().markdown_inline
+    local inline = parser:children().notedown_inline
     for _, tree in pairs(inline and inline:trees() or {}) do
       local root = tree:root()
       local first, _, last = root:range()

@@ -42,11 +42,11 @@ function M.ok(value, what)
   if not value then error((what or "expected true") .. ", got " .. vim.inspect(value), 2) end
 end
 
--- A markdown file in the current window, rendered. lines end with a blank
+-- A note in the current window, rendered. lines end with a blank
 -- line the cursor goes to, so every line of the note shows rendered.
 function M.open(lines, name)
   lines = vim.list_extend(vim.deepcopy(lines), { "" })
-  local path = vim.fn.tempname() .. "/" .. (name or "note") .. ".md"
+  local path = vim.fn.tempname() .. "/" .. (name or "note") .. ".nd"
   vim.fn.mkdir(vim.fs.dirname(path), "p")
   vim.fn.writefile(lines, path)
   vim.cmd.edit(vim.fn.fnameescape(path))

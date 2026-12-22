@@ -157,7 +157,7 @@ function M.marks(scan, add)
   end
 end
 
--- Keep the buffer's section up to date (init.lua, for each markdown file).
+-- Keep the buffer's section up to date (init.lua, for each note).
 function M.attach(buf)
   vim.api.nvim_create_autocmd({ "InsertLeave", "TextChanged" }, {
     group = vim.api.nvim_create_augroup("notedown.footnotes." .. buf, { clear = true }),

@@ -67,9 +67,9 @@ t.test("breadcrumb: long titles are cut short to fit", function()
   t.ok(vim.fn.strdisplaywidth(bar) <= 50, bar)
 end)
 
-t.test("breadcrumb: only in markdown windows", function()
+t.test("breadcrumb: only in notes' windows", function()
   t.open({ "# A" })
-  t.ok(vim.wo.winbar ~= "", "markdown")
+  t.ok(vim.wo.winbar ~= "", "a note")
   vim.cmd("enew")
   t.eq(vim.wo.winbar, "")
 end)
@@ -117,7 +117,7 @@ t.test("table of contents: not for a note without headings", function()
   t.eq(toc_window(), nil)
 end)
 
-t.test(":toc and :read typed in markdown are :Toc and :Read", function()
+t.test(":toc and :read typed in a note are :Toc and :Read", function()
   t.open({ "# One" })
   t.keys(":toc<CR>")
   t.ok(toc_window(), ":toc opens it")
@@ -129,7 +129,7 @@ local function help_window()
   end
 end
 
-t.test("help: :help, :h and F1 open it in markdown, centered; q and Esc close it", function()
+t.test("help: :help, :h and F1 open it in a note, centered; q and Esc close it", function()
   t.open({ "# One" })
   for _, open in ipairs({ ":help<CR>", ":h<CR>", "<F1>" }) do
     t.keys(open)
@@ -142,7 +142,7 @@ t.test("help: :help, :h and F1 open it in markdown, centered; q and Esc close it
   end
 end)
 
-t.test("help: :help with a topic, or outside markdown, is nvim's", function()
+t.test("help: :help with a topic, or outside a note, is nvim's", function()
   t.open({ "# One" })
   t.keys(":help options<CR>")
   t.eq(help_window(), nil)
@@ -210,4 +210,15 @@ t.test("setwidth: wider than the screen fills it; not for other files", function
   t.settle()
   t.eq(#pads(), 0)
   width.set(0)
+end)
+
+t.test("]] and [[ go to the next and previous headings, with counts", function()
+  t.open({ "# A", "x", "## B", ">> python", "# no", "<<", "## C" })
+  t.cursor(2)
+  t.keys("]]")
+  t.eq(vim.fn.line("."), 3)
+  t.keys("]]")
+  t.eq(vim.fn.line("."), 7)
+  t.keys("2[[")
+  t.eq(vim.fn.line("."), 1)
 end)

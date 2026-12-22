@@ -1,4 +1,4 @@
--- notedown's help (:help or F1 in a markdown file): a popup in the middle of
+-- notedown's help (:help or F1 in a note): a popup in the middle of
 -- the screen with what to write and the commands and keys. j/k scroll when it's
 -- taller than the screen; q or Esc closes it. :help with a topic after it is
 -- nvim's own help, as everywhere else.

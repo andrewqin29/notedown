@@ -1,4 +1,4 @@
--- Typographic punctuation in rendered markdown, drawn over what was typed,
+-- Typographic punctuation in rendered notes, drawn over what was typed,
 -- which stays plain in the file:
 --
 --   --            ——   a dash

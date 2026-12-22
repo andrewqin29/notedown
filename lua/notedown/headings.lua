@@ -1,4 +1,4 @@
--- The headings of a markdown buffer, for the breadcrumb, the outline and
+-- The headings of a note, for the breadcrumb, the outline and
 -- heading images: each
 -- { row (0-based), level (number of #s), text (plain) }, in order. Not "# ..."
 -- lines in fenced code or >> blocks. Worked out again only after a change.

@@ -251,7 +251,7 @@ local function inline_marks(buf, scan, node, add)
   end
   for from, to in text:gmatch("()==[^=]+==()") do mark(from, to, "NotedownHighlight", "NotedownCalloutHighlight") end
   for _, strike in ipairs(M.strikes(text)) do mark(strike[1], strike[2], "NotedownStrikethrough") end
-  for _, under in ipairs(M.underlines(text)) do mark(under[1], under[2], "@markup.underline.markdown_inline") end
+  for _, under in ipairs(M.underlines(text)) do mark(under[1], under[2], "@markup.underline.notedown_inline") end
 end
 
 -- Blocks with nothing in them to draw, outside quotes (whose > marks can be
@@ -302,7 +302,7 @@ end
 
 -- Called by render.lua on every render.
 function M.marks(buf, scan, add)
-  local ok, parser = pcall(vim.treesitter.get_parser, buf, "markdown")
+  local ok, parser = pcall(vim.treesitter.get_parser, buf, "notedown")
   if not ok or not parser then return end
   parser:parse(true)
   bare_checkboxes(scan, add)

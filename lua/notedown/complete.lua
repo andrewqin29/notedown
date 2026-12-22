@@ -114,7 +114,7 @@ function M.setup()
     module = "notedown.complete",
     fallbacks = { "buffer", "snippets" },
   }) then
-    pcall(blink.add_filetype_source, "markdown", "notedown")
+    pcall(blink.add_filetype_source, "notedown", "notedown")
   end
 end
 

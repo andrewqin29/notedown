@@ -1,4 +1,4 @@
--- A breadcrumb at the top of markdown windows (the winbar): the note's name,
+-- A breadcrumb at the top of notes' windows (the winbar): the note's name,
 -- then the headings above where the cursor is, each in its heading color, and
 -- on the right which section of how many, how far through the note, and how
 -- many columns the text has (and of how many, with :setwidth on; width.lua):
@@ -17,7 +17,7 @@ function M.render()
   local win = vim.g.statusline_winid or vim.api.nvim_get_current_win()
   if not vim.api.nvim_win_is_valid(win) then return "" end
   local buf = vim.api.nvim_win_get_buf(win)
-  if vim.bo[buf].filetype ~= "markdown" then return "" end
+  if vim.bo[buf].filetype ~= "notedown" then return "" end
 
   local headings = require("notedown.headings")
   local list = headings.list(buf)
@@ -72,15 +72,15 @@ end
 
 local EXPR = "%!v:lua.require'notedown.breadcrumb'.render()"
 
--- Windows showing a markdown file get the breadcrumb, and a window showing
+-- Windows showing a note get the breadcrumb, and a window showing
 -- something else again loses it. Not floating windows, except reading
 -- mode's.
 function M.update(win)
   if not vim.api.nvim_win_is_valid(win) then return end
   local buf = vim.api.nvim_win_get_buf(win)
-  local markdown = vim.bo[buf].filetype == "markdown" and vim.bo[buf].buftype == ""
+  local note = vim.bo[buf].filetype == "notedown" and vim.bo[buf].buftype == ""
   local floating = vim.api.nvim_win_get_config(win).relative ~= ""
-  local wanted = markdown and (not floating or vim.w[win].notedown_reading)
+  local wanted = note and (not floating or vim.w[win].notedown_reading)
   local current = vim.wo[win].winbar
   if wanted and current ~= EXPR then
     vim.wo[win].winbar = EXPR

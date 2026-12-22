@@ -36,7 +36,7 @@ local function note_window()
   local wins = others()
   if #wins ~= 1 then return nil end
   local buf = vim.api.nvim_win_get_buf(wins[1])
-  if vim.bo[buf].filetype ~= "markdown" or vim.bo[buf].buftype ~= "" then return nil end
+  if vim.bo[buf].filetype ~= "notedown" or vim.bo[buf].buftype ~= "" then return nil end
   return wins[1]
 end
 

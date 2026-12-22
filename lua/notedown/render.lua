@@ -1,4 +1,4 @@
--- Drawing notes. Each markdown file gets marks (extmarks) from every part of
+-- Drawing notes. Each note gets marks (extmarks) from every part of
 -- the format: markdown.lua, blocks.lua, justify.lua, typography.lua and
 -- footnotes.lua. They
 -- are worked out again after a change, or when the window's width changes,
@@ -300,7 +300,7 @@ local function schedule(buf, state)
     -- and then drawn.
     local typing = vim.api.nvim_buf_is_valid(buf) and TYPING[vim.fn.mode(true):sub(1, 1)]
       and vim.api.nvim_buf_get_changedtick(buf) ~= state.tick
-    local parser = typing and vim.treesitter.get_parser(buf, "markdown", { error = false })
+    local parser = typing and vim.treesitter.get_parser(buf, "notedown", { error = false })
     if not parser then return now() end
     parser:parse(true, now)
   end)
@@ -330,14 +330,14 @@ end
 
 local group = vim.api.nvim_create_augroup("notedown.render", { clear = true })
 
--- Start rendering the buffer, if it's a markdown file: not another buffer
--- holding markdown, such as an LSP hover popup. Whether it renders.
+-- Start rendering the buffer, if it's a note's file: not another buffer
+-- with that filetype. Whether it renders.
 function M.attach(buf)
   if buffers[buf] then
     M.request(buf)
     return true
   end
-  if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].filetype ~= "markdown" or vim.bo[buf].buftype ~= "" then
+  if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].filetype ~= "notedown" or vim.bo[buf].buftype ~= "" then
     return false
   end
   buffers[buf] = { marks = {}, rows = {}, timer = assert(vim.uv.new_timer()), rest = assert(vim.uv.new_timer()) }

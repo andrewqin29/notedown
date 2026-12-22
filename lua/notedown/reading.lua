@@ -1,4 +1,4 @@
--- Reading mode for markdown (:Read, or :read with nothing after it): the note
+-- Reading mode (:Read, or :read with nothing after it): the note
 -- in a window WIDTH of the screen wide (0: all of it) on a plain black
 -- backdrop, without line numbers, everything rendered even under the cursor,
 -- read-only, and a minimal status line (the note's name and how far through it
@@ -49,8 +49,8 @@ end
 
 local function enter(raw)
   local buf = vim.api.nvim_get_current_buf()
-  if vim.bo[buf].filetype ~= "markdown" then
-    vim.notify("Reading mode is for markdown files", vim.log.levels.WARN)
+  if vim.bo[buf].filetype ~= "notedown" then
+    vim.notify("Reading mode is for notes (.nd)", vim.log.levels.WARN)
     return
   end
 
@@ -114,9 +114,9 @@ end
 function M.active() return state ~= nil end
 
 function M.setup()
-  vim.api.nvim_create_user_command("Read", function() M.toggle(false) end, { desc = "Toggle reading mode for markdown" })
+  vim.api.nvim_create_user_command("Read", function() M.toggle(false) end, { desc = "Toggle reading mode" })
   vim.api.nvim_create_user_command("Raw", function() M.toggle(true) end,
-    { desc = "Toggle raw reading mode for markdown: nothing rendered" })
+    { desc = "Toggle raw reading mode: nothing rendered" })
 end
 
 return M

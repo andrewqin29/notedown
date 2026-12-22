@@ -1,4 +1,4 @@
--- Justified paragraphs in rendered markdown, as in a newspaper: a wrapped line
+-- Justified paragraphs in rendered notes, as in a newspaper: a wrapped line
 -- that's at least THRESHOLD full is stretched to the window's right edge by
 -- spreading extra spaces between its words. Emptier lines than that are left
 -- alone, so gaps stay small.

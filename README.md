@@ -1,6 +1,7 @@
 # notedown
 
-A note format for Neovim, built on markdown and rendered in the buffer.
+A note format for Neovim, built on markdown and rendered in the buffer. Notes are
+`.nd` files; markdown files are left as they are.
 
 Early development: expect changes.
 
@@ -39,8 +40,7 @@ headings above the cursor, and the line under the cursor shows as typed. Images,
 and the `<<` that ends a callout or code, wait until the cursor has rested on
 them for 0.3 seconds, so the page doesn't jump as you move past. In insert mode
 the whole block you're editing (paragraph, list, `>>` block) shows as typed, and
-the rest of the note stays rendered. Only markdown files are rendered: not other
-buffers holding markdown, such as LSP hover popups.
+the rest of the note stays rendered.
 
 A `>> video` block holds the path of a video file. `<Space>` with the cursor on
 it plays and pauses. After the tag, `auto` plays it by itself, `loop` plays it
@@ -73,7 +73,7 @@ typed). Tables show as typed.
 | `:Notedown`      | toggle rendering                      |
 
 `:setwidth 0` goes back to filling the window; the breadcrumb shows the
-text's width. In a markdown file `:help` on its own is notedown's; `:help topic` is still
+text's width. In a note `:help` on its own is notedown's; `:help topic` is still
 nvim's help.
 
 ## Install
@@ -92,8 +92,7 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
 }
 ```
 
-It loads at startup because it changes how nvim-treesitter highlights
-markdown before any file opens. There is nothing to configure; colors are
+It loads at startup because it's what tells Neovim that `.nd` files are notes. There is nothing to configure; colors are
 highlight groups (`lua/notedown/highlights.lua`) that a colorscheme can set.
 
 ## Requirements
@@ -132,7 +131,7 @@ nvim --headless --clean -u tests/run.lua -- --update   # rewrite the snapshots
 They need only Neovim. Rendering tests compare the screen and marks with
 `tests/snapshots/`, drawn from `tests/fixtures/`; review a snapshot's diff
 before committing it. Images can't be checked headless: open
-`tests/manual/images.md` in Ghostty or kitty and go through it.
+`tests/manual/images.nd` in Ghostty or kitty and go through it.
 
 ## To do
 

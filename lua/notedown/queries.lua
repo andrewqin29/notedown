@@ -1,4 +1,8 @@
--- nvim-treesitter's markdown queries, changed for the format. Markdown
+-- The language notes are parsed as: "notedown", a copy of markdown (the same
+-- parser, under another name) whose queries are changed for the format, so that
+-- markdown files stay as nvim shows them. "notedown_inline" is markdown_inline's.
+--
+-- The queries are nvim's, or nvim-treesitter's if it's installed. Markdown
 -- syntax the format replaces does nothing, so notes can't mix two ways of
 -- writing the same thing:
 --
@@ -80,7 +84,14 @@ local EMPHASIS = [[
 (image (image_description) @markup.link.label)
 ]]
 
+-- Whether the parser is there to copy.
+local function copy(from, to)
+  local file = vim.api.nvim_get_runtime_file("parser/" .. from .. ".*", false)[1]
+  return file ~= nil and (pcall(vim.treesitter.language.add, to, { path = file, symbol_name = from }))
+end
+
 function M.setup()
+  if not (copy("markdown", "notedown") and copy("markdown_inline", "notedown_inline")) then return end
   vim.treesitter.query.add_predicate("notedown-outside-code?", function(match, _, source, predicate)
     local node = (match[predicate[2]] or {})[1]
     return not node or type(source) ~= "number" or not require("notedown.blocks").is_code(source, (node:range()))
@@ -99,11 +110,13 @@ function M.setup()
     "%(fenced_code_block%s*%(fenced_code_block_delimiter%) @markup%.raw%.block%s*%(#set! conceal \"\"%)%s*%(#set! conceal_lines \"\"%)%)",
     "%(fenced_code_block%s*%(info_string%s*%(language%) @label%s*%(#set! conceal \"\"%)%s*%(#set! conceal_lines \"\"%)%)%)",
   })
-  set("markdown", "highlights", outside_code(highlights or without("markdown", "highlights", {})))
-  set("markdown", "injections", without("markdown", "injections", {
+  set("notedown", "highlights", outside_code(highlights or without("markdown", "highlights", {})))
+  local injected = without("markdown", "injections", {
     -- Code in a fence highlighted as its language.
     "%(fenced_code_block%s*%(info_string%s*%(language%) @injection%.language%)%s*%(code_fence_content%) @injection%.content%)",
-  }))
+  }) or without("markdown", "injections", {})
+  set("notedown", "injections", injected and (injected:gsub('"markdown_inline"', '"notedown_inline"')))
+  for _, name in ipairs({ "folds", "indents" }) do set("notedown", name, without("markdown", name, {})) end
   -- The emphasis and link rules, and the conceal rule emphasis shares with
   -- code spans (put back in EMPHASIS, without emphasis in **x**).
   local inline = without("markdown_inline", "highlights", {
@@ -119,10 +132,10 @@ function M.setup()
     "%(shortcut_link%s*%[.-%] @markup%.link%s*%(#set! conceal \"\"%)%)",
   })
   inline = inline and (inline .. "\n" .. EMPHASIS) or without("markdown_inline", "highlights", {})
-  set("markdown_inline", "highlights", outside_code(inline))
+  set("notedown_inline", "highlights", outside_code(inline))
   -- (<html> and $latex$ in text)
   local injections = without("markdown_inline", "injections", {})
-  set("markdown_inline", "injections", injections and outside_code(injections))
+  set("notedown_inline", "injections", injections and outside_code(injections))
 end
 
 return M

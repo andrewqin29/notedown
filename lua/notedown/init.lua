@@ -1,7 +1,7 @@
 -- notedown: a note format for Neovim, built on markdown and rendered in the
 -- buffer. Its parts:
 --
---   render          drawing each markdown file, and showing the line under
+--   render          drawing each note, and showing the line under
 --                   the cursor as typed
 --   markdown        headings, lists, checkboxes, quotes, ---, ==highlights==
 --   blocks          >> note / tip / important / warning / caution, >> python
@@ -11,11 +11,11 @@
 --   footnotes       [^label] numbered, and the section of them kept up to date
 --   images          typeset math, diagrams, pictures, and # and ## drawn
 --                   larger, in terminals that show images
---   queries         markdown syntax the format replaces does nothing;
---                   *bold* and _italic_
+--   queries         the notes' language, a copy of markdown: syntax
+--                   the format replaces does nothing; *bold* and _italic_
 --   complete        >> tags in blink.cmp's popup
 --   highlights      colors
---   breadcrumb      the heading path at the top of markdown windows
+--   breadcrumb      the heading path at the top of notes' windows
 --   toc             gO or :toc, a table of contents popup
 --   help            :help or F1, what to write and the commands
 --   reading         :read, reading mode, and :raw, raw reading mode
@@ -25,8 +25,8 @@ local M = {}
 
 local done = false
 
--- What each markdown file gets besides rendering.
-local function markdown_file(buf)
+-- What each note gets besides rendering.
+local function note(buf)
   -- How far in wrapped lines continue (blocks.lua, list_pattern).
   vim.bo[buf].formatlistpat = require("notedown.blocks").list_pattern
   -- The table of contents popup, in place of nvim's own gO (location list).
@@ -36,7 +36,7 @@ local function markdown_file(buf)
   vim.keymap.set("n", "<F1>", function() require("notedown.help").open() end, { buffer = buf, desc = "notedown help" })
 end
 
--- Lowercase commands for markdown: nvim only allows commands of your own that
+-- Lowercase commands for notes: nvim only allows commands of your own that
 -- start with a capital, so :read, :raw, :toc, :help and :h typed on their own
 -- are turned into :Read, :Raw, :Toc and :Help when you press Enter, and
 -- :setwidth (with or without a number) into :Setwidth. With anything after
@@ -49,7 +49,7 @@ local function lowercase()
   local command = LOWERCASE[line]
   local width = line:match("^setwidth%s*(%d*)$")
   if width then command = vim.trim("Setwidth " .. width) end
-  if command and (vim.bo.filetype == "markdown" or require("notedown.reading").active()) then
+  if command and (vim.bo.filetype == "notedown" or require("notedown.reading").active()) then
     return "<C-u>" .. command .. "<CR>"
   end
   return "<CR>"
@@ -59,17 +59,18 @@ local function attach(buf)
   if not require("notedown.render").attach(buf) then return end
   -- snacks.nvim, if its images are on, leaves the buffer's to notedown.
   vim.b[buf].snacks_image_attached = true
-  markdown_file(buf)
+  note(buf)
 end
 
--- Called once, at startup (plugin/notedown.lua): before any markdown file
--- opens, since it changes how nvim-treesitter highlights markdown.
+-- Called once, at startup (plugin/notedown.lua): before any note
+-- opens, since it's what makes .nd files notes.
 function M.setup()
   if done then return end
   done = true
 
-  require("notedown.highlights").setup()
+  vim.filetype.add({ extension = { nd = "notedown" } })
   require("notedown.queries").setup()
+  require("notedown.highlights").setup()
   require("notedown.images").setup()
   require("notedown.render").setup()
   require("notedown.breadcrumb").setup()
@@ -78,20 +79,27 @@ function M.setup()
 
   vim.api.nvim_create_autocmd("FileType", {
     group = vim.api.nvim_create_augroup("notedown", { clear = true }),
-    pattern = "markdown",
+    pattern = "notedown",
     callback = function(ev) attach(ev.buf) end,
   })
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_loaded(buf) then attach(buf) end
   end
 
+  -- Notes have markdown's icon.
+  local ok, devicons = pcall(require, "nvim-web-devicons")
+  if ok then
+    devicons.set_icon({ nd = devicons.get_icons().md })
+    devicons.set_icon_by_filetype({ notedown = "nd" })
+  end
+
   vim.api.nvim_create_user_command("Toc", function() require("notedown.toc").open() end,
-    { desc = "Table of contents of the markdown note" })
+    { desc = "Table of contents of the note" })
   vim.api.nvim_create_user_command("Notedown", function() require("notedown.render").toggle() end,
-    { desc = "Toggle rendering markdown notes" })
+    { desc = "Toggle rendering notes" })
   vim.api.nvim_create_user_command("Help", function() require("notedown.help").open() end,
     { desc = "notedown's help" })
-  vim.keymap.set("c", "<CR>", lowercase, { expr = true, desc = "Bare :read, :toc and :help in markdown" })
+  vim.keymap.set("c", "<CR>", lowercase, { expr = true, desc = "Bare :read, :toc and :help in notes" })
 end
 
 return M

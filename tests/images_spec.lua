@@ -1,6 +1,6 @@
 -- Images (images/): which are found in a note, where each goes, and what's
 -- sent to the terminal, with a pretend one. How they look can't be checked
--- here: tests/manual/images.md.
+-- here: tests/manual/images.nd.
 local t = require("tests.t")
 local find = require("notedown.images.find")
 local layout = require("notedown.images.layout")
