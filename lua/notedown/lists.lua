@@ -242,11 +242,14 @@ local function otherwise(key)
       if map.expr == 1 and map.replace_keycodes == 1 then out = codes(out or "") end
       -- (blink.cmp's passes on to the mapping it found: this one)
       if out ~= codes(CALLS[key]) then
+        -- (as below: nvim-autopairs' Enter leaves abbreviations as typed)
+        if key == "<CR>" and map.expr == 1 and vim.fn.pumvisible() == 0 then out = codes("<C-]>") .. (out or "") end
         return vim.api.nvim_feedkeys(out or "", map.noremap == 1 and "in" or "im", false)
       end
     end
   end
-  feed(codes(key))
+  -- (Ctrl-]: an abbreviation is put in full first, which a mapping's keys don't do)
+  feed(codes(key == "<CR>" and "<C-]><CR>" or key))
 end
 
 local function in_snippet(direction)
@@ -286,7 +289,7 @@ function M.enter()
   local item, items, col, empty = here()
   if not item or col < item.start or vim.fn.pumvisible() == 1 then return otherwise("<CR>") end
   if not empty then
-    feed(codes("<CR>") .. next_item(item, items))
+    feed(codes("<C-]><CR>") .. next_item(item, items))
   elseif item.parent then
     M.move(-1)
   else

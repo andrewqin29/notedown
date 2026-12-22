@@ -61,7 +61,8 @@ local function lowercase()
   if command and (vim.bo.filetype == "notedown" or require("notedown.reading").active()) then
     return "<C-u>" .. command .. "<CR>"
   end
-  return "<CR>"
+  -- (Ctrl-]: an abbreviation is put in full first, which a mapping's keys don't do)
+  return vim.fn.wildmenumode() == 1 and "<CR>" or "<C-]><CR>"
 end
 
 local function attach(buf)
