@@ -83,6 +83,7 @@ local function open_pad(note, side)
   wo.fillchars = "eob: ,vert: "
   wo.statusline = " "
   wo.winhighlight = "StatusLine:Normal,StatusLineNC:Normal,WinSeparator:Normal"
+  require("notedown.themes").window(win)
   return win
 end
 

@@ -106,7 +106,7 @@ local function enter(raw)
         return set > 0 and set or M.WIDTH
       end,
       min_width = M.MIN,
-      backdrop = { blend = 0, transparent = false },
+      backdrop = { blend = 0, transparent = false, bg = require("notedown.themes").backdrop() },
       wo = { number = false, relativenumber = false, signcolumn = "no",
         foldcolumn = "0", statuscolumn = "", cursorline = false },
     },

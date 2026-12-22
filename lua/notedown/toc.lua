@@ -53,6 +53,7 @@ function M.open()
   })
   vim.wo[win].cursorline = true
   vim.wo[win].wrap = false
+  require("notedown.themes").popup(win)
   vim.api.nvim_win_set_cursor(win, { current, 0 })
 
   local function close()

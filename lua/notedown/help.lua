@@ -41,6 +41,7 @@ local SECTIONS = {
     { ":read", "reading mode: Esc leaves" },
     { ":raw", "reading mode, nothing rendered" },
     { ":setwidth 80", "text 80 columns wide, centered; 0 fills the window" },
+    { ":theme  :theme winter", "colors for notes: j/k to look, Enter keeps, Esc goes back" },
     { ":Notedown", "rendering off and on" },
     { ":help  F1", "this help; :help topic for nvim's" },
   },
@@ -94,6 +95,7 @@ function M.open()
     style = "minimal",
   })
   vim.wo[win].wrap = false
+  require("notedown.themes").popup(win)
 
   local function close()
     if vim.api.nvim_win_is_valid(win) then vim.api.nvim_win_close(win, true) end

@@ -16,7 +16,8 @@
 --   queries         the notes' language, a copy of markdown: syntax
 --                   the format replaces does nothing; *bold* and _italic_
 --   complete        >> tags in blink.cmp's popup
---   highlights      colors
+--   highlights      every color, from the colorscheme or a theme
+--   themes          :theme, colors for notes only; themes/ has them
 --   breadcrumb      the heading path at the top of notes' windows
 --   toc             gO or :toc, a table of contents popup
 --   help            :help or F1, what to write and the commands
@@ -42,7 +43,8 @@ end
 -- Lowercase commands for notes: nvim only allows commands of your own that
 -- start with a capital, so :read, :raw, :toc, :help and :h typed on their own
 -- are turned into :Read, :Raw, :Toc and :Help when you press Enter, and
--- :setwidth (with or without a number) into :Setwidth. With anything after
+-- :setwidth (with or without a number) into :Setwidth, and :theme (with or
+-- without a name) into :Theme. With anything after
 -- them the others are nvim's own: :read file puts its text below the cursor,
 -- :help topic opens nvim's help.
 local LOWERCASE = { read = "Read", raw = "Raw", toc = "Toc", help = "Help", h = "Help" }
@@ -52,6 +54,8 @@ local function lowercase()
   local command = LOWERCASE[line]
   local width = line:match("^setwidth%s*(%d*)$")
   if width then command = vim.trim("Setwidth " .. width) end
+  local theme = line:match("^theme$") and "" or line:match("^theme%s+(%S*)%s*$")
+  if theme then command = vim.trim("Theme " .. theme) end
   if command and (vim.bo.filetype == "notedown" or require("notedown.reading").active()) then
     return "<C-u>" .. command .. "<CR>"
   end
@@ -79,6 +83,7 @@ function M.setup()
   require("notedown.breadcrumb").setup()
   require("notedown.reading").setup()
   require("notedown.width").setup()
+  require("notedown.themes").setup()
 
   vim.api.nvim_create_autocmd("FileType", {
     group = vim.api.nvim_create_augroup("notedown", { clear = true }),

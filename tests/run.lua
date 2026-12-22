@@ -10,6 +10,8 @@ local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
 vim.opt.rtp:prepend(root)
 package.path = root .. "/?.lua;" .. package.path
 
+-- (the theme picked is kept there)
+vim.env.XDG_STATE_HOME = vim.fn.tempname()
 vim.o.columns, vim.o.lines = 80, 40
 vim.o.laststatus = 0
 vim.o.ruler = false
