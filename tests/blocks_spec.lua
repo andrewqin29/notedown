@@ -26,6 +26,17 @@ t.test("code tags name the language's parser", function()
   t.eq({ kind.code, kind.name }, { "python", "py" })
 end)
 
+t.test("any language nvim knows is code, by name, file ending or another name", function()
+  local function code(tag)
+    local block = scan({ ">> " .. tag, "x", "<<" }).blocks[1]
+    return block and block.kind.code
+  end
+  t.eq({ code("haskell"), code("js"), code("C#"), code("objective-c"), code("lean"), code("text") },
+    { "haskell", "javascript", "cs", "objc", "lean", "text" })
+  t.eq(code("lua"), "lua")
+  t.eq({ code("theorem"), code("proof"), code("example") }, {})
+end)
+
 t.test("an unknown tag is not a block", function()
   t.eq(#scan({ ">> nope", "x", "<<" }).blocks, 0)
 end)

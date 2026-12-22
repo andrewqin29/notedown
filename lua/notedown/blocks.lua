@@ -48,6 +48,12 @@
 -- With auto it plays by itself, with loop again when it ends, and with mute
 -- without its sound.
 --
+--   >> python         (or any language: rust, js, haskell, ...)
+--   x = 1
+--   <<
+--
+-- shows the code highlighted, with the language's icon and name over it.
+--
 --   >> boxed
 --   Chapter 1: A Tour of Computer Systems
 --   <<
@@ -93,20 +99,58 @@ M.kinds = {
   boxed     = { box = true },
 }
 
--- Code blocks: ">> python" ... "<<" shows the code highlighted as that language
--- (with its tree-sitter parser), like a ```python block. Tag to parser name.
-M.code = {
-  python = "python", py = "python",
-  c = "c",
-  cpp = "cpp", ["c++"] = "cpp",
-  java = "java",
-  rust = "rust", rs = "rust",
-  ocaml = "ocaml", ml = "ocaml",
+-- Code blocks: ">> python" ... "<<" shows the code highlighted, like a ```python
+-- block. The tag is a language's name in nvim (its filetype), or the ending of
+-- its files (">> js"), or one of these: other names for them, and languages nvim
+-- may have no colors for, shown without.
+local LANGUAGES = {
+  ["c++"] = "cpp", ["c#"] = "cs", csharp = "cs", ["f#"] = "fsharp",
+  asm = "asm", assembly = "asm",
+  bash = "sh", shell = "sh", console = "sh",
+  docker = "dockerfile", makefile = "make",
+  golang = "go",
+  ml = "ocaml",
+  ["objective-c"] = "objc",
+  pl = "perl",
+  powershell = "ps1",
+  octave = "matlab",
+  agda = "agda", coq = "coq", rocq = "coq", elixir = "elixir", ex = "elixir", lean = "lean", llvm = "llvm",
+  nim = "nim", wgsl = "wgsl",
+  text = "text", txt = "text", plain = "text", output = "text",
 }
+
+-- What highlights a filetype: its tree-sitter parser, if it's installed with
+-- highlights, or else the syntax file nvim comes with for most languages.
+local function parser_for(filetype)
+  local lang = vim.treesitter.language.get_lang(filetype) or filetype
+  local ok, added = pcall(vim.treesitter.language.add, lang)
+  if not ok or not added then return nil end
+  local found, query = pcall(vim.treesitter.query.get, lang, "highlights")
+  return found and query and lang or nil
+end
+
+local function has_syntax(filetype)
+  return filetype:find("^[%w_-]+$") ~= nil and #vim.api.nvim_get_runtime_file("syntax/" .. filetype .. ".vim", false) > 0
+end
+
+-- The kind of code block a tag is: { code = filetype, parser = its parser's
+-- name or nil, name = the tag }, or false if it's no language.
+local function code_kind(tag)
+  for _, filetype in ipairs({ LANGUAGES[tag] or tag, vim.filetype.match({ filename = "file." .. tag }) }) do
+    local parser = parser_for(filetype)
+    if parser or LANGUAGES[tag] or has_syntax(filetype) then
+      return { code = filetype, parser = parser, name = tag }
+    end
+  end
+  return false
+end
+
+local code_kinds = {} -- by tag
 
 local function kind_for(tag)
   if M.kinds[tag] then return M.kinds[tag] end
-  if M.code[tag] then return { code = M.code[tag], name = tag } end
+  if code_kinds[tag] == nil then code_kinds[tag] = code_kind(tag) end
+  return code_kinds[tag] or nil
 end
 
 local BAR = "▋"
@@ -179,7 +223,7 @@ local scans = {}
 
 -- The kind and title of a block the line starts, if it does.
 local function block_start(line)
-  local tag, title = line:match("^>>%s*([%w%+#]+)%s*(.-)%s*$")
+  local tag, title = line:match("^>>%s*([%w%+#_-]+)%s*(.-)%s*$")
   local kind = tag and kind_for(tag:lower())
   if kind then return kind, title end
 end
@@ -266,20 +310,13 @@ vim.api.nvim_create_autocmd("BufWipeout", {
   callback = function(ev) scans[ev.buf] = nil end,
 })
 
--- The highlights of code, by its language's tree-sitter highlights: { row, from,
--- to, group } each, rows and bytes from 0. key is the language and the code, on
--- a line of its own.
-local highlighted = memo(function(key)
-  local lang, text = key:match("^(.-)\n(.*)$")
-  local ok, parser = pcall(vim.treesitter.get_string_parser, text, lang)
-  local query = ok and vim.treesitter.query.get(lang, "highlights")
-  if not query then return {} end
-
-  -- The highlight group at each byte, later (more specific) captures winning.
-  local code = vim.split(text, "\n", { plain = true })
+-- The highlight group at each byte of the code (its lines): by row from 1, then
+-- byte from 0. By a parser, later (more specific) captures winning.
+local function parsed(lang, text, code)
   local groups = {}
   for row = 1, #code do groups[row] = {} end
-  local tree = parser:parse()[1]
+  local query = vim.treesitter.query.get(lang, "highlights")
+  local tree = vim.treesitter.get_string_parser(text, lang):parse()[1]
   for id, node in query:iter_captures(tree:root(), text) do
     local name = query.captures[id]
     if not name:find("^_") and name ~= "spell" and name ~= "nospell" and name ~= "conceal" then
@@ -292,6 +329,55 @@ local highlighted = memo(function(key)
       end
     end
   end
+  return groups
+end
+
+-- By a syntax file, in a buffer of its own for each filetype.
+local syntax_buffers = {}
+
+local function by_syntax(filetype, code)
+  local buf = syntax_buffers[filetype]
+  local new = not buf or not vim.api.nvim_buf_is_valid(buf)
+  if new then
+    buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[buf].synmaxcol = 0
+    syntax_buffers[filetype] = buf
+  end
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, code)
+  local groups = {}
+  vim.api.nvim_buf_call(buf, function()
+    if new then
+      vim.cmd("silent! runtime! syntax/" .. filetype .. ".vim")
+      vim.cmd("silent! syntax sync fromstart")
+    end
+    local names = {}
+    for row, line in ipairs(code) do
+      groups[row] = {}
+      for col = 1, #line do
+        local id = vim.fn.synID(row, col, 1)
+        if id ~= 0 then
+          names[id] = names[id] or vim.fn.synIDattr(vim.fn.synIDtrans(id), "name")
+          groups[row][col - 1] = names[id]
+        end
+      end
+    end
+  end)
+  return groups
+end
+
+-- The highlights of code: { row, from, to, group } each, rows and bytes from 0.
+-- key is the parser (or nothing), the filetype and the code, on lines of their own.
+local highlighted = memo(function(key)
+  local lang, filetype, text = key:match("^(.-)\n(.-)\n(.*)$")
+  local code = vim.split(text, "\n", { plain = true })
+  if lang == "" and not has_syntax(filetype) then return {} end
+  local ok, groups
+  if lang ~= "" then
+    ok, groups = pcall(parsed, lang, text, code)
+  else
+    ok, groups = pcall(by_syntax, filetype, code)
+  end
+  if not ok then return {} end
 
   local out = {}
   for row, line in ipairs(code) do
@@ -334,7 +420,7 @@ function M.marks(buf, scan, add)
         virt_text_pos = "inline",
       })
       local code = vim.list_slice(lines, block.first + 2, block.last)
-      for _, hl in ipairs(highlighted(kind.code .. "\n" .. table.concat(code, "\n"))) do
+      for _, hl in ipairs(highlighted((kind.parser or "") .. "\n" .. kind.code .. "\n" .. table.concat(code, "\n"))) do
         add(block.first + 1 + hl[1], hl[2], false, { end_col = hl[3], hl_group = hl[4] })
       end
       add(block.last, 0, true, { end_col = #lines[block.last + 1], conceal_lines = "" })

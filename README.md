@@ -9,7 +9,7 @@ Early development: expect changes.
 | Write                                            | Shows                                                       |
 | ------------------------------------------------ | ----------------------------------------------------------- |
 | `>> note` … `<<`                                 | a callout (also `tip`, `important`, `warning`, `caution`)   |
-| `>> python` … `<<`                               | highlighted code (also `c`, `cpp`, `java`, `rust`, `ocaml`) |
+| `>> python` … `<<`                               | highlighted code, in any language (`js`, `rust`, `haskell`) |
 | `>> latex` … `<<`                                | typeset formulas, one per line                              |
 | `$\phi: G \to H$`                                | math in a line of text                                      |
 | `>> mermaid` … `<<`                              | a mermaid diagram                                           |
@@ -95,7 +95,8 @@ highlight groups (`lua/notedown/highlights.lua`) that a colorscheme can set.
 ## Requirements
 
 - Neovim 0.11+, nvim-treesitter with the `markdown` and `markdown_inline`
-  parsers, and the parsers of any `>> language` you use.
+  parsers. `>>` code is colored by its language's parser if you have it, or else
+  by the syntax file Neovim comes with.
 - Images (formulas, diagrams, headings, pictures): a terminal with kitty's
   graphics protocol (Ghostty, kitty), `termguicolors`, and ImageMagick.
 - Formulas: `pdflatex` and Ghostscript, and for `>> tikz` the LaTeX packages
@@ -144,7 +145,7 @@ Missing, from render-markdown.nvim:
 - [ ] Tables: borders and aligned columns
 - [ ] Links: icons, and `[[wiki links]]`
 - [ ] Completion of `>>` tags
-- [ ] `>>` code in any language, not only six
+- [x] `>>` code in any language, not only six
 
 New:
 

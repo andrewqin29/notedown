@@ -198,6 +198,20 @@ t.test("on a video <Space> plays it, elsewhere it's what it was", function()
   images.video_at, video.toggle, vim.g.spaced = video_at, toggle, nil
 end)
 
+t.test("code without a parser is colored by nvim's syntax file", function()
+  local function groups(tag, line)
+    local blocks = require("notedown.blocks")
+    local buf, list = t.scratch({ ">> " .. tag, line, "<<" }), {}
+    blocks.marks(buf, blocks.scan(buf), function(row, col, _, opts)
+      if row == 1 and opts.hl_group then list[#list + 1] = { line:sub(col + 1, opts.end_col), opts.hl_group } end
+    end)
+    return list
+  end
+  t.eq(groups("haskell", "-- hi"), { { "-- hi", "Comment" } })
+  t.eq(groups("lua", "return")[1][2]:sub(1, 9), "@keyword.")
+  t.eq(groups("text", "if x then"), {})
+end)
+
 t.test("insert mode shows a line with an image as typed at once", function()
   on_image()
   t.keys("i")
