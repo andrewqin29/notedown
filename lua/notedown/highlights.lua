@@ -157,6 +157,8 @@ local function shared(c, set)
   -- a dark yellow, for the text to be readable.
   set("NotedownCalloutHighlight", { fg = light and DARK_YELLOW or c.highlight, reverse = true })
   set("NotedownStrikethrough", { strikethrough = true })
+  -- Links to web pages and other notes, over their color.
+  set("NotedownLinkUnderline", { underline = true })
   -- Footnotes at the end of a note: the text's color, halfway to the
   -- background.
   set("NotedownFootnote", { fg = blend(c.fg, c.bg, 0.5) })

@@ -124,7 +124,8 @@ the path of a file from the note's folder (or from `/` or `~`):
 | `#Ideals`             | the heading in this note                                 |
 | `papers/galois.pdf`   | what the system opens PDFs with                          |
 
-Links to notes and headings that aren't there are dimmed.
+Links to web pages and other notes are underlined, and links to notes and headings that
+aren't there are dimmed.
 
 Footnotes are numbered by first use, with any label: `[^bits]` shows as ¹.
 Their definitions, `[^bits]: text`, are kept at the end of the note: a stub

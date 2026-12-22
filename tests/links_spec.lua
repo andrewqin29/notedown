@@ -125,3 +125,14 @@ t.test("a link to a missing note is dimmed until it's there", function()
   t.settle()
   t.eq(dimmed(), false)
 end)
+
+t.test("links to web pages and other notes are underlined, not references or headings", function()
+  local buf = t.open({ ">> theorem Lagrange", "x", "<<", "", "# Top", "", "@lagrange [web](https://x.org) [note](a b.nd) [other](c.nd#D) [top](#Top) https://y.org" })
+  local scan = require("notedown.blocks").scan(buf)
+  local found = {}
+  require("notedown.links").marks(buf, scan, function(row, col, _, opts)
+    if opts.hl_group == "NotedownLinkUnderline" then found[#found + 1] = scan.lines[row + 1]:sub(col + 1, opts.end_col) end
+  end)
+  table.sort(found)
+  t.eq(found, { "https://y.org", "note", "other", "web" })
+end)

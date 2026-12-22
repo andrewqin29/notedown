@@ -10,7 +10,8 @@
 --   @lagrange                      the theorem with that label (theorems.lua)
 --
 -- A path is from the note's folder, or starts with / or ~. It can have spaces.
--- Links to a note or heading that isn't there are dimmed.
+-- Links to a note or heading that isn't there are dimmed. Those to web pages and other
+-- notes are underlined.
 
 local theorems = require("notedown.theorems")
 
@@ -132,6 +133,13 @@ local function missing(buf, link)
   return to.heading ~= nil and find_heading(buf, to.heading) == nil
 end
 
+-- Whether it goes to a web page or another note.
+local function leaves(buf, link)
+  if link.theorem then return false end
+  local to = target(buf, link.address)
+  return to.url ~= nil or to.path ~= nil and to.path:find("%.nd$") ~= nil
+end
+
 -- Where a link goes, for export.lua: a web address, or the row in this note, from 0.
 function M.place(buf, link)
   if link.theorem then return nil, link.theorem.first end
@@ -157,6 +165,15 @@ function M.marks(buf, scan, add)
       add(link.row, link.col, true, { end_col = link.text[1], conceal = "" })
       add(link.row, link.text[2], true, { end_col = link.end_col, conceal = "" })
       add(link.row, link.text[1], false, { end_col = link.text[2], hl_group = "@markup.link.label.notedown_inline" })
+    end
+    local from, to = link.col, link.end_col
+    if link.text then
+      from, to = link.text[1], link.text[2]
+    elseif not link.bare then
+      from, to = from + 1, to - 1 -- (<https://...>)
+    end
+    if leaves(buf, link) and link.row == link.end_row then
+      add(link.row, from, false, { end_col = to, hl_group = "NotedownLinkUnderline" })
     end
     link.missing = missing(buf, link)
     if link.missing and link.text then
