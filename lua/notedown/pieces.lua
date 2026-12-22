@@ -149,14 +149,15 @@ function M.in_callouts(callouts, indent, lines)
   end, lines)
 end
 
--- By buffer: the images of math in it, { image, width, height }, the rows
--- with math that isn't made yet, being far from the window, and the color it's in.
-local used, far, colors = {}, {}, {}
+-- By buffer: the images of math in it, { image, width, height, whether it stands in for
+-- one being made }, the rows with math that isn't made yet, being far from the window, the
+-- color it's in, and store.lua's epoch.
+local used, far, colors, epochs = {}, {}, {}, {}
 
 local function math_color() return require("notedown.highlights").get("NotedownMath").fg or 0 end
 
 -- Before the buffer's marks are made again.
-function M.start(buf) used[buf], far[buf], colors[buf] = {}, {}, math_color() end
+function M.start(buf) used[buf], far[buf], colors[buf], epochs[buf] = {}, {}, math_color(), store.epoch end
 
 -- What gives the piece that shows math on the row, in a window with that many
 -- columns: nil while it's being made, after which again is called. Far from the
@@ -164,13 +165,17 @@ function M.start(buf) used[buf], far[buf], colors[buf] = {}, {}, math_color() en
 function M.pictures(buf, row, columns, near, again)
   return function(tex)
     local source = { kind = "inline", text = tex }
-    local image
-    if near(row) then image = store.get(source, columns, again) else image = store.made(source, columns) end
-    if not image then far[buf][row] = true end
+    local image, stands_in
+    if near(row) then
+      image, stands_in = store.get(source, columns, again)
+    else
+      image, stands_in = store.made(source, columns)
+      if not image or stands_in then far[buf][row] = true end
+    end
     if image and image.state == "failed" then return { "$" .. tex .. "$", "NotedownError" } end
     if not image or image.state ~= "ready" then return nil end
     local width, height = store.size(image, math.min(columns, layout.MAX), 1, true)
-    table.insert(used[buf], { image, width, height })
+    table.insert(used[buf], { image, width, height, stands_in })
     return { layout.placeholders(width, height)[1], { store.show(image, width, height) }, width, image = true }
   end
 end
@@ -193,6 +198,7 @@ function M.remembered(buf, key, fn)
   end
   local before = #images
   local value, complete = fn()
+  for i = before + 1, #images do complete = complete and not images[i][4] end
   if complete then
     if count >= LIMIT then results, count = {}, 0 end
     results[key], count = { value = value, images = vim.list_slice(images, before + 1) }, count + 1
@@ -202,9 +208,9 @@ end
 
 -- Called on every draw: send the images the terminal dropped again. Whether
 -- the marks are to be made again: math that wasn't made is near now, or its file is
--- gone, or the colorscheme changed its color.
+-- gone, or made for another size of text, or the colorscheme changed its color.
 function M.keep(buf, near)
-  if colors[buf] and colors[buf] ~= math_color() then return true end
+  if colors[buf] and (colors[buf] ~= math_color() or epochs[buf] ~= store.epoch) then return true end
   for _, image in ipairs(used[buf] or {}) do
     if store.gone(image[1]) then return true end
     if image[1].state == "ready" and not store.sent(unpack(image)) then store.show(unpack(image)) end
@@ -217,7 +223,7 @@ end
 
 vim.api.nvim_create_autocmd("BufWipeout", {
   group = vim.api.nvim_create_augroup("notedown.pieces", { clear = true }),
-  callback = function(ev) used[ev.buf], far[ev.buf], colors[ev.buf] = nil, nil, nil end,
+  callback = function(ev) used[ev.buf], far[ev.buf], colors[ev.buf], epochs[ev.buf] = nil, nil, nil, nil end,
 })
 
 return M

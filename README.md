@@ -85,6 +85,9 @@ unchecked box (`o` in normal mode does too). `Tab` moves the item a level in and
 `Shift-Tab` a level out, with the items under it, and the numbers follow. `Enter` in an
 empty item moves it a level out, and at the outermost level ends the list.
 
+Zoom with the terminal's own keys (`Ctrl +`, `Ctrl -` and `Ctrl 0` in Ghostty): formulas,
+drawings, diagrams and headings are made again at the new size, so they stay sharp.
+
 A `>> video` block holds the path of a video file. `<Space>` with the cursor on
 it plays and pauses. After the tag, `auto` plays it by itself, `loop` plays it
 again when it ends, and `mute` plays it without its sound: `>> video auto loop`.

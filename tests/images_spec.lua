@@ -314,3 +314,111 @@ t.test("a title is an image of its lines, larger than a heading, whole cells and
   t.ok(one > heading and two > one, vim.inspect({ heading, one, two }))
   t.eq(one, math.floor(math.floor(one / cell.height + 0.5) * cell.height))
 end)
+
+-- Run fn(size, finish) with a pretend convert.lua and terminal: size(n) makes the terminal's
+-- text n pixels wide, and finish(name) ends making that image at the size it is.
+local function zooming(fn)
+  local convert = require("notedown.images.convert")
+  local png, cell, resized, write, swapped = convert.png, terminal.cell, terminal.resized, terminal.write, store.swapped
+  local width, waiting = 10, {}
+  terminal.cell = function() return { width = width, height = 2 * width, scale = 1 } end
+  terminal.resized, terminal.write = function() end, function() end
+  local run = tostring(vim.uv.hrtime())
+  convert.png = function(source)
+    local key = run .. source.text .. width
+    return PICTURE, key, function(done) waiting[source.text .. width] = done end, run .. source.text
+  end
+  local swaps = 0
+  store.swapped = function() swaps = swaps + 1 end
+  local ok, err = pcall(fn, function(n)
+    local before = terminal.cell()
+    terminal.resized = function() width = n end
+    t.eq(store.resized(), before.width ~= n)
+  end, function(name) waiting[name](true) end, function() return swaps, vim.tbl_count(waiting) end)
+  convert.png, terminal.cell, terminal.resized, terminal.write, store.swapped = png, cell, resized, write, swapped
+  store.hold(false)
+  if not ok then error(err, 0) end
+end
+
+t.test("zooming, images of the size before stand in until all of the new ones are made", function()
+  zooming(function(size, finish, counts)
+    local function get(name) return store.get({ kind = "latex", text = name }, 80) end
+    get("a")
+    get("b")
+    finish("a10")
+    finish("b10")
+    local a, b = get("a"), get("b")
+    local columns = { store.size(a, 500, 500) }
+    size(20)
+    t.eq({ get("a") }, { a, true })
+    t.eq({ get("b") }, { b, true })
+    t.eq({ store.size(a, 500, 500) }, columns, "as many cells as before")
+    finish("a20")
+    t.eq({ get("a") }, { a, true }, "b isn't made yet")
+    t.eq((counts()), 0)
+    finish("b20")
+    t.eq((counts()), 1, "swapped once")
+    t.ok(get("a") ~= a and get("b") ~= b and not select(2, get("a")))
+    size(10)
+    t.ok(get("a") == a and not select(2, get("a")), "back at once")
+  end)
+end)
+
+t.test("while the size is changing none are made, but for what has no other", function()
+  zooming(function(size, finish, counts)
+    local function get(name) return store.get({ kind = "latex", text = name }, 80) end
+    get("a")
+    finish("a10")
+    local a = get("a")
+    store.hold(true)
+    size(12)
+    t.eq({ get("a") }, { a, true })
+    size(14)
+    t.eq({ get("a") }, { a, true })
+    t.eq(select(2, counts()), 1)
+    t.eq(get("new").state, "making")
+    store.hold(false)
+    get("a")
+    finish("a14")
+    t.ok(get("a") ~= a)
+  end)
+end)
+
+t.test("a formula is typeset once for any size, and one that's wrong tried once", function()
+  if vim.fn.executable("pdflatex") == 0 then return end
+  local convert, cache = require("notedown.images.convert"), require("notedown.images.cache")
+  local dir, cell, system = cache.DIR, terminal.cell, vim.system
+  cache.DIR = vim.fn.tempname()
+  local width, ran = 10, 0
+  terminal.cell = function() return { width = width, height = 2 * width, scale = 1 } end
+  vim.system = function(command, ...)
+    if command[1] == "pdflatex" then ran = ran + 1 end
+    return system(command, ...)
+  end
+  local function made(text, most)
+    local path, _, make = convert.png({ kind = "latex", text = text }, 80, most)
+    local done
+    make(function(ok, problem) done = { ok, problem } end)
+    for _ = 1, 100 do
+      if done then break end
+      t.wait(50)
+    end
+    local data = done[1] and vim.fn.readblob(path, 0, 24)
+    return done[1], data and { data:byte(19) * 256 + data:byte(20), data:byte(23) * 256 + data:byte(24) } or done[2]
+  end
+  local ok, err = pcall(function()
+    local _, small = made("\\[x^2 + y^2\\]")
+    width = 13
+    local _, large = made("\\[x^2 + y^2\\]")
+    t.eq({ small[1] % 10, small[2] % 20, large[1] % 13, large[2] % 26 }, { 0, 0, 0, 0 }, "whole cells")
+    local _, narrow = made("\\[x^2 + y^2\\]", { 2, 5 })
+    t.eq(narrow[1], 26, "within the room there is")
+    t.eq(ran, 1)
+    local _, why = made("\\[\\nope\\]")
+    width = 10
+    t.eq({ made("\\[\\nope\\]") }, { false, why })
+    t.eq(ran, 2)
+  end)
+  cache.DIR, terminal.cell, vim.system = dir, cell, system
+  if not ok then error(err, 0) end
+end)

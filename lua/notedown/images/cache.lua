@@ -1,4 +1,4 @@
--- The images made (convert.lua), kept in DIR so a note opens with them at once. The
+-- The images made (convert.lua), and the PDFs and diagrams they're drawn from, kept in DIR so a note opens with them at once. The
 -- ones shown longest ago are deleted when they take more than LIMIT.
 --
 -- When a file was last shown is its modification time, set as it's shown: many
@@ -20,7 +20,7 @@ local WAIT, AGAIN, LEFT = 5000, 600, 24 * 60 * 60
 -- Whether a name in DIR is an image, or a file made on the way to one: anything
 -- else isn't touched.
 local function kind_of(name)
-  if name:find("^%l+%-%x+%.png$") then return "image" end
+  if name:find("^%l+%-%x+%.png$") or name:find("^%l+%-%x+%.pdf$") then return "image" end
   if name:find("^%l+%-%x+%-%d+[%d.-]*%.[%l.]+$") then return "work" end
 end
 

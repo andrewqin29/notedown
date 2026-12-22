@@ -78,6 +78,15 @@ function M.supported(known)
 end
 
 local cell
+local heights = {} -- by cell width: the height last found for it
+
+-- Cells are whole pixels, but the size the terminal gives is the window's, with what's left
+-- over from the last row or column. In a window of few rows that can be a pixel a row: a
+-- height known for this width is taken if it fits.
+local function whole(total, count, known)
+  if known and known <= total / count and known > total / (count + 1) then return known end
+  return math.floor(total / count)
+end
 
 -- A cell's width and height in pixels, and how many pixels one of a page's (96
 -- to the inch) takes, guessed from them.
@@ -93,7 +102,9 @@ function M.cell()
     local size = ffi.new("notedown_winsize")
     local TIOCGWINSZ = vim.fn.has("linux") == 1 and 0x5413 or 0x40087468
     if ffi.C.ioctl(1, TIOCGWINSZ, size) == 0 and size.width > 0 and size.cols > 0 and size.rows > 0 then
-      width, height = size.width / size.cols, size.height / size.rows
+      width = whole(size.width, size.cols)
+      height = whole(size.height, size.rows, heights[width])
+      heights[width] = height
     end
   end)
   cell = { width = width, height = height, scale = math.max(1, width / 8) }

@@ -30,7 +30,7 @@ local M = {}
 M.VIDEO_ROWS = 20
 
 -- Programs run at once, and the longest one may take (ms).
-local AT_ONCE, TIMEOUT = 3, 30000
+local AT_ONCE, TIMEOUT = math.max(3, math.min(6, math.floor(vim.uv.available_parallelism() / 2))), 30000
 
 -- # is 1.5x the size of normal text and ## 1.25x, both at least two rows tall.
 local HEADING_SCALE, HEADING_ROWS = { 1.5, 1.25 }, 2
@@ -98,10 +98,15 @@ end
 
 -- Kinds of image ---------------------------------------------------------
 
--- By kind, from what find.lua found: what the image depends on, as a string,
--- and make(out, base), called in a coroutine, which writes the PNG out and says
--- whether it could, and if not, why (problems.lua). base starts the names of files it needs on the way, which
--- are deleted after.
+-- By kind, from what find.lua found: what the image depends on, as a string;
+-- make(out, base), called in a coroutine, which writes the PNG out and says
+-- whether it could, and if not, why (problems.lua); and what it's an image of, whatever the
+-- size of the terminal's text, as a string, if one of another size can stand in for it
+-- (store.lua). base starts the names of files make needs on the way, which are deleted after.
+--
+-- Images are made at the size they're shown, on a canvas of whole cells: the terminal
+-- scaling one would blur it, or lose thin lines. So a new size of text needs new ones, and
+-- what takes long, LaTeX's PDF and a diagram, is kept for that.
 local kinds = {}
 
 local function hex(group)
@@ -129,21 +134,49 @@ local TIKZ = [[
   decorations.pathreplacing, fit, intersections, matrix, patterns, positioning, shapes.geometric}
 ]]
 
+-- An image from ImageMagick's arguments, no larger than most (columns and rows) and in the
+-- middle of whole cells, at a density that shows it at its own size.
+local function on_cells(drawn, most, out)
+  local cell = terminal.cell()
+  local limit = most and { "-resize", ("%dx%d>"):format(most[1] * cell.width, most[2] * cell.height) } or {}
+  return magick(drawn, limit, "-background", "none", "-gravity", "center", "-extent",
+    ("%%[fx:ceil(w/%d)*%d]x%%[fx:ceil(h/%d)*%d]"):format(cell.width, cell.width, cell.height, cell.height),
+    "-units", "PixelsPerCentimeter", "-density", tostring(96 * cell.scale), out)
+end
+
+-- What an image made by on_cells depends on, besides what it's of.
+local function cells_key(most)
+  local cell = terminal.cell()
+  return table.concat({ cell.width, cell.height, cell.scale, most and most[1] or "", most and most[2] or "" }, " ")
+end
+
+-- By PDF's path: why its LaTeX can't be typeset, so it isn't tried again for each size.
+local wrong = {}
+
 -- Typeset text after the packages, in the color of a highlight group, or in the color of
 -- the formulas. With an error in it LaTeX would leave out what's wrong and typeset
--- the rest, which can look right: it isn't shown. draw(pdf, out) makes the PNG; by
--- default, cropped to what's on the page. source is what of the text is the note's.
-local function crop(pdf, out) return magick("-density", "192", pdf, "-trim", KEEP_DENSITY, out) end
-
-local function typeset(packages, text, source, draw, color)
+-- the rest, which can look right: it isn't shown. source is what of the text is the note's.
+-- The document, and what gives its PDF: the path, or nil and why there's none.
+local function typeset(packages, text, source, color)
   local function document(width) return LATEX:format(width, packages, hex(color or "NotedownMath"), text) end
-  return document(""), function(out, base)
+  return document(""), function(base)
+    local pdf = cache.DIR .. "/pdf-" .. vim.fn.sha256(document("")):sub(1, 24) .. ".pdf"
+    if vim.uv.fs_stat(pdf) then
+      cache.used(pdf)
+      return pdf
+    elseif wrong[pdf] then
+      return nil, wrong[pdf]
+    end
     local command = { "pdflatex", "-interaction=nonstopmode", "-no-shell-escape", base .. ".tex" }
     write(base .. ".tex", document(""))
     local ok = run(command, cache.DIR)
     -- What's wider than the page is cut off at its edge: again, on one that wide.
     local log = vim.fn.filereadable(base .. ".log") == 1 and vim.fn.readfile(base .. ".log") or {}
-    if not ok then return false, problems.latex(table.concat(log, "\n"), source) end
+    if not ok then
+      local problem = problems.latex(table.concat(log, "\n"), source)
+      if not stopped[coroutine.running()] then wrong[pdf] = problem end
+      return nil, problem
+    end
     local over = 0
     for _, line in ipairs(log) do
       over = math.max(over, tonumber(line:match("^Overfull \\hbox %(([%d.]+)pt too wide%)")) or 0)
@@ -152,45 +185,50 @@ local function typeset(packages, text, source, draw, color)
       write(base .. ".tex", document(("=%dpt"):format(PAGE + math.min(over, MOST_OVER) + 10)))
       ok = run(command, cache.DIR)
     end
-    if not ok or vim.fn.getfsize(base .. ".pdf") <= 0 then return false, "there's nothing in it to show" end
-    return (draw or crop)(base .. ".pdf[0]", out)
+    if not ok or vim.fn.getfsize(base .. ".pdf") <= 0 then return nil, "there's nothing in it to show" end
+    return vim.uv.fs_rename(base .. ".pdf", pdf) and pdf
   end
 end
 
-function kinds.latex(source)
-  local document, make = typeset("", source.text, source.text)
-  -- (made anew: before, one wider than the page was cut off, and one with an error
-  -- left out what was wrong)
-  return document .. "\n3", make
+-- A formula or drawing, cropped to what's on the page.
+local function page(packages, source, most)
+  local document, typeset_pdf = typeset(packages, source.text, source.text)
+  return document .. "\n4 " .. cells_key(most), function(out, base)
+    local pdf, problem = typeset_pdf(base)
+    if not pdf then return false, problem end
+    return on_cells({ "-density", ("%.2f"):format(96 * terminal.cell().scale), pdf .. "[0]", "-trim", "+repage" }, most, out)
+  end, document
 end
+
+function kinds.latex(source, _, most) return page("", source, most) end
 
 -- Math in a line of text, as large as the text and on its baseline. A row of the
 -- terminal is LINE points of LaTeX's 12pt type, DEPTH of them below the baseline:
 -- so capitals are as tall as the terminal font's (0.73 of its size to 0.68). The
--- canvas is one row by whole cells, for the terminal to show it unscaled; math
--- taller than a row is shrunk to it.
+-- canvas is one row by whole cells; math taller than a row is shrunk to it.
 local LINE, DEPTH = 15.3, 3.3
 local STRUT = ("\\rule[-%.1fpt]{0pt}{%.1fpt}"):format(DEPTH, LINE)
-local SHARP = 2 -- pixels made for each on the screen
 
 -- What typesets it, for a row that many pixels tall, on a canvas of whole cells
 -- of width if it's given.
 local function line_math(tex, height, width, color)
-  return typeset("", "\\hbox{" .. STRUT .. "$" .. tex .. "$}", tex, function(pdf, out)
-    return magick("-density", ("%.2f"):format(height * 72.27 / LINE), "-background", "none", pdf,
+  local document, typeset_pdf = typeset("", "\\hbox{" .. STRUT .. "$" .. tex .. "$}", tex, color)
+  return document, function(out, base)
+    local pdf, problem = typeset_pdf(base)
+    if not pdf then return false, problem end
+    return magick("-density", ("%.2f"):format(height * 72.27 / LINE), "-background", "none", pdf .. "[0]",
       "-resize", "x" .. height .. ">", "-gravity", "center",
       "-extent", (width and ("%%[fx:ceil(w/%d)*%d]"):format(width, width) or "%w") .. "x" .. height, out)
-  end, color)
+  end
 end
 
 function kinds.inline(source)
   local cell = terminal.cell()
-  local width, height = math.floor(cell.width * SHARP + 0.5), math.floor(cell.height * SHARP + 0.5)
-  local document, make = line_math(source.text, height, width, source.color)
-  return ("%d %d 2\n%s"):format(width, height, document), make
+  local document, make = line_math(source.text, cell.height, cell.width, source.color)
+  return ("%d %d 3\n%s"):format(cell.width, cell.height, document), make, document
 end
 
-function kinds.tikz(source) return typeset(TIKZ, source.text, source.text) end
+function kinds.tikz(source, _, most) return page(TIKZ, source, most) end
 
 -- Its config, whose colors are white on black: made the color of math on the page's,
 -- and the grays as far between them.
@@ -203,17 +241,45 @@ local function mermaid_colors()
   return (config:gsub('"darkMode": true', '"darkMode": ' .. tostring(not highlights.is_light(page))))
 end
 
-function kinds.mermaid(source)
+-- How many times larger than on a page a diagram is drawn, to be made smaller from there.
+local DIAGRAM = 3
+
+-- A PNG's width and height, in pixels.
+local function png_size(path)
+  local file = assert(io.open(path, "rb"))
+  local data = file:read(24)
+  file:close()
+  local function number(at)
+    local a, b, c, d = data:byte(at, at + 3)
+    return ((a * 256 + b) * 256 + c) * 256 + d
+  end
+  return number(17), number(21)
+end
+
+function kinds.mermaid(source, _, most)
   local assets = ROOT .. "/assets/mermaid/"
   mermaid_config = mermaid_config or table.concat(vim.fn.readfile(assets .. "config.json"), "\n")
-  local scale, config = tostring(terminal.cell().scale), mermaid_colors()
-  return table.concat({ scale, config, source.text }, "\n"), function(out, base)
-    write(base .. ".mmd", source.text)
-    write(base .. ".json", config)
-    local ok, printed, errors = run({ "mmdc", "-i", base .. ".mmd", "-o", out, "-b", "transparent", "-s", scale,
-      "-p", assets .. "puppeteer.json", "-c", base .. ".json" })
-    return ok, problems.mermaid(errors .. "\n" .. printed, source.text)
-  end
+  local config = mermaid_colors()
+  local what = config .. "\n" .. source.text
+  return what .. "\n4 " .. cells_key(most), function(out, base)
+    local drawn = cache.DIR .. "/diagram-" .. vim.fn.sha256(what):sub(1, 24) .. ".png"
+    if vim.uv.fs_stat(drawn) then
+      cache.used(drawn)
+    else
+      write(base .. ".mmd", source.text)
+      write(base .. ".json", config)
+      local ok, printed, errors = run({ "mmdc", "-i", base .. ".mmd", "-o", base .. ".drawn.png", "-b", "transparent",
+        "-s", tostring(DIAGRAM), "-p", assets .. "puppeteer.json", "-c", base .. ".json" })
+      ok = ok and vim.uv.fs_rename(base .. ".drawn.png", drawn)
+      if not ok then return false, problems.mermaid(errors .. "\n" .. printed, source.text) end
+    end
+    -- (a third larger than its own size, to read as large as the text)
+    local cell, width, height = terminal.cell(), png_size(drawn)
+    local scale = cell.scale / DIAGRAM * 4 / 3
+    if most then scale = math.min(scale, most[1] * cell.width / width, most[2] * cell.height / height) end
+    return on_cells({ drawn, "-resize", ("%dx%d!"):format(math.max(1, math.floor(width * scale)), math.max(1, math.floor(height * scale))) },
+      nil, out)
+  end, what
 end
 
 -- Words of text in lines of at most width characters.
@@ -229,15 +295,6 @@ function M.wrap(text, width)
   end
   lines[#lines + 1] = line
   return lines
-end
-
--- The width of a PNG, in pixels.
-local function png_width(path)
-  local file = assert(io.open(path, "rb"))
-  local data = file:read(24)
-  file:close()
-  local a, b, c, d = data:byte(17, 20)
-  return ((a * 256 + b) * 256 + c) * 256 + d
 end
 
 -- The file of a font.
@@ -278,7 +335,7 @@ local function with_math(text, spans, style, glyph, room, color, base, files, ea
     files[#files + 1] = file
     local _, make = line_math(span[3], height, nil, color)
     if not make(file .. ".part.png", file) then return nil end
-    words[#words + 1] = { file = file .. ".part.png", width = png_width(file .. ".part.png") }
+    words[#words + 1] = { file = file .. ".part.png", width = (png_size(file .. ".part.png")) }
     at = span[2] + 1
   end
   add_text(at, #text)
@@ -371,7 +428,7 @@ function kinds.heading(source, columns)
       "-units", "PixelsPerCentimeter", "-density", tostring(96 * cell.scale), out)
     for _, file in ipairs(files) do M.clean(file) end
     return ok
-  end
+  end, table.concat({ source.level, color, source.text }, "\n")
 end
 
 -- What draws a title (find.lua's banner) in the room, its lines centered under each
@@ -424,7 +481,7 @@ function kinds.banner(source, columns)
       "-units", "PixelsPerCentimeter", "-density", tostring(96 * cell.scale), out)
     for _, file in ipairs(files) do M.clean(file) end
     return ok or false
-  end
+  end, source.id .. "\n" .. color
 end
 
 function kinds.title(source, columns)
@@ -474,7 +531,7 @@ function kinds.title(source, columns)
     end
     for _, file in ipairs(files) do M.clean(file) end
     return ok
-  end
+  end, table.concat({ source.tag, source.text, source.number, source.size, color, back, ink }, "\n")
 end
 
 -- What a file is known by: one saved again is a new image.
@@ -539,19 +596,21 @@ end
 
 -- Delete the files made on the way to an image.
 function M.clean(base)
-  for _, ext in ipairs({ ".tex", ".pdf", ".aux", ".log", ".mmd", ".json", ".data", ".part.png" }) do vim.uv.fs_unlink(base .. ext) end
+  for _, ext in ipairs({ ".tex", ".pdf", ".aux", ".log", ".mmd", ".json", ".data", ".drawn.png", ".part.png" }) do vim.uv.fs_unlink(base .. ext) end
 end
 
 -- The PNG for what find.lua found, in a window with that many columns for
--- text: its path, a key naming its content, and, unless it's there already,
--- make(done), which makes it and calls done with whether it could, and if not, why.
-function M.png(source, columns)
-  local depends, make = kinds[source.kind](source, columns)
+-- text, no larger than most, { columns, rows }: its path; a key naming its content; unless
+-- it's there already, make(done), which makes it and calls done with whether it could, and
+-- if not, why; and what it's of, at any size, if one of another can stand in for it.
+function M.png(source, columns, most)
+  local depends, make, what = kinds[source.kind](source, columns, most)
+  what = what and source.kind .. "\n" .. what
   if source.kind == "picture" and is_png(source.path) then return source.path, depends end
 
   local base = cache.DIR .. "/" .. source.kind .. "-" .. vim.fn.sha256(depends):sub(1, 24)
   local path = base .. ".png"
-  if vim.uv.fs_stat(path) then return path, path end
+  if vim.uv.fs_stat(path) then return path, path, nil, what end
   return path, path, function(done)
     coroutine.wrap(function()
       vim.fn.mkdir(cache.DIR, "p")
@@ -565,7 +624,7 @@ function M.png(source, columns)
       if ok then cache.clean_soon() end
       done(ok == true, stopped[coroutine.running()] or problem)
     end)()
-  end
+  end, what
 end
 
 return M

@@ -53,6 +53,9 @@ local ns = vim.api.nvim_create_namespace("notedown.images")
 local PICTURE_ROWS, PICTURE_WIDTH = convert.VIDEO_ROWS, 0.8
 local MAX_ROWS = 40
 
+-- How long after the window's last change of size to go by it, in ms, and after its text's.
+local SETTLE, ZOOM_SETTLE = 300, 120
+
 -- By buffer: { drawn, redraw }. drawn has the images drawn, by key (find.lua):
 -- its marks' ids and rows, from the item's first, and what they were drawn for
 -- (M.draw). redraw is what to call when one has been made.
@@ -289,7 +292,8 @@ function M.draw(buf, win)
       drawn.tick, drawn.window = tick, window
       return
     end
-    local image = store.get(item.source, size.columns, state.redraw)
+    local image = store.get(item.source, size.columns, state.redraw,
+      { limits(item, size, blocks.BAR_WIDTH * #callouts) })
     if image.state == "making" or item.cell and image.state == "ready" then return end
     drawn = drawn or { ids = {} }
     drawn.tick, drawn.window, drawn.text, drawn.hidden, drawn.image = tick, window, text, hidden, image
@@ -406,9 +410,16 @@ end
 function M.setup()
   local group = vim.api.nvim_create_augroup("notedown.images", { clear = true })
 
+  store.swapped = function()
+    generation = generation + 1
+    redraw_all()
+  end
+
   -- Ghostty can lose images when its window is resized (another pane opening
-  -- beside it, say): send them again once a resize settles.
+  -- beside it, say): send them again once a resize settles. When it's its text that
+  -- changed size, make them for that once it stops changing.
   local settle = assert(vim.uv.new_timer())
+  local zoomed = false
   local function resend()
     store.resend()
     redraw_all()
@@ -416,8 +427,14 @@ function M.setup()
   vim.api.nvim_create_autocmd("VimResized", {
     group = group,
     callback = function()
-      store.resized()
-      settle:start(300, 0, vim.schedule_wrap(resend))
+      zoomed = store.resized() or zoomed
+      store.hold(true)
+      settle:start(zoomed and ZOOM_SETTLE or SETTLE, 0, vim.schedule_wrap(function()
+        zoomed = false
+        store.hold(false)
+        generation = generation + 1
+        resend()
+      end))
     end,
   })
   vim.api.nvim_create_autocmd("VimSuspend", { group = group, callback = video.wait_all })

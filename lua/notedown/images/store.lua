@@ -3,6 +3,10 @@
 -- sent once for each size it's shown at: a placement's number would tell the sizes
 -- apart, but nvim only gives the terminal the color that holds it (that of an
 -- underline) for text that's underlined.
+--
+-- When the terminal's text changes size (its zoom), all need making again. Until they're
+-- all made the ones before show, stretched by the terminal, and then the new ones at once
+-- (M.swapped); and none are made for the sizes gone through on the way (M.hold).
 
 local cache = require("notedown.images.cache")
 local convert = require("notedown.images.convert")
@@ -25,8 +29,19 @@ local BASE = bit.lshift(bit.band(bit.bxor(pid, bit.rshift(pid, 5), bit.rshift(pi
 -- waiting, problem }. id is a video's number, the same at any size, for its frames to go
 -- to; ids, others' by size. state is "making", "ready" or "failed", with why in problem; width and height are in
 -- the screen's pixels, and pixels its own; sent, once the terminal has it, when each size
--- it has was last shown; waiting, what to call once it's made.
+-- it has was last shown; waiting, what to call once it's made; fitted, whether it was made for the
+-- size of the terminal's text, and then cells, its size in those: it keeps it standing in
+-- for one of another size, so the lines below stay where they are; current, once it has been
+-- shown rather than one standing in for it.
 local images = {}
+
+-- By what they're of (convert.lua): the image last shown. And the ones being made while
+-- another stands in for them, and whether more are to wait.
+local latest, making, held = {}, {}, false
+
+-- Goes up when images that were stood in for may be there; what to call then.
+M.epoch = 0
+function M.swapped() end
 local count, clock, sent_bytes = 0, 0, 0
 
 -- A PNG's width and height in pixels, and its density as a number per
@@ -52,19 +67,27 @@ local function read_png(path)
   return number(17), number(21), density
 end
 
+-- Its size on the screen, by its own and its density: taken as per inch, whatever it's
+-- called, as that is what the images made here mean by it.
+local function scale(image)
+  local by = 96 / image.density * terminal.cell().scale
+  image.width, image.height = image.pixels[1] * by, image.pixels[2] * by
+end
+
 local function measure(image)
   local width, height, density = read_png(image.file)
   if not width then
     image.state = "failed"
     return
   end
-  -- The density is taken as per inch, whatever it's called: that is what the
-  -- images made here mean by it.
-  local scale = 96 / density * terminal.cell().scale
   image.state = "ready"
-  image.width, image.height = width * scale, height * scale
-  image.pixels = { width, height }
+  image.pixels, image.density = { width, height }, density
   image.bytes = width * height * 4
+  scale(image)
+  if image.fitted then
+    local cell = terminal.cell()
+    image.cells = { math.max(1, math.floor(image.width / cell.width + 0.5)), math.max(1, math.floor(image.height / cell.height + 0.5)) }
+  end
 end
 
 local function next_id()
@@ -76,13 +99,32 @@ end
 -- either: it has to be made again.
 function M.gone(image) return image.state == "ready" and not image.sent and not vim.uv.fs_stat(image.file) end
 
+-- The image of another size there is of what's the same, if the terminal has it or can.
+local function stand_in(what, image)
+  local other = what and latest[what]
+  if other and other ~= image and other.state == "ready" and not M.gone(other) then return other end
+end
+
+local function made_one(image)
+  if not making[image] then return end
+  making[image] = nil
+  if next(making) == nil then
+    M.epoch = M.epoch + 1
+    M.swapped()
+  end
+end
+
 -- The image for what find.lua found, in a window with that many columns for
--- text. If it's still to be made, that starts, and made is called after.
-function M.get(source, columns, made)
-  local file, key, make = convert.png(source, columns)
+-- text, no larger than most. If it's still to be made, that starts, and made is called
+-- after; or if another stands in for it, that one and true, and M.swapped is.
+function M.get(source, columns, made, most)
+  local file, key, make, what = convert.png(source, columns, most)
   local image = images[key]
-  if not image or M.gone(image) then
-    image = { ids = {}, file = file, kind = source.kind, state = "making", waiting = {} }
+  if image and M.gone(image) then image = nil end
+  local other = not (image and image.current) and stand_in(what, image)
+  if other and held then return other, true end
+  if not image then
+    image = { ids = {}, file = file, kind = source.kind, fitted = what ~= nil, state = "making", waiting = {} }
     if source.kind == "video" then image.id = next_id() end
     images[key] = image
     if make then
@@ -91,19 +133,36 @@ function M.get(source, columns, made)
         local waiting = image.waiting
         image.waiting = {}
         for fn in pairs(waiting) do fn() end
+        made_one(image)
       end)
     else
       measure(image)
     end
   end
-  if image.state == "making" and made then image.waiting[made] = true end
+  if other and image.state == "making" then making[image] = true end
+  if other and next(making) then return other, true end
+  if image.state == "making" then
+    if made then image.waiting[made] = true end
+    return image
+  end
+  image.current = true
+  if what and image.state == "ready" then latest[what] = image end
   return image
 end
 
--- The same, only if it's been made before.
+-- The same, only if it's been made before, or another can stand in for it.
 function M.made(source, columns)
-  local _, key, make = convert.png(source, columns)
+  local _, key, make, what = convert.png(source, columns)
   if images[key] or not make then return M.get(source, columns) end
+  local other = stand_in(what)
+  if other then return other, true end
+end
+
+-- Whether images that others can stand in for are to wait before they're made: the size of
+-- the text is changing.
+function M.hold(on)
+  held = on
+  if not on then M.epoch = M.epoch + 1 end
 end
 
 -- The image's size in cells: its own if that's within max_width by
@@ -119,6 +178,7 @@ function M.size(image, max_width, max_height, inline)
   -- (a hair less, so a whole number of cells isn't rounded up to one more)
   local width = math.max(1, math.ceil(image.width / cell.width - 0.001))
   local height = math.max(1, math.ceil(image.height / cell.height - 0.001))
+  if image.cells then width, height = image.cells[1], image.cells[2] end
   if width > max_width or height > max_height then
     local shape = width / height
     local w, h = math.min(max_width, width), math.min(max_height, height)
@@ -208,12 +268,16 @@ function M.resend()
   sent_bytes = 0
 end
 
--- The window's cells may have changed size.
+-- The window's cells may have changed size: whether they did.
 function M.resized()
+  local before = terminal.cell()
   terminal.resized()
+  if vim.deep_equal(terminal.cell(), before) then return false end
+  M.epoch = M.epoch + 1
   for _, image in pairs(images) do
-    if image.state == "ready" then measure(image) end
+    if image.state == "ready" then scale(image) end
   end
+  return true
 end
 
 -- A new colorscheme clears highlight groups.

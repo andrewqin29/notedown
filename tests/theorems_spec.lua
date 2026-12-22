@@ -141,7 +141,7 @@ t.test("the first line is an image as wide as the text, made with math and witho
   end
   cache.DIR = dir
   t.eq(sizes[1], sizes[2])
-  t.eq(sizes[1], math.ceil(78 * require("notedown.images.terminal").cell().width - 0.001))
+  t.eq(sizes[1], 78 * require("notedown.images.terminal").cell().width)
 end)
 
 t.test("a line with math nearly as wide as the window is drawn whole", function()
