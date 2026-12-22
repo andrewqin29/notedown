@@ -327,11 +327,13 @@ function Page:flow(first, last, at)
       row = found.last + 1
     elseif self.definitions[row] then
       local note = self.definitions[row]
+      local slices = { { row, #line - #note.text, #line } }
+      for r = row + 1, note.last do slices[#slices + 1] = { r, #lines[r + 1]:match("^%s*"), #lines[r + 1] } end
       out[#out + 1] = ('%s<div class="footnote" id="f%d" style="%s"><span class="mark">%s.</span>%s</div>'):format(
         not self.ruled and '<div class="rule"></div>' or "", note.number or 0, css({ "NotedownFootnote" }), note.number or "–",
-        self:text({ { row, #line - #note.text, #line } }, at))
+        self:text(slices, at))
       self.ruled = true
-      row = row + 1
+      row = note.last + 1
     elseif not line:find("%S") then
       row = row + 1
     elseif line:find("^#+%s") and #line:match("^#+") <= 6 then
@@ -422,7 +424,7 @@ function Page:read()
   end
   local notes = footnotes.read(scan)
   for _, def in ipairs(notes.defs) do
-    self.definitions[def.row] = { text = def.text, number = notes.number[def.label] }
+    self.definitions[def.row] = { text = def.text, last = def.last, number = not def.extra and notes.number[def.label] or nil }
   end
   for _, ref in ipairs(notes.refs) do
     around(ref.row, ref.col, ref.row, ref.end_col, "#f" .. notes.number[ref.label])

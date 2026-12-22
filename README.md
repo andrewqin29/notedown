@@ -129,9 +129,10 @@ aren't there are dimmed.
 
 Footnotes are numbered by first use, with any label: `[^bits]` shows as ¹.
 Their definitions, `[^bits]: text`, are kept at the end of the note: a stub
-is added for each new label, they're put in the order they're used, and a
-definition whose label is no longer used is deleted with its text (one `u`
-undoes the edit and the change to the footnotes together).
+is added for each new label, and they're put in the order they're used (one `u`
+undoes the edit and the change to the footnotes together). When a label is no
+longer used, its stub is deleted if it's empty, and kept if you wrote text in it.
+Indented lines under a definition are part of it. `\[^label]` shows as typed.
 
 Markdown syntax the format replaces does nothing: `> [!NOTE]` callouts,
 ```` ``` ```` code blocks, `$$` math, setext headings, `**bold**`,
