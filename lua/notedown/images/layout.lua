@@ -109,6 +109,7 @@ end
 --   before, after  whether the row before and after it can have lines added
 --   fits           whether its line, with what notedown adds, surely fits in one
 --   callouts       the ones it's in
+--   tinted         whether its line has a background, a callout's or a heading's
 --   hidden         whether its text shows instead, the cursor being on it
 function M.marks(item, at)
   local marks = {}
@@ -178,7 +179,7 @@ function M.marks(item, at)
     add(item.first, item.col, {
       virt_text = { { rows[1], at.group } },
       virt_text_pos = "overlay",
-      hl_mode = #at.callouts > 0 and "combine" or nil,
+      hl_mode = at.tinted and "combine" or nil,
       end_col = item.end_col,
       invalidate = true,
     })
@@ -188,7 +189,7 @@ function M.marks(item, at)
     whole.virt_text_pos = "inline"
     whole.virt_text_hide = true
     whole.invalidate = true
-    if #at.callouts > 0 then whole.hl_mode = "combine" end
+    if at.tinted then whole.hl_mode = "combine" end
     add(item.first, item.col, whole)
   elseif over then
     for r = 1, covering do

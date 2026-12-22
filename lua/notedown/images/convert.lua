@@ -6,7 +6,7 @@
 --   mermaid  drawn by mermaid-cli (mmdc), in white on black (assets/mermaid)
 --   heading  # or ## text drawn larger with ImageMagick, in the terminal's
 --            font, bold, in the heading's color: a terminal draws all text at
---            one size
+--            one size. Math in it is typeset as inline math is
 --   video    a video file's first frame, with ffmpeg (video.lua plays it)
 --   picture  a file or URL: a PNG as it is, others with ImageMagick
 --
@@ -116,8 +116,8 @@ local TIKZ = [[
 -- PNG; by default, cropped to what's on the page.
 local function crop(pdf, out) return magick("-density", "192", pdf, "-trim", KEEP_DENSITY, out) end
 
-local function typeset(packages, text, partial, draw)
-  local function document(width) return LATEX:format(width, packages, hex("NotedownMath"), text) end
+local function typeset(packages, text, partial, draw, color)
+  local function document(width) return LATEX:format(width, packages, hex(color or "NotedownMath"), text) end
   return document(""), function(out, base)
     local command = { "pdflatex", "-interaction=nonstopmode", "-no-shell-escape", base .. ".tex" }
     write(base .. ".tex", document(""))
@@ -151,14 +151,20 @@ local LINE, DEPTH = 15.3, 3.3
 local STRUT = ("\\rule[-%.1fpt]{0pt}{%.1fpt}"):format(DEPTH, LINE)
 local SHARP = 2 -- pixels made for each on the screen
 
+-- What typesets it, for a row that many pixels tall, on a canvas of whole cells
+-- of width if it's given.
+local function line_math(tex, height, width, color)
+  return typeset("", "\\hbox{" .. STRUT .. "$" .. tex .. "$}", true, function(pdf, out)
+    return magick("-density", ("%.2f"):format(height * 72.27 / LINE), "-background", "none", pdf,
+      "-resize", "x" .. height .. ">", "-gravity", "center",
+      "-extent", (width and ("%%[fx:ceil(w/%d)*%d]"):format(width, width) or "%w") .. "x" .. height, out)
+  end, color)
+end
+
 function kinds.inline(source)
   local cell = terminal.cell()
   local width, height = math.floor(cell.width * SHARP + 0.5), math.floor(cell.height * SHARP + 0.5)
-  local document, make = typeset("", "\\hbox{" .. STRUT .. "$" .. source.text .. "$}", true, function(pdf, out)
-    return magick("-density", ("%.2f"):format(height * 72.27 / LINE), "-background", "none", pdf,
-      "-resize", "x" .. height .. ">", "-gravity", "center",
-      "-extent", ("%%[fx:ceil(w/%d)*%d]x%d"):format(width, width, height), out)
-  end)
+  local document, make = line_math(source.text, height, width, source.color)
   return ("%d %d\n%s"):format(width, height, document), make
 end
 
@@ -192,7 +198,92 @@ function M.wrap(text, width)
   return lines
 end
 
+-- The width of a PNG, in pixels.
+local function png_width(path)
+  local file = assert(io.open(path, "rb"))
+  local data = file:read(24)
+  file:close()
+  local a, b, c, d = data:byte(17, 20)
+  return ((a * 256 + b) * 256 + c) * 256 + d
+end
+
 local font_file
+
+-- (label: reads a file for text starting with @, and expands % escapes)
+local function label(text) return "label:" .. text:gsub("\\", "\\\\"):gsub("%%", "%%%%"):gsub("^@", "\\@") end
+
+-- A heading with math in it, as arguments for ImageMagick: its lines, each of its
+-- text and its math side by side, no wider than room. style is how its text is
+-- drawn. nil if the math can't be typeset.
+local function with_math(text, spans, style, glyph, room, color, base, files)
+  local ok, height = run(vim.list_extend({ "magick", unpack(style) }, { "label:X", "-format", "%h", "info:" }))
+  height = ok and tonumber(height)
+  if not height then return nil end
+  -- Words: { text or file, width, whether a space is before it }.
+  local words = {}
+  local function add_text(from, to)
+    for space, word in text:sub(from, to):gmatch("(%s*)(%S*)") do
+      if word ~= "" or space ~= "" then
+        words[#words + 1] = { text = word, width = vim.api.nvim_strwidth(word) * glyph, space = space ~= "" }
+      end
+    end
+  end
+  local at = 1
+  for i, span in ipairs(spans) do
+    add_text(at, span[1] - 1)
+    local file = base .. "-" .. i
+    files[#files + 1] = file
+    local _, make = line_math(span[3], height, nil, color)
+    if not make(file .. ".part.png", file) then return nil end
+    words[#words + 1] = { file = file .. ".part.png", width = png_width(file .. ".part.png") }
+    at = span[2] + 1
+  end
+  add_text(at, #text)
+
+  -- What can't be parted: up to a space.
+  local parts = {}
+  for _, word in ipairs(words) do
+    if #parts == 0 or word.space then parts[#parts + 1] = { width = 0 } end
+    local part = parts[#parts]
+    if word.file or word.text ~= "" then table.insert(part, word) end
+    part.width = part.width + word.width
+  end
+  local out, line, used = {}, nil, 0
+  local function finish()
+    if line then vim.list_extend(out, vim.list_extend(vim.list_extend({ "(" }, line), { "+append", ")" })) end
+  end
+  local typed = ""
+  local function flush()
+    -- (label: drops spaces before its text)
+    local spaces = #typed:match("^ *")
+    if spaces > 0 then
+      vim.list_extend(line, { "-size", ("%dx%d"):format(math.floor(spaces * glyph + 0.5), height), "xc:none", "+size" })
+    end
+    if #typed > spaces then line[#line + 1] = label(typed:sub(spaces + 1)) end
+    typed = ""
+  end
+  for _, part in ipairs(parts) do
+    if line and used + glyph + part.width <= room then
+      typed, used = typed .. " ", used + glyph
+    else
+      if line then flush() end
+      finish()
+      line, used = {}, 0
+    end
+    for _, word in ipairs(part) do
+      if word.file then
+        flush()
+        line[#line + 1] = word.file
+      else
+        typed = typed .. word.text
+      end
+    end
+    used = used + part.width
+  end
+  if line then flush() end
+  finish()
+  return vim.list_extend(out, { "-gravity", "west", "-append" })
+end
 
 -- A heading wider than the window (columns) wraps onto more lines rather than
 -- being drawn smaller.
@@ -204,7 +295,9 @@ function kinds.heading(source, columns)
   local text = table.concat(M.wrap(source.text, width), "\n")
   local color = "#" .. hex("NotedownH" .. source.level)
   local key = table.concat({ text, size, color, cell.width, cell.height, HEADING_FONT }, "\n")
-  return key, function(out)
+  local spans = require("notedown.pieces").math(source.text)
+  if #spans > 0 then key = key .. "\nmath 2 " .. columns .. " " .. STRUT end
+  return key, function(out, base)
     if not font_file then
       local ok, file = run({ "fc-match", "-f", "%{file}", HEADING_FONT })
       if not ok or file == "" then return false end
@@ -213,11 +306,18 @@ function kinds.heading(source, columns)
     -- Exactly whole cells, at a density that shows it at its own size.
     local width = ("%%[fx:ceil(ceil(w/%f)*%f)]"):format(cell.width, cell.width)
     local height = ("%%[fx:floor(max(%d,ceil(h/%f))*%f)]"):format(HEADING_ROWS, cell.height, cell.height)
-    -- (label: reads a file for text starting with @, and expands % escapes)
-    local label = "label:" .. text:gsub("\\", "\\\\"):gsub("%%", "%%%%"):gsub("^@", "\\@")
-    return magick("-background", "none", "-fill", color, "-font", font_file, "-pointsize", tostring(size), label,
-      "-gravity", "west", "-extent", width .. "x" .. height,
+    local style = { "-background", "none", "-fill", color, "-font", font_file, "-pointsize", tostring(size), "-gravity", "center" }
+    local files = {}
+    local drawn = #spans > 0 and with_math(source.text, spans, style, size * GLYPH_WIDTH, (columns - 1) * cell.width,
+      "NotedownH" .. source.level, base, files)
+    if not drawn then
+      style = vim.list_slice(style, 1, #style - 2)
+      drawn = { label(text) }
+    end
+    local ok = magick(style, drawn, "-gravity", "west", "-extent", width .. "x" .. height,
       "-units", "PixelsPerCentimeter", "-density", tostring(96 * cell.scale), out)
+    for _, file in ipairs(files) do M.clean(file) end
+    return ok
   end
 end
 
@@ -276,6 +376,11 @@ local function is_png(path)
   return start == "\137PNG\r\n\26\n"
 end
 
+-- Delete the files made on the way to an image.
+function M.clean(base)
+  for _, ext in ipairs({ ".tex", ".pdf", ".aux", ".log", ".mmd", ".data", ".part.png" }) do vim.uv.fs_unlink(base .. ext) end
+end
+
 -- The PNG for what find.lua found, in a window with that many columns for
 -- text: its path, a key naming its content, and, unless it's there already,
 -- make(done), which makes it and calls done with whether it could.
@@ -294,9 +399,7 @@ function M.png(source, columns)
       local work = base .. "-" .. vim.fn.getpid()
       local out = work .. ".part.png"
       local ok = make(out, work) and is_png(out) and vim.uv.fs_rename(out, path)
-      for _, ext in ipairs({ ".tex", ".pdf", ".aux", ".log", ".mmd", ".data", ".part.png" }) do
-        vim.uv.fs_unlink(work .. ext)
-      end
+      M.clean(work)
       done(ok == true)
     end)()
   end

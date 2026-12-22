@@ -370,3 +370,29 @@ t.test("a note opened again after its buffer is gone renders", function()
   t.cursor(2)
   t.eq(t.body()[1], "Title")
 end)
+
+t.test("`code` in a callout is on the callout's own color for it, and as typed in insert mode", function()
+  local buf = t.open({ "`out`", ">> note", "a `b c/d` e", "<<", ">> warning", "`x`", "<<" })
+  local function code()
+    local out = {}
+    for _, m in ipairs(vim.api.nvim_buf_get_extmarks(buf, vim.api.nvim_get_namespaces().notedown, 0, -1, { details = true })) do
+      local chunk = m[4].virt_text and m[4].virt_text[1]
+      if chunk and tostring(chunk[2]):find("Code$") then out[#out + 1] = { m[2], m[3], chunk[1], chunk[2] } end
+    end
+    return out
+  end
+  local all = { { 2, 3, "b ", "NotedownNoteCode" }, { 2, 5, "c/", "NotedownNoteCode" }, { 2, 7, "d", "NotedownNoteCode" },
+    { 5, 1, "x", "NotedownWarningCode" } }
+  t.eq(code(), all)
+  t.cursor(3)
+  t.eq(#code(), 4, "with the cursor on it")
+  t.keys("i")
+  t.settle()
+  t.eq(#code(), 1, "in insert mode")
+  t.keys("<Esc>")
+end)
+
+t.test("math in a heading's text is left as typed", function()
+  local buf = t.open({ "## *Maps* $a_1 * b * c$ and `x` -- $__$" })
+  t.eq(require("notedown.headings").list(buf)[1].text, "Maps $a_1 * b * c$ and x — $__$")
+end)

@@ -129,10 +129,21 @@ end
 -- A piece as virtual text.
 function M.chunk(piece) return { piece[1], #piece[2] > 0 and piece[2] or nil } end
 
+-- A line of virtual text as it is on a callout's tint, or none's: with `code` in the
+-- callout's color for it.
+function M.on_tint(kind, line)
+  if not kind then return line end
+  return vim.tbl_map(function(chunk)
+    if type(chunk[2]) ~= "table" or not vim.list_contains(chunk[2], CODE) then return chunk end
+    return { chunk[1], vim.list_extend(vim.list_slice(chunk[2]), { kind.shade }) }
+  end, line)
+end
+
 -- Virtual lines as they are in the callouts, after their bars.
 function M.in_callouts(callouts, indent, lines)
   if #callouts == 0 then return lines end
   return vim.tbl_map(function(line)
+    line = M.on_tint(callouts[#callouts].kind, line)
     return layout.in_callouts(callouts, vim.list_extend({ { (" "):rep(indent) } }, line))
   end, lines)
 end

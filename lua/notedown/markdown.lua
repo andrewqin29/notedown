@@ -254,6 +254,29 @@ local function inline_marks(buf, scan, node, add)
   for _, under in ipairs(M.underlines(text)) do mark(under[1], under[2], "@markup.underline.notedown_inline") end
 end
 
+-- `code` in a callout: a line's tint goes over any background its text has, so the
+-- code is drawn over itself, on its own. A piece for each place nvim can wrap it.
+local function code_in_callouts(buf, scan, node, add)
+  if node:type() ~= "code_span" then
+    for child in node:iter_children() do code_in_callouts(buf, scan, child, add) end
+    return
+  end
+  local first, last = node:named_child(0), node:named_child(node:named_child_count() - 1)
+  if not first or first:equal(last) then return end
+  local _, _, start_row, start_col = first:range()
+  local end_row, end_col = last:range()
+  for row = start_row, end_row do
+    local kind, line = scan.note[row], scan.lines[row + 1]
+    local from = row == start_row and start_col or 0
+    local text = line:sub(from + 1, row == end_row and end_col or #line)
+    for at, piece in text:gmatch(kind and "()([^%s!@*%-+;:,./?]*[%s!@*%-+;:,./?]*)" or "^$") do
+      if piece ~= "" and not piece:find("\t") then
+        add(row, from + at - 1, "insert", { virt_text = { { piece, kind.shade } }, virt_text_pos = "overlay" })
+      end
+    end
+  end
+end
+
 -- Blocks with nothing in them to draw, outside quotes (whose > marks can be
 -- anywhere in them).
 local LEAVES = { paragraph = true, atx_heading = true, setext_heading = true, thematic_break = true,
@@ -312,6 +335,9 @@ function M.marks(buf, scan, add)
   for _, node in ipairs(require("notedown.inline").with(buf, scan, { "==", "--", "__" })) do
     -- (each mark checks its own rows: a paragraph can start on a block's <<)
     if not node:has_error() then inline_marks(buf, scan, node, add) end
+  end
+  if next(scan.note) then
+    for _, node in ipairs(require("notedown.inline").with(buf, scan, { "`" })) do code_in_callouts(buf, scan, node, add) end
   end
 end
 

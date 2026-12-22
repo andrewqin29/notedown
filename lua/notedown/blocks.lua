@@ -85,13 +85,13 @@ local M = {}
 
 -- Each kind of block. Callouts have an icon and title, and are drawn in
 -- their color (a diagnostic color) on a tint of it (highlights.lua defines
--- fg, bg and edge, the tint as a text color).
+-- fg, bg, edge, the tint as a text color, and shade, for `code` in it).
 M.kinds = {
-  note      = { icon = "󰋽", title = "Note",      color = "DiagnosticInfo",  fg = "NotedownNote",      bg = "NotedownNoteBg", edge = "NotedownNoteEdge" },
-  tip       = { icon = "󰌶", title = "Tip",       color = "DiagnosticOk",    fg = "NotedownTip",       bg = "NotedownTipBg", edge = "NotedownTipEdge" },
-  important = { icon = "󰅾", title = "Important", color = "DiagnosticHint",  fg = "NotedownImportant", bg = "NotedownImportantBg", edge = "NotedownImportantEdge" },
-  warning   = { icon = "󰀪", title = "Warning",   color = "DiagnosticWarn",  fg = "NotedownWarning",   bg = "NotedownWarningBg", edge = "NotedownWarningEdge" },
-  caution   = { icon = "󰳦", title = "Caution",   color = "DiagnosticError", fg = "NotedownCaution",   bg = "NotedownCautionBg", edge = "NotedownCautionEdge" },
+  note      = { icon = "󰋽", title = "Note",      color = "DiagnosticInfo",  fg = "NotedownNote",      bg = "NotedownNoteBg", edge = "NotedownNoteEdge", shade = "NotedownNoteCode" },
+  tip       = { icon = "󰌶", title = "Tip",       color = "DiagnosticOk",    fg = "NotedownTip",       bg = "NotedownTipBg", edge = "NotedownTipEdge", shade = "NotedownTipCode" },
+  important = { icon = "󰅾", title = "Important", color = "DiagnosticHint",  fg = "NotedownImportant", bg = "NotedownImportantBg", edge = "NotedownImportantEdge", shade = "NotedownImportantCode" },
+  warning   = { icon = "󰀪", title = "Warning",   color = "DiagnosticWarn",  fg = "NotedownWarning",   bg = "NotedownWarningBg", edge = "NotedownWarningEdge", shade = "NotedownWarningCode" },
+  caution   = { icon = "󰳦", title = "Caution",   color = "DiagnosticError", fg = "NotedownCaution",   bg = "NotedownCautionBg", edge = "NotedownCautionEdge", shade = "NotedownCautionCode" },
   latex     = { math = true },
   tikz      = { chart = "tikz" },
   mermaid   = { chart = "mermaid" },

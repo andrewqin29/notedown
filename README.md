@@ -166,8 +166,8 @@ Polish:
 
 - [ ] Errors: when a formula, drawing, diagram or video fails, say why under its
       block, which now just shows as typed
-- [ ] Math in `#` and `##` headings, typeset
-- [ ] Inline code in callouts keeps its background
+- [x] Math in `#` and `##` headings, typeset
+- [x] Inline code in callouts keeps its background
 - [x] No blank rows under an image whose text is wider than the window
 - [x] Paragraphs with inline math fill their lines, instead of wrapping early
 

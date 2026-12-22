@@ -40,6 +40,9 @@ local LINKS = {
 -- its tint.
 M.TINT = 0.12
 
+-- How much darker than its tint `code` in a callout is, on a light and a dark one.
+M.CODE_SHADE = { light = 0.1, dark = 0.6 }
+
 local function blend(fg, bg, amount)
   local function channel(shift)
     local a, b = bit.band(bit.rshift(fg, shift), 0xff), bit.band(bit.rshift(bg, shift), 0xff)
@@ -68,7 +71,7 @@ function M.define()
 
   -- Callouts (blocks.lua): the tint behind the block, and the bar and title
   -- in the callout's color on it, and the tint as a text color, for the strip
-  -- under the block.
+  -- under the block; and `code` in it, on a darker shade of the tint.
   for _, kind in pairs(require("notedown.blocks").kinds) do
     if kind.icon then
       local fg = get(kind.color).fg or 0xffffff
@@ -76,6 +79,8 @@ function M.define()
       vim.api.nvim_set_hl(0, kind.bg, { bg = tint })
       vim.api.nvim_set_hl(0, kind.fg, { fg = fg, bg = tint })
       vim.api.nvim_set_hl(0, kind.edge, { fg = tint })
+      vim.api.nvim_set_hl(0, kind.shade, { fg = get("NotedownCode").fg or normal.fg,
+        bg = blend(0, tint, is_light(tint) and M.CODE_SHADE.light or M.CODE_SHADE.dark) })
     end
   end
 

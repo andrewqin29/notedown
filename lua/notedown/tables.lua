@@ -233,7 +233,7 @@ function M.marks(buf, scan, add, columns, by_row, editing, near, again)
         add(row, 0, true, {
           end_col = at.ends[row],
           conceal = "",
-          virt_text = shown[row],
+          virt_text = pieces.on_tint(scan.note[row], shown[row]),
           virt_text_win_col = indent,
           hl_mode = "combine",
         })

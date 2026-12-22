@@ -7,11 +7,20 @@ local M = {}
 
 -- A heading as plain text: emphasis and code marks dropped, punctuation made
 -- typographic (typography.lua).
+-- $math$ is left as typed.
 local plain = require("notedown.memo")(function(text)
   text = text:gsub("%s+#+%s*$", "") -- closing #s
+  local spans = require("notedown.pieces").math(text)
+  local math = {}
+  for i = #spans, 1, -1 do
+    local from, to = spans[i][1], spans[i][2]
+    math[i] = text:sub(from, to)
+    text = text:sub(1, from - 1) .. "\1" .. i .. "\1" .. text:sub(to + 1)
+  end
   text = text:gsub("`", ""):gsub("%*%*", ""):gsub("__", "")
   text = text:gsub("%f[%w%*]%*(.-)%*", "%1"):gsub("%[(.-)%]%b()", "%1")
-  return vim.trim(require("notedown.typography").smarten(text))
+  text = vim.trim(require("notedown.typography").smarten(text))
+  return (text:gsub("\1(%d+)\1", function(i) return math[tonumber(i)] end))
 end)
 
 local cache = {} -- by buffer: { tick, list }

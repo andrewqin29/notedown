@@ -196,6 +196,7 @@ local function put(buf, item, drawn, lines, callouts, size, before_shows, after_
     after = after_shows,
     fits = widest + 4 < size.wrap and not lines[1]:sub(item.col + 1, item.end_col):find("[\128-\255\t]"),
     callouts = callouts,
+    tinted = #callouts > 0 or item.source.color ~= nil,
     hidden = drawn.hidden,
   })
   local ids, rows = {}, {}

@@ -154,7 +154,7 @@ local function pictures_and_math(buf, scan, add)
       elseif in_table[first] then
         -- (tables.lua draws what's in cells)
       elseif found.math and not scan.block[first] and scan.lines[first + 1]:find("^ ? ? ?##?%s") then
-        -- (a heading is an image itself, with math in it as typed)
+        -- (a heading is an image itself, its math in it)
       elseif found.picture then
         local address = vim.treesitter.get_node_text(found.address, buf)
         local alt = vim.trim(scan.lines[first + 1]:sub(col + 1):match("^!%[(.-)%]") or "")
@@ -171,7 +171,9 @@ local function pictures_and_math(buf, scan, add)
           local line = scan.lines[first + 1]
           local in_text = first == last and (line:sub(1, col) .. line:sub(end_col + 1)):find("%S")
           item.type = "math"
-          item.source = in_text and { kind = "inline", text = tex } or { kind = "latex", text = "\\[" .. tex .. "\\]" }
+          local level = line:match("^ ? ? ?(####?#?#?)%s")
+          local color = level and "NotedownH" .. #level or nil
+          item.source = in_text and { kind = "inline", text = tex, color = color } or { kind = "latex", text = "\\[" .. tex .. "\\]" }
           add(item, text)
         end
       end

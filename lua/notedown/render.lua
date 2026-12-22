@@ -7,7 +7,8 @@
 -- takes, and typed marks give way while the cursor is on their lines, so the
 -- line under the cursor shows as typed. Marks that only color (a note block's
 -- tint, a ==highlight==) aren't typed and stay. typed can also be the rows a
--- mark gives way on, as { first, last }, if they aren't its own. A mark can have
+-- mark gives way on, as { first, last }, if they aren't its own, or "insert" for
+-- one that only does in insert mode, when its text may be changing. A mark can have
 -- instead: what gives the marks to show while it gives way to the cursor, for
 -- the cursor's row.
 --
@@ -107,7 +108,7 @@ local function marks(buf, state, columns, editing)
     list[#list + 1] = mark
     if typed then
       local first, last = row, opts.end_row or row
-      if typed ~= true then first, last = typed[1], typed[2] end
+      if type(typed) == "table" then first, last = typed[1], typed[2] end
       for r = first, last do
         rows[r] = rows[r] or {}
         table.insert(rows[r], mark)
@@ -306,7 +307,7 @@ local function draw_marks(buf, win, state)
     if typing then first, last = zone(buf, state, row) end
     for r = first, last do
       for _, mark in ipairs(state.rows[r] or {}) do
-        if not set[mark] then
+        if not set[mark] and (typing or mark.typed ~= "insert") then
           set[mark] = true
           hidden[#hidden + 1] = mark
         end
