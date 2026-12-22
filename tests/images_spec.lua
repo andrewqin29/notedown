@@ -32,6 +32,13 @@ t.test("a block starting with \\begin is typeset as it is, an empty one not at a
     { "math 0-4 \\begin{aligned}\nx\n\\end{aligned}" })
 end)
 
+t.test("a tikz block is a tikzpicture's commands, or its own environment", function()
+  t.eq(found({ ">> tikz", "\\draw (0,0) -- (1,1);", "", "", "\\node {a};", "<<" }),
+    { "chart 0-5 \\begin{tikzpicture}\n\\draw (0,0) -- (1,1);\n%\n\\node {a};\n\\end{tikzpicture}" })
+  t.eq(found({ ">> tikz", "\\begin{tikzcd}", "A \\rar & B", "\\end{tikzcd}", "<<", ">> tikz", "", "<<" }),
+    { "chart 0-4 \\begin{tikzcd}\nA \\rar & B\n\\end{tikzcd}" })
+end)
+
 t.test("finds nothing in code, or in $$math$$", function()
   t.eq(found({ ">> python", "# no", "a = '$x$'", "<<", "`$x$`", "", "$$y$$", "", "```", "# no", "$x$", "```" }), {})
 end)

@@ -5,7 +5,7 @@
 --                   the cursor as typed
 --   markdown        headings, lists, checkboxes, quotes, ---, ==highlights==
 --   blocks          >> note / tip / important / warning / caution, >> python
---                   and other code, >> latex, >> mermaid, >> boxed
+--                   and other code, >> latex, >> tikz, >> mermaid, >> boxed
 --   justify         justified paragraphs, lines broken for the whole paragraph
 --   typography      dashes, curly quotes, fractions, © ® ™
 --   footnotes       [^label] numbered, and the section of them kept up to date

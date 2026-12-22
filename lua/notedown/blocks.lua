@@ -20,7 +20,7 @@
 -- that already starts with \begin (aligned, cases, ...) is typeset as it is.
 --
 -- Where images can't be shown (a terminal without kitty's graphics protocol),
--- the block shows as typed, as a mermaid block does.
+-- the block shows as typed, as mermaid and tikz blocks do.
 --
 --   >> mermaid
 --   graph LR
@@ -29,6 +29,16 @@
 --
 -- shows the diagram as an image made by mermaid-cli (mmdc), sized and centered
 -- like other images, in white on black (assets/mermaid/config.json).
+--
+--   >> tikz
+--   \node[draw, circle] (a) {$S_3$};
+--   \node[draw, circle, below=of a] (b) {$A_3$};
+--   \draw[->] (a) -- (b);
+--   <<
+--
+-- shows the drawing, white where it sets no color, made with pdflatex like the
+-- formulas. A block with its own \begin{tikzpicture} or \begin{tikzcd} is drawn
+-- as it is.
 --
 --   >> boxed
 --   Chapter 1: A Tour of Computer Systems
@@ -69,7 +79,8 @@ M.kinds = {
   warning   = { icon = "󰀪", title = "Warning",   color = "DiagnosticWarn",  fg = "NotedownWarning",   bg = "NotedownWarningBg", edge = "NotedownWarningEdge" },
   caution   = { icon = "󰳦", title = "Caution",   color = "DiagnosticError", fg = "NotedownCaution",   bg = "NotedownCautionBg", edge = "NotedownCautionEdge" },
   latex     = { math = true },
-  mermaid   = { chart = true },
+  tikz      = { chart = "tikz" },
+  mermaid   = { chart = "mermaid" },
   boxed     = { box = true },
 }
 
@@ -144,7 +155,7 @@ end
 --             the callouts around it, outermost first
 --   block     rows of a block, its >> and << lines included
 --   verbatim  rows that aren't markdown: a block's >> and << lines, and the
---             lines of code, latex and mermaid blocks
+--             lines of code, latex, tikz and mermaid blocks
 --   code      rows of a code block's lines
 --   note      rows inside a callout, to the innermost one's kind
 --   indent    rows inside a callout, to the columns of bars before their text

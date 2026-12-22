@@ -15,6 +15,7 @@ local SECTIONS = {
     { ">> python … <<", "highlighted code (also c, cpp, java, rust, ocaml)" },
     { ">> latex … <<", "typeset formulas, one per line" },
     { ">> mermaid … <<", "a diagram" },
+    { ">> tikz … <<", "a TikZ drawing" },
     { ">> boxed … <<", "its lines in a box" },
     { "# ##", "large headings, drawn as images" },
     { "### to ######", "headings on a colored bar" },

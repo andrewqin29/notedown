@@ -9,7 +9,7 @@
 --   caption       a picture's
 --   key           the same for the same image after a change to the note
 --
--- >> latex and >> mermaid blocks (blocks.lua), # and ## headings
+-- >> latex, >> tikz and >> mermaid blocks (blocks.lua), # and ## headings
 -- (headings.lua), and, by markdown's parser, ![pictures](...) and inline
 -- $math$: not in code or on a block's >> and << lines. ```math, $$...$$ and
 -- ```mermaid aren't part of the format (queries.lua). Worked out again only
@@ -34,16 +34,33 @@ local function display(lines)
   return "\\begin{gather*}\n" .. table.concat(body, " \\\\\n") .. "\n\\end{gather*}"
 end
 
+-- A >> tikz block's lines as a drawing: the commands of a tikzpicture, or as it
+-- is if it already has a \begin{tikzpicture}, \begin{tikzcd} or the like.
+local function drawing(lines)
+  local text = table.concat(lines, "\n")
+  if not text:find("%S") then return nil end
+  -- (a blank line ends a paragraph, an error in some of TikZ's commands)
+  text = text:gsub("\n%s*\n", "\n%%\n")
+  if text:find("\\begin{tikz") then return text end
+  return "\\begin{tikzpicture}\n" .. text .. "\n\\end{tikzpicture}"
+end
+
 local function blocks(scan, add)
   for _, block in ipairs(scan.blocks) do
     local kind = block.kind
     if kind.math or kind.chart then
       local lines = vim.list_slice(scan.lines, block.first + 2, block.last)
       local text
-      if kind.math then text = display(lines) elseif #lines > 0 then text = table.concat(lines, "\n") end
+      if kind.math then
+        text = display(lines)
+      elseif kind.chart == "tikz" then
+        text = drawing(lines)
+      elseif #lines > 0 then
+        text = table.concat(lines, "\n")
+      end
       if text then
         add({
-          source = { kind = kind.math and "latex" or "mermaid", text = text },
+          source = { kind = kind.math and "latex" or kind.chart, text = text },
           type = kind.math and "math" or "chart",
           first = block.first,
           last = block.last,

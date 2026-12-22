@@ -12,6 +12,7 @@ Early development: expect changes.
 | `>> python` … `<<`                               | highlighted code (also `c`, `cpp`, `java`, `rust`, `ocaml`) |
 | `>> latex` … `<<`                                | typeset formulas, one per line                              |
 | `>> mermaid` … `<<`                              | a mermaid diagram                                           |
+| `>> tikz` … `<<`                                 | a TikZ drawing, or a `tikzcd` diagram                       |
 | `>> boxed` … `<<`                                | its lines in a box                                          |
 | `#` `##`                                         | larger headings, drawn as images                            |
 | `###` to `######`                                | headings on a colored bar                                   |
@@ -87,7 +88,8 @@ highlight groups (`lua/notedown/highlights.lua`) that a colorscheme can set.
   parsers, and the parsers of any `>> language` you use.
 - Images (formulas, diagrams, headings, pictures): a terminal with kitty's
   graphics protocol (Ghostty, kitty), `termguicolors`, and ImageMagick.
-- Formulas: `pdflatex` and Ghostscript.
+- Formulas: `pdflatex` and Ghostscript, and for `>> tikz` the LaTeX packages
+  `tikz` and `tikz-cd`.
 - Diagrams: [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) (`mmdc`)
   and Google Chrome.
 - Reading mode: [snacks.nvim](https://github.com/folke/snacks.nvim).

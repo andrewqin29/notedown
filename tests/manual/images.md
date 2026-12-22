@@ -32,7 +32,22 @@ graph LR
 <<
 
 >> note
-The diagram above is centered, in colors matching the note, at most 20 rows tall and 80% of the window's width.
+The diagram above is centered, in white on black, at most 20 rows tall and 80% of the window's width.
+<<
+
+>> tikz
+\node[draw, circle] (a) {$S_3$};
+\node[draw, circle, below=of a] (b) {$A_3$};
+
+\draw[->] (a) -- (b);
+<<
+
+>> tikz
+\node (a) {$S_3$}; \nonsense
+<<
+
+>> note
+Of the two drawings above, the first shows as an image in white. The second has an error, so it shows as typed.
 <<
 
 ## Pictures

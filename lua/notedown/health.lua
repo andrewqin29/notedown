@@ -6,8 +6,8 @@ local M = {}
 local PROGRAMS = {
   { "magick", "headings, formulas and pictures (ImageMagick)" },
   { "fc-match", "headings (fontconfig)" },
-  { "pdflatex", "formulas" },
-  { "gs", "formulas (Ghostscript, for ImageMagick to read PDFs)" },
+  { "pdflatex", "formulas and TikZ drawings" },
+  { "gs", "formulas and TikZ drawings (Ghostscript, for ImageMagick to read PDFs)" },
   { "mmdc", "diagrams (mermaid-cli)" },
   { "curl", "pictures on the web" },
 }

@@ -16,7 +16,7 @@
 -- That keeps the plan right without measuring the screen.
 --
 -- Only plain paragraphs, in >> note blocks too: not lists, quotes, headings,
--- tables, indented lines, >> code, latex or mermaid blocks, and not lines with
+-- tables, indented lines, >> code, latex, tikz or mermaid blocks, and not lines with
 -- markup whose rendered width differs from its text (emphasis, code, links,
 -- math, ==highlights==, --strikethroughs--, HTML). The line under the cursor shows as typed.
 -- Called by render.lua on every render.

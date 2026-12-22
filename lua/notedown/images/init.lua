@@ -3,6 +3,7 @@
 --
 --   >> latex     the formulas typeset, one per line, centered
 --   >> mermaid   the diagram
+--   >> tikz      the drawing
 --   # and ##     larger headings
 --   ![alt](...)  the picture, centered, with its alt text as a caption
 --   $x$          inline math, typeset in the line

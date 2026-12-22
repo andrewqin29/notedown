@@ -12,7 +12,7 @@
 --   --text--     struck through: the -- right against the text, so "a -- b"
 --                stays two dashes (typography.lua) and --help an option
 --
--- None of it in >> blocks that aren't markdown (code, latex, mermaid) or on a
+-- None of it in >> blocks that aren't markdown (code, latex, tikz, mermaid) or on a
 -- block's >> and << lines, and no headings in callouts (blocks.lua). In a
 -- boxed block only what keeps the text's width: a heading is its text in the
 -- heading's color, and there are no lists, quotes or lines.

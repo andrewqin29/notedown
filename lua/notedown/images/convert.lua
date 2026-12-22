@@ -1,6 +1,7 @@
 -- Making the PNG files that notes' images are shown from:
 --
 --   latex    typeset with pdflatex
+--   tikz     drawn with pdflatex and TikZ
 --   mermaid  drawn by mermaid-cli (mmdc), in white on black (assets/mermaid)
 --   heading  # or ## text drawn larger with ImageMagick, in the terminal's
 --            font, bold, in the heading's color: a terminal draws all text at
@@ -88,24 +89,37 @@ end
 local LATEX = [[
 \documentclass[preview,border=0pt,varwidth,12pt]{standalone}
 \usepackage{amscd, amsfonts, amsmath, amssymb, mathtools, xcolor}
-\begin{document}
+%s\begin{document}
 { \normalsize \selectfont
   \color[HTML]{%s}
 %s}
 \end{document}
 ]]
 
-function kinds.latex(source)
-  local document = LATEX:format(hex("NotedownMath"), source.text)
+-- Loaded for drawings only: it takes about as long as typesetting a formula.
+local TIKZ = [[
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, automata, backgrounds, calc, cd, decorations.markings, decorations.pathmorphing,
+  decorations.pathreplacing, fit, intersections, matrix, patterns, positioning, shapes.geometric}
+]]
+
+-- Typeset text after the packages, as white as the formulas. partial: with an
+-- error in it, whether what could be typeset is shown.
+local function typeset(packages, text, partial)
+  local document = LATEX:format(packages, hex("NotedownMath"), text)
   return document, function(out, base)
     write(base .. ".tex", document)
     local command = { "pdflatex", "-interaction=nonstopmode", "-no-shell-escape", base .. ".tex" }
-    run(command, M.CACHE)
-    -- (with an error in the formula, what could be typeset still is)
-    if vim.fn.getfsize(base .. ".pdf") <= 0 then return false end
+    local ok = run(command, M.CACHE)
+    if not (ok or partial) or vim.fn.getfsize(base .. ".pdf") <= 0 then return false end
     return magick("-density", "192", base .. ".pdf[0]", "-trim", KEEP_DENSITY, out)
   end
 end
+
+function kinds.latex(source) return typeset("", source.text, true) end
+
+-- (half a drawing is a jumble: its source shows instead)
+function kinds.tikz(source) return typeset(TIKZ, source.text, false) end
 
 local mermaid_config
 function kinds.mermaid(source)
