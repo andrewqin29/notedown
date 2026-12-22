@@ -286,6 +286,12 @@ function Page:paragraph(slices, at, tag)
   return table.concat(out, "\n")
 end
 
+-- Whether it's a line across the page: ---, *** or ___.
+local function across(line)
+  local bare = line:gsub("%s", "")
+  return bare:find("^%-%-%-+$") or bare:find("^%*%*%*+$") or bare:find("^___+$")
+end
+
 -- The rows as HTML, each part of them by what its first line is.
 function Page:flow(first, last, at)
   local lines, scan = self.scan.lines, self.scan
@@ -295,7 +301,7 @@ function Page:flow(first, last, at)
   local out, open, top = {}, {}, {}
   local function starts(row)
     local line = lines[row + 1]
-    return self.blocks[row] or scan.fenced[row] or self.tables[row] or self.definitions[row] or not line:find("%S")
+    return self.gone[row] or across(line) and not line:find("-", 1, true) or self.blocks[row] or scan.fenced[row] or self.tables[row] or self.definitions[row] or not line:find("%S")
       or line:find("^#+%s") and #line:match("^#+") <= 6 or line:find("^%s*>") or parse(line)
   end
   -- The rows from one, up to the next that's something else.
@@ -314,7 +320,9 @@ function Page:flow(first, last, at)
     local indent = #line:match("^%s*")
     local item = not (block or found or scan.fenced[row]) and parse(line)
     if not item and line:find("%S") and indent == 0 then open, top = {}, {} end
-    if block and block.last <= last then
+    if self.gone[row] then
+      row = row + 1
+    elseif block and block.last <= last then
       local html = self:block(block, at)
       -- (in a list item, under its text)
       local inside = block.shift > 0 or block.indent > 0 and #open > 0
@@ -347,7 +355,7 @@ function Page:flow(first, last, at)
       out[#out + 1] = ('<h%d id="r%d" style="color:%s;%s">%s</h%d>'):format(level, row, hex(highlights.get(group).fg) or "inherit",
         bar and "background:" .. hex(bar) or "", self:text({ { row, from, #line:gsub("%s+#*%s*$", "") } }, { color = group }), level)
       row = row + 1
-    elseif line:gsub("%s", ""):find("^%-%-%-+$") and (row == first or not lines[row]:find("%S")) then
+    elseif across(line) and (not line:find("-", 1, true) or row == first or not lines[row]:find("%S")) then
       out[#out + 1] = ('<hr style="border-color:%s">'):format(hex(highlights.get("NotedownDash").fg) or "gray")
       row = row + 1
     elseif line:find("^%s*>") then
@@ -412,6 +420,14 @@ function Page:read()
     opts.virt_text_pos = "inline"
     add(row, col, typed, opts)
   end)
+  -- (comments aren't for who reads it: rows of nothing else are left out)
+  for _, comment in ipairs(require("notedown.markdown").comments(scan)) do
+    local row, from, to = unpack(comment)
+    add(row, from - 1, true, { end_col = to - 1, conceal = "" })
+    local line = self.rest[row] or scan.lines[row + 1]
+    self.rest[row] = line:sub(1, from - 1) .. (" "):rep(to - from) .. line:sub(to)
+    self.gone[row] = not self.rest[row]:find("%S") or nil
+  end
   local footnotes, links = require("notedown.footnotes"), require("notedown.links")
   footnotes.marks(scan, add)
   links.marks(buf, scan, add)
@@ -499,7 +515,7 @@ th, td { border: 0.75pt solid BORDER; padding: 0.25em 0.7em; vertical-align: top
 -- height }, or { problem }, or nil if that isn't known yet.
 function M.html(buf, asset, gray)
   local page = setmetatable({ buf = buf, scan = require("notedown.blocks").scan(buf), asset = asset, gray = gray, marks = {}, raw = {},
-    blocks = {}, tables = {}, definitions = {}, items = {}, inline = {} }, Page)
+    blocks = {}, tables = {}, definitions = {}, items = {}, inline = {}, gone = {}, rest = {} }, Page)
   page:read()
   local body = page:flow(0, #page.scan.lines - 1, {})
   local function color(name, what) return hex(highlights.get(name)[what or "fg"]) end

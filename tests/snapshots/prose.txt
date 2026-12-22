@@ -23,6 +23,7 @@ Short line.
 0:72  to 0:75  overlay " © "
 0:86  to 0:90  overlay "™   "
 0:100  to 0:103  overlay "®  "
+0:131  to 0:144  hl NotedownDash
 2:3  inline " "
 2:11  inline " "
 2:22  inline " "

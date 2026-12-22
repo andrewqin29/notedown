@@ -180,3 +180,11 @@ t.test("the box's cursor is dark on a light theme", function()
   t.ok(not vim.o.guicursor:find("NotedownCursor"), "after")
   if not ok then error(err, 0) end
 end)
+
+t.test("export: lines across, comments left out, blocks in items", function()
+  local buf = t.scratch({ "a", "***", "b <!-- no -->", "<!-- not", "this -->", "___", "- c", "  >> python", "  x = 1", "  <<" })
+  local html = require("notedown.export").html(buf, function() end)
+  t.eq(select(2, html:gsub("<hr", "")), 2)
+  t.ok(not html:find("not", html:find("<body>"), true) and not html:find("%-%-&gt;"), html)
+  t.ok(html:find('<div style="margin%-left:3.0em"><div class="codeblock">'), html)
+end)

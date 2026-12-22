@@ -373,8 +373,48 @@ local function block_marks(buf, scan, node, at, add)
   end
 end
 
+-- The note's <!-- comments -->, each line of one as { row, from, to } (bytes as in M.strikes):
+-- not in code or fences.
+function M.comments(scan)
+  local list, open = {}, false
+  for i, line in ipairs(scan.lines) do
+    local row, start = i - 1, 1
+    if scan.fenced[row] or scan.verbatim[row] then
+      open = false
+    else
+      local code = {}
+      for from, to in line:gmatch("()`+.-`+()") do code[#code + 1] = { from, to } end
+      while true do
+        local from = open and start or line:find("<!--", start, true)
+        for _, span in ipairs(not open and from and code or {}) do
+          if from > span[1] and from < span[2] then from = nil break end
+        end
+        if not from then break end
+        local _, last = line:find("-->", open and start or from + 4, true)
+        list[#list + 1] = { row, from, (last or #line) + 1 }
+        open = not last
+        if open then break end
+        start = last + 1
+      end
+    end
+  end
+  -- (one that never ends isn't one)
+  if open then
+    while #list > 0 do
+      local last = table.remove(list)
+      if scan.lines[last[1] + 1]:find("<!--", last[2], true) == last[2] then break end
+    end
+  end
+  return list
+end
+
 -- Called by render.lua on every render.
 function M.marks(buf, scan, add)
+  for _, comment in ipairs(M.comments(scan)) do
+    if comment[3] > comment[2] then
+      add(comment[1], comment[2] - 1, false, { end_col = comment[3] - 1, hl_group = "NotedownDash", priority = 200 })
+    end
+  end
   local ok, parser = pcall(vim.treesitter.get_parser, buf, "notedown")
   if not ok or not parser then return end
   parser:parse(true)
