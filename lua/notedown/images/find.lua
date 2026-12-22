@@ -170,7 +170,7 @@ local function blocks(buf, scan, add)
       }, source.id)
     end
     if kind.math or kind.chart then
-      local lines = vim.list_slice(scan.lines, block.first + 2, block.last)
+      local lines = require("notedown.blocks").inside(scan, block)
       local text
       if kind.math then
         text = display(lines)
@@ -227,7 +227,7 @@ local function titles(buf, scan, add)
     local number = block.number and "(" .. block.number .. ")" or ""
     add({
       source = { kind = "title", tag = block.tag, text = block.rest, number = number, size = block.kind.size, color = block.kind.fg,
-        bars = width * (#block.parents + 1) },
+        bars = width + block.at },
       type = "heading",
       title = block,
       first = block.first,

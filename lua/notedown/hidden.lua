@@ -13,7 +13,7 @@ function M.beside(buf, scan, first, last)
   local _, in_table = require("notedown.tables").find(scan)
   local function shows(row)
     local line = scan.lines[row + 1]
-    return row >= 0 and line ~= nil and not line:find("^<<%s*$") and not images[row] and not in_table[row]
+    return row >= 0 and line ~= nil and not line:find("^ *<<%s*$") and not images[row] and not in_table[row]
   end
   return shows(first - 1), shows(last + 1)
 end

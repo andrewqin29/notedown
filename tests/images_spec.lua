@@ -135,7 +135,7 @@ t.test("a video is below its lines, in the same place with the cursor on it", fu
 end)
 
 t.test("in a callout, lines below have its bar", function()
-  local note = { kind = require("notedown.blocks").kinds.note }
+  local note = { at = 0, kind = require("notedown.blocks").kinds.note }
   t.eq(marks({}, { lines = { "a" }, width = 4, height = 2, callouts = { note }, tinted = true }),
     { "0:0 hide at 8 <4>", "0:0 / ▋  6 <4> " .. vim.o.columns })
 end)

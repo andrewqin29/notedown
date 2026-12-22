@@ -101,8 +101,8 @@ end
 function M.items(buf, row, col)
   local scan = blocks.scan(buf)
   local before = (scan.lines[row + 1] or ""):sub(1, col)
-  local start, space, typed = before:match("^>>()(%s*)([%w%+#_-]*)$")
-  local tag, words = before:match("^>>%s*(%a+)%s+(.*)$")
+  local start, space, typed = before:match("^ *>>()(%s*)([%w%+#_-]*)$")
+  local tag, words = before:match("^ *>>%s*(%a+)%s+(.*)$")
   local offered = tag and WORDS[tag:lower()]
   if start or not offered then words = nil end
   if not (start or words) then return labels(buf, scan, row, col, before) end

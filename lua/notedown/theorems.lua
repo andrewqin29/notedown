@@ -169,7 +169,7 @@ function M.marks(buf, scan, add, columns, in_group)
   -- A line of the block's after it, over the next one.
   local function after(block, line, when)
     local callouts = vim.list_extend(vim.list_slice(block.parents), { block })
-    local indent = blocks.BAR_WIDTH * #callouts
+    local indent = block.at + blocks.BAR_WIDTH
     if not scan.lines[block.last + 2] then return end
     add(block.last + 1, 0, false, {
       virt_lines = pieces.in_callouts(callouts, indent, { line(columns - indent) }),

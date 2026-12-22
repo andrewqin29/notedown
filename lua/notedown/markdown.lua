@@ -54,9 +54,10 @@ end
 
 -- The last row of the item that its list's indent goes on (exclusive): up to
 -- a list inside it, and not a blank line ending the whole list.
-local function indent_end(buf, item, list)
+local function indent_end(buf, item, list, inset)
   for child in item:iter_children() do
-    if child:type() == "list" then return (child:range()) end
+    -- (not one in a block in it)
+    if child:type() == "list" and inset[(child:range())] == inset[(item:range())] then return (child:range()) end
   end
   local _, _, end_row = item:range()
   local list_start, _, list_end = list:range()
@@ -91,8 +92,9 @@ local function bullet(buf, item, marker, at, add)
 
   local start = item:range()
   local _, list_col = at.list:range()
-  for r = start, indent_end(buf, item, at.list) - 1 do
-    add(r, list_col, false, { virt_text = { { LIST_INDENT } }, virt_text_pos = "inline", priority = 100 })
+  -- (not a block in the item: blocks.lua moves it)
+  for r = start, indent_end(buf, item, at.list, at.inset) - 1 do
+    if at.inset[r] == at.inset[start] then add(r, list_col, false, { virt_text = { { LIST_INDENT } }, virt_text_pos = "inline", priority = 100 }) end
   end
 end
 
@@ -336,9 +338,11 @@ local LEAVES = { paragraph = true, atx_heading = true, setext_heading = true, th
 local function block_marks(buf, scan, node, at, add)
   local type, row = node:type(), node:range()
   if type == "list" then
-    at = { lists = at.lists + 1, quotes = at.quotes, list = at.list or node }
+    -- (one in a block in a list item starts again)
+    local inner = scan.inset[row] ~= (at.list and scan.inset[(at.list:range())])
+    at = { lists = inner and 1 or at.lists + 1, quotes = at.quotes, list = not inner and at.list or node, inset = scan.inset }
   elseif type == "block_quote" then
-    at = { lists = at.lists, quotes = at.quotes + 1, list = at.list }
+    at = { lists = at.lists, quotes = at.quotes + 1, list = at.list, inset = scan.inset }
   elseif type == "atx_heading" then
     if node:has_error() then
       -- (as typed)
@@ -376,7 +380,7 @@ function M.marks(buf, scan, add)
   parser:parse(true)
   bare_checkboxes(scan, add)
   for _, tree in pairs(parser:trees()) do
-    block_marks(buf, scan, tree:root(), { lists = 0, quotes = 0 }, add)
+    block_marks(buf, scan, tree:root(), { lists = 0, quotes = 0, inset = scan.inset }, add)
   end
   for _, node in ipairs(require("notedown.inline").with(buf, scan, { "==", "--", "__" })) do
     -- (each mark checks its own rows: a paragraph can start on a block's <<)

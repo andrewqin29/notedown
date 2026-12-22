@@ -128,7 +128,8 @@ function M.lines(list, columns)
 end
 
 -- A line as it shows, in lines of at most that many columns.
-local function wrap(line, columns, marks, formulas, picture)
+-- (without skip bytes at its start, a list item's: blocks.lua)
+local function wrap(line, skip, columns, marks, formulas, picture)
   local start = 0
   for _, pattern in ipairs(PREFIXES) do
     local _, last = line:find(pattern)
@@ -137,9 +138,9 @@ local function wrap(line, columns, marks, formulas, picture)
       break
     end
   end
-  local prefix, hang = pieces.render(line, 1, start, marks, {}, picture)
+  local prefix, hang = pieces.render(line, skip + 1, start, marks, {}, picture)
   local text = pieces.render(line, start + 1, #line, marks, formulas, picture)
-  local plain = start == 0
+  local plain = start == skip
   -- (a column short of the window, where other paragraphs end)
   local fit = math.max(1, columns - hang - 1)
   local out = {}
@@ -183,9 +184,9 @@ function M.marks(buf, scan, add, columns, groups, formulas, by_row, editing, nea
       local indent, line = scan.indent[row] or 0, scan.lines[row + 1]
       local picture = typing and function() end or pieces.pictures(buf, row, columns - indent, near, again)
       local marks = by_row[row] or {}
-      local shown = pieces.remembered(buf, key(line, columns - indent, marks), function()
+      local shown = pieces.remembered(buf, key((scan.skip[row] or 0) .. " " .. line, columns - indent, marks), function()
         local complete = true
-        local lines = wrap(line, columns - indent, marks, formulas[row], function(tex)
+        local lines = wrap(line, scan.skip[row] or 0, columns - indent, marks, formulas[row], function(tex)
           local piece = picture(tex)
           complete = complete and piece ~= nil
           return piece

@@ -93,6 +93,13 @@
 --   <<
 --   <<
 --
+-- A block in a list item is indented as the item's text is, its << too:
+--
+--   - The orbits tile S:
+--     >> latex
+--     |S| = |S^G| + \sum |\text{orbit}|
+--     <<
+--
 -- Other blocks hold only their own lines: a ">> x" line in code is code.
 --
 -- A block shows only once its << is there, and not inside fenced code blocks.
@@ -208,6 +215,8 @@ M.BAR = BAR
 -- How a line in a callout starts while rendered: a bar and a space for each
 -- callout around it.
 M.BAR_WIDTH = 2
+-- How far in lists are moved (markdown.lua).
+M.LIST_SHIFT = 2
 
 -- How far in a wrapped line continues while notedown renders, with
 -- 'breakindentopt' list:-1 (render.lua): as many columns as
@@ -238,7 +247,7 @@ local function set_list_pattern(buf, scan)
       local line = scan.lines[row + 1]
       if scan.note[row] and line:find("%S") then
         local match = vim.fn.matchstrpos(line, M.list_pattern)
-        local width = scan.indent[row] + (match[2] >= 0 and match[3] - match[2] or 0)
+        local width = scan.indent[row] + (match[2] >= 0 and math.max(0, match[3] - match[2] - (scan.skip[row] or 0)) or 0)
         local start = vim.fn.escape(vim.fn.strcharpart(line, 0, 40), [[\]])
         extra[#extra + 1] = [[^\%(\V]] .. start .. [[\m\)\@=]] .. ("."):rep(width)
       end
@@ -255,13 +264,18 @@ end
 --   blocks    each block as { first, last, kind, title, parents }, rows
 --             from 0, inner blocks before the ones around them; parents are
 --             the callouts around it, outermost first. A title has inner, the
---             subtitles in it, and they have within, the title
+--             subtitles in it, and they have within, the title. indent is the
+--             spaces before its >>, in a list item; at, the column it's drawn from
 --   block     rows of a block, its >> and << lines included
 --   verbatim  rows that aren't markdown: a block's >> and << lines, and the
 --             lines of code, latex, tikz, mermaid and video blocks
 --   code      rows of a code block's lines
 --   note      rows inside a callout, to the innermost one's kind
---   indent    rows inside a callout, to the columns of bars before their text
+--   indent    rows inside a callout, to the columns before their text: bars, and in
+--             a list what the item's text is moved in by
+--   skip      rows inside a callout in a list, to the spaces at their start that
+--             are the item's
+--   inset     rows of a block in a list item, to the innermost
 --   box       rows inside a boxed block: markdown text, but nothing that
 --             would change how wide it is (lists, quotes, justifying)
 --   fenced    rows of ``` and ~~~ fences, delimiters included
@@ -271,18 +285,30 @@ end
 -- one; inside any other block only its << counts, so code can contain ">> x" and ``` lines.
 local scans = {}
 
--- The kind and title of a block the line starts, if it does.
+-- The kind and title of a block the line starts, if it does, and the spaces before it.
 local function block_start(line)
-  local tag, title = line:match("^>>%s*([%w%+#_-]+)%s*(.-)%s*$")
+  local space, tag, title = line:match("^( *)>>%s*([%w%+#_-]+)%s*(.-)%s*$")
   if not tag then return nil end
   if title ~= "" then
     local tags = vim.split((tag .. " " .. title):lower(), "%s+")
     table.sort(tags)
     local both = TOGETHER[table.concat(tags, " ")]
-    if both then return both, "" end
+    if both then return both, "", #space end
   end
   local kind = kind_for(tag:lower())
-  if kind then return kind, title end
+  if kind then return kind, title, #space end
+end
+
+-- The list items the line is in or starts, outermost first, from those the one before
+-- it was in: each { content, shift }, the column its text starts at and how many columns
+-- markdown.lua moves its other lines in by.
+local function in_items(items, line, after_blank)
+  local item = line:find("^%s*[-*+%d%[]") and require("notedown.lists").parse(line)
+  local indent = #line:match("^ *")
+  if item or after_blank or line:find("^#") then
+    while #items > 0 and items[#items].content > indent do items[#items] = nil end
+  end
+  if item then items[#items + 1] = { content = item.content, shift = item.box and 0 or M.LIST_SHIFT } end
 end
 
 function M.scan(buf)
@@ -292,8 +318,26 @@ function M.scan(buf)
 
   local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
   local scan = { tick = tick, lines = lines, blocks = {}, block = {}, verbatim = {}, code = {}, note = {}, indent = {},
-    box = {}, fenced = {} }
+    skip = {}, inset = {}, box = {}, fenced = {} }
   local stack, fence = {}, nil -- the blocks open, innermost last
+  -- The list items the line is in, by the block it's in (0 for none), and whether the one
+  -- before it is blank.
+  local items, blank = { [0] = {} }, true
+  -- The block a line starts in the open one, or outside any: nil if it's indented, but not as
+  -- an item's text is.
+  local function start(line, open)
+    local kind, title, indent = block_start(line)
+    if not kind or open and not M.holds(open.kind, kind) then return nil end
+    local list, shift = items[#stack], 0
+    if indent ~= (open and open.indent or 0) then
+      local i = #list
+      while i > 0 and list[i].content > indent do i = i - 1 end
+      if i == 0 then return nil end
+      shift = list[i].shift
+    end
+    local from = open and open.kind.bg and open.at + M.BAR_WIDTH - open.indent or open and open.at - open.indent or 0
+    return { kind = kind, title = title, indent = indent, at = from + indent + shift, shift = shift, parents = {} }
+  end
   for i, line in ipairs(lines) do
     local row = i - 1
     local open = stack[#stack]
@@ -309,15 +353,16 @@ function M.scan(buf)
         fence = nil
       end
     elseif open then
-      if line:match("^<<%s*$") then
+      local space = line:match("^( *)<<%s*$")
+      if space and #space <= open.indent then
         open.last = row
         scan.blocks[#scan.blocks + 1] = open
         stack[#stack] = nil
       elseif open.kind.bg or open.kind.banner then
-        local kind, title = block_start(line)
-        if kind and M.holds(open.kind, kind) then
+        local block = start(line, open)
+        if block then
           local parents = vim.list_slice(open.parents)
-          local block = { first = row, kind = kind, title = title, parents = parents }
+          block.first, block.parents = row, parents
           if open.kind.bg then
             parents[#parents + 1] = open
           else
@@ -326,14 +371,23 @@ function M.scan(buf)
             table.insert(open.inner, block)
           end
           stack[#stack + 1] = block
+          items[#stack] = {}
+        elseif line:find("%S") then
+          in_items(items[#stack], line, blank)
         end
       end
     elseif fence then
       scan.fenced[row] = true
     else
-      local kind, title = block_start(line)
-      if kind then stack[1] = { first = row, kind = kind, title = title, parents = {} } end
+      local block = start(line)
+      if block then
+        block.first = row
+        stack[1], items[1] = block, {}
+      elseif line:find("%S") then
+        in_items(items[0], line, blank)
+      end
     end
+    blank = not line:find("%S")
   end
   -- Outer blocks first, so a row's innermost callout is the one kept.
   local outer_first = vim.list_slice(scan.blocks)
@@ -342,6 +396,7 @@ function M.scan(buf)
     local markdown = block.kind.bg ~= nil or block.kind.box
     for row = block.first, block.last do
       scan.block[row] = true
+      if block.indent > 0 then scan.inset[row] = block end
       local inside = row > block.first and row < block.last
       if not (markdown and inside) then
         scan.verbatim[row] = true
@@ -350,7 +405,8 @@ function M.scan(buf)
         scan.box[row] = true
       else
         scan.note[row] = block.kind
-        scan.indent[row] = M.BAR_WIDTH * (#block.parents + 1)
+        scan.indent[row] = block.at + M.BAR_WIDTH
+        scan.skip[row] = block.indent > 0 and math.min(block.indent, #lines[row + 1]:match("^ *")) or nil
       end
     end
   end
@@ -369,7 +425,7 @@ function M.closed(buf, at)
     if row == at then
       for _, block in ipairs(stack) do block.ours = true end
       stack[#stack + 1] = { kind = { bg = "any" }, ours = true }
-    elseif open and line:match("^<<%s*$") then
+    elseif open and line:match("^ *<<%s*$") then
       stack[#stack] = nil
     elseif not scan.fenced[row] then
       local kind = block_start(line)
@@ -491,6 +547,13 @@ function M.highlights(kind, code)
   return highlighted((kind.parser or "") .. "\n" .. kind.code .. "\n" .. table.concat(code, "\n"))
 end
 
+-- A block's lines, without the spaces before them that are its list item's.
+function M.inside(scan, block)
+  local lines = vim.list_slice(scan.lines, block.first + 2, block.last)
+  if block.indent == 0 then return lines end
+  return vim.tbl_map(function(line) return line:sub(math.min(block.indent, #line:match("^ *")) + 1) end, lines)
+end
+
 -- Called by render.lua on every render. pictures(row, color) gives what shows math on the
 -- row (pieces.lua).
 function M.marks(buf, scan, add, pictures)
@@ -499,7 +562,23 @@ function M.marks(buf, scan, add, pictures)
   require("notedown.theorems").list(buf, scan)
 
   for _, block in ipairs(scan.blocks) do
-    local kind = block.kind
+    local kind, start = block.kind, block.indent
+
+    if block.shift > 0 then
+      -- As far in as its list item's text (markdown.lua leaves its lines). A callout's bars
+      -- are after that, and nothing has its tint before it.
+      for row = block.first, block.last do
+        if not kind.bg or row == block.first or row == block.last then
+          add(row, math.min(start, #lines[row + 1]:match("^ *")), false,
+            { virt_text = { { (" "):rep(block.shift) } }, virt_text_pos = "inline", priority = 50 })
+        end
+      end
+    end
+    if kind.bg and start > 0 and #block.parents == 0 then
+      for row = block.first, block.last - 1 do
+        add(row, 0, false, { virt_text = { { (" "):rep(block.at), "Normal" } }, virt_text_win_col = 0, virt_text_repeat_linebreak = true })
+      end
+    end
 
     if kind.code then
       -- The >> line becomes a label (the language's icon and name), the code is
@@ -508,20 +587,21 @@ function M.marks(buf, scan, add, pictures)
       local ok, devicons = pcall(require, "nvim-web-devicons")
       local icon, icon_hl
       if ok then icon, icon_hl = devicons.get_icon_by_filetype(kind.code) end
-      add(block.first, 0, true, {
+      add(block.first, start, true, {
         virt_text = { { (icon or " ") .. " ", icon_hl or "NotedownCodeLabel" } },
         virt_text_pos = "overlay",
         hl_mode = "combine",
       })
-      add(block.first, 2, true, {
+      add(block.first, start + 2, true, {
         end_col = #lines[block.first + 1],
         conceal = "",
         virt_text = { { kind.name, "NotedownCodeLabel" } },
         virt_text_pos = "inline",
       })
-      local code = vim.list_slice(lines, block.first + 2, block.last)
+      local code = M.inside(scan, block)
       for _, hl in ipairs(M.highlights(kind, code)) do
-        add(block.first + 1 + hl[1], hl[2], false, { end_col = hl[3], hl_group = hl[4] })
+        local cut = #lines[block.first + 2 + hl[1]] - #code[hl[1] + 1]
+        add(block.first + 1 + hl[1], cut + hl[2], false, { end_col = cut + hl[3], hl_group = hl[4] })
       end
       add(block.last, 0, true, { end_col = #lines[block.last + 1], conceal_lines = "" })
     elseif kind.box then
@@ -531,20 +611,19 @@ function M.marks(buf, scan, add, pictures)
       -- (markdown.lua), so some of their text can be hidden; measured as
       -- typed, they still fit while the cursor is on them. The >> and << lines
       -- show as typed while the cursor is on them.
-      local width = vim.api.nvim_strwidth(lines[block.first + 1]) - 4
+      local width = vim.api.nvim_strwidth(lines[block.first + 1]) - start - 4
       for row = block.first + 1, block.last - 1 do
-        width = math.max(width, vim.api.nvim_strwidth(lines[row + 1]))
+        width = math.max(width, vim.api.nvim_strwidth((lines[row + 1]:gsub("^ *", function(all) return all:sub(start + 1) end))))
       end
       local border = "NotedownBoxBorder"
-      local indent = M.BAR_WIDTH * #block.parents -- the bars of callouts around it
-      add(block.first, 0, true, {
+      add(block.first, start, true, {
         virt_text = { { "┌" .. ("─"):rep(width + 2) .. "┐", border } },
         virt_text_pos = "overlay",
         hl_mode = "combine",
       })
       for row = block.first + 1, block.last - 1 do
         local line = lines[row + 1]
-        add(row, 0, false, {
+        add(row, math.min(start, #line:match("^ *")), false, {
           virt_text = { { "│ ", border } },
           virt_text_pos = "inline",
           right_gravity = false,
@@ -552,9 +631,9 @@ function M.marks(buf, scan, add, pictures)
         if #line > 0 then
           add(row, 0, false, { end_col = #line, hl_group = "NotedownBoxText", priority = 200 })
         end
-        add(row, 0, false, { virt_text = { { "│", border } }, virt_text_win_col = indent + width + 3 })
+        add(row, 0, false, { virt_text = { { "│", border } }, virt_text_win_col = block.at + width + 3 })
       end
-      add(block.last, 0, true, {
+      add(block.last, start, true, {
         virt_text = { { "└" .. ("─"):rep(width + 2) .. "┘", border } },
         virt_text_pos = "overlay",
         hl_mode = "combine",
@@ -593,11 +672,18 @@ function M.marks(buf, scan, add, pictures)
 
       -- Title line: a bar and a space over the >>, then the rest hidden and
       -- the icon and title shown there.
-      add(block.first, 0, true, {
-        virt_text = { { BAR .. " ", hl } },
-        virt_text_pos = "overlay",
-      })
-      add(block.first, 2, true, {
+      -- (In a list, the bar is put in with the title: what's over it is by the text's column.)
+      if start == 0 then
+        add(block.first, 0, true, {
+          virt_text = { { BAR .. " ", hl } },
+          virt_text_pos = "overlay",
+        })
+      else
+        table.insert(title, 1, { BAR .. " ", hl })
+        -- (and at its column, as a title's image hides what's before it)
+        add(block.first, 0, true, { virt_text = { { BAR .. " ", hl } }, virt_text_win_col = block.at })
+      end
+      add(block.first, start == 0 and 2 or start, true, {
         end_col = #lines[block.first + 1],
         conceal = "",
         virt_text = title,
@@ -614,9 +700,14 @@ function M.marks(buf, scan, add, pictures)
       -- where the first is repeats on each wrapped line, which starts after
       -- the bars (set_list_pattern). The first goes before a list's indent
       -- (markdown.lua), so a list in a block is indented within the block.
+      local around = block.parents[depth]
       for row = block.first + 1, block.last - 1 do
-        add(row, 0, false, {
-          virt_text = { { BAR .. " ", hl } },
+        -- (after the spaces that are its list item's, as many as there are)
+        local spaces = #lines[row + 1]:match("^ *")
+        local from = math.min(start, spaces)
+        local pad = block.shift + start - from - (around and around.indent - math.min(around.indent, spaces) or 0)
+        add(row, from, false, {
+          virt_text = pad > 0 and { { (" "):rep(pad) }, { BAR .. " ", hl } } or { { BAR .. " ", hl } },
           virt_text_pos = "inline",
           right_gravity = false,
           priority = depth,
@@ -625,7 +716,7 @@ function M.marks(buf, scan, add, pictures)
           -- (the space too: nvim doesn't draw the tint under a wrapped
           -- line's indent)
           virt_text = { { BAR .. " ", hl } },
-          virt_text_win_col = M.BAR_WIDTH * depth,
+          virt_text_win_col = block.at,
           virt_text_repeat_linebreak = true,
         })
         if kind.text and #lines[row + 1] > 0 then
@@ -643,7 +734,7 @@ function M.marks(buf, scan, add, pictures)
       if below and not below:find("%S") then
         add(block.last + 1, 0, { block.last, block.last }, {
           virt_text = { { ("▔"):rep(vim.o.columns), kind.edge } },
-          virt_text_win_col = M.BAR_WIDTH * depth,
+          virt_text_win_col = block.at,
           hl_mode = "combine",
           priority = 1, -- under the rule over the footnotes
         })

@@ -153,7 +153,7 @@ function Page:typed(first, last)
 end
 
 function Page:code(block)
-  local lines = vim.list_slice(self.scan.lines, block.first + 2, block.last)
+  local lines = require("notedown.blocks").inside(self.scan, block)
   local by_row = {}
   for _, hl in ipairs(require("notedown.blocks").highlights(block.kind, lines)) do
     by_row[hl[1]] = by_row[hl[1]] or {}
@@ -315,7 +315,10 @@ function Page:flow(first, last, at)
     local item = not (block or found or scan.fenced[row]) and parse(line)
     if not item and line:find("%S") and indent == 0 then open, top = {}, {} end
     if block and block.last <= last then
-      out[#out + 1] = self:block(block, at)
+      local html = self:block(block, at)
+      -- (in a list item, under its text)
+      local inside = block.shift > 0 or block.indent > 0 and #open > 0
+      out[#out + 1] = inside and ('<div style="margin-left:%.1fem">%s</div>'):format(math.max(0, #open - 1) * 1.8 + 3, html) or html
       row = block.last + 1
     elseif scan.fenced[row] then
       local from = row

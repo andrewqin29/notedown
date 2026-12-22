@@ -198,7 +198,7 @@ end
 
 -- Put the item's marks in the buffer, in place of the ones drawn before.
 local function put(buf, item, drawn, lines, callouts, size, before_shows, after_shows, redraw)
-  local bars = blocks.BAR_WIDTH * #callouts
+  local bars = layout.bars(callouts)
   -- The widest line's width, how many lines from the first fit in the window, and
   -- the rows they all take.
   local widest, fitting, rows_typed = 0, 0, 0
@@ -256,7 +256,7 @@ local function put_problem(buf, item, drawn, callouts, size)
     add(item.first, item.col, { end_row = item.last, end_col = item.end_col, hl_group = "NotedownError", priority = 200 })
   end
   if item.type == "heading" or not drawn.image.problem or inline and not drawn.hidden then return end
-  local bars = blocks.BAR_WIDTH * #callouts
+  local bars = layout.bars(callouts)
   local lines = {}
   for i, text in ipairs(convert.wrap(drawn.image.problem, math.max(1, size.columns - bars - 3))) do
     local line = { { (i == 1 and "✗ " or "  ") .. text, "NotedownError" } }
@@ -320,7 +320,7 @@ function M.draw(buf, win)
       return
     end
     local image = store.get(item.source, size.columns, state.redraw,
-      { limits(item, size, blocks.BAR_WIDTH * #callouts) })
+      { limits(item, size, layout.bars(callouts)) })
     if image.state == "making" or item.cell and image.state == "ready" then return end
     drawn = drawn or { ids = {} }
     drawn.tick, drawn.window, drawn.text, drawn.hidden, drawn.image = tick, window, text, hidden, image

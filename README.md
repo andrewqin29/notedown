@@ -48,6 +48,15 @@ Callouts can hold other blocks, callouts too: each `<<` closes the innermost
 block still open, so a formula in a note is `>> note`, its text, `>> latex`,
 the formula, `<<`, then `<<`.
 
+A block can go in a list item too, indented as far as the item's text, with its `<<`:
+
+```
+- The orbits partition the set:
+  >> latex
+  |S| = \sum |\text{orbit}|
+  <<
+```
+
 Theorem blocks are `theorem`, `lemma`, `corollary`, `proposition` and `definition`,
 with a name if you give one, and `example` and `proof`, without:
 
