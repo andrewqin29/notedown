@@ -297,7 +297,10 @@ function M.scan(buf)
   for i, line in ipairs(lines) do
     local row = i - 1
     local open = stack[#stack]
-    local marker = line:match("^%s*(```+)") or line:match("^%s*(~~~+)")
+    local marker, rest = line:match("^%s*(```+)(.*)$")
+    if not marker then marker, rest = line:match("^%s*(~~~+)(.*)$") end
+    -- (```x``` is code in a line of text, and nothing comes after one that ends a fence)
+    if marker and (fence and rest:find("%S") or not fence and marker:find("`") and rest:find("`", 1, true)) then marker = nil end
     if marker and not open then
       scan.fenced[row] = true
       if not fence then

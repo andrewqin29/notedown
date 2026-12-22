@@ -93,3 +93,8 @@ t.test("the scan is kept until the buffer changes", function()
   vim.api.nvim_buf_set_lines(buf, 1, 2, false, { "y" })
   t.ok(blocks.scan(buf) ~= first, "a new scan")
 end)
+
+t.test("```code``` at the start of a line isn't a fence", function()
+  t.eq(#require("notedown.blocks").scan(t.scratch({ "```a``` b", ">> note", "x", "<<" })).blocks, 1)
+  t.eq(#require("notedown.blocks").scan(t.scratch({ "```", "```lua", ">> note", "x", "<<", "```" })).blocks, 0)
+end)
