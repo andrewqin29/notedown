@@ -124,6 +124,7 @@ typed).
 | `:read`          | toggle reading mode                   |
 | `:raw`           | toggle reading mode, nothing rendered |
 | `:setwidth 80`   | text 80 columns wide, centered        |
+| `:theme`         | colors for notes, from a list         |
 | `:Notedown`      | toggle rendering                      |
 
 `:setwidth 0` goes back to filling the window; the breadcrumb shows the
@@ -165,6 +166,17 @@ highlight groups (`lua/notedown/highlights.lua`) that a colorscheme can set.
 - Reading mode: [snacks.nvim](https://github.com/folke/snacks.nvim).
 
 `:checkhealth notedown` says what's missing.
+
+## Themes
+
+`:theme` lists color themes for notes in the middle of the screen: `j` and `k` show each
+one on the note, `Enter` keeps it, and `Esc` goes back. `:theme winter` turns one on
+directly. Only notes change, not the rest of Neovim, and the one you keep is on again
+the next time. They are Default (your colorscheme's colors), Winter, Spring, Summer,
+Autumn, Paper, Sepia and Nord.
+
+To make your own, put a file of colors in `~/.config/nvim/lua/notedown/themes/`; two
+colors are enough. See [themes/README.md](lua/notedown/themes/README.md).
 
 ## How it's built
 
@@ -215,6 +227,7 @@ New:
 - [ ] Folding of proofs and sections
 - [ ] Running code blocks, with the output under them
 - [ ] `:export` to PDF
+- [x] Themes for notes (`:theme`), each a file of colors, so anyone can add one
 
 Before release:
 
