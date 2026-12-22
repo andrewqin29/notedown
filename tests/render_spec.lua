@@ -396,3 +396,8 @@ t.test("math in a heading's text is left as typed", function()
   local buf = t.open({ "## *Maps* $a_1 * b * c$ and `x` -- $__$" })
   t.eq(require("notedown.headings").list(buf)[1].text, "Maps $a_1 * b * c$ and x — $__$")
 end)
+
+t.test("==text== only with its marks against it", function()
+  t.open({ "if a == b and c == d, a==b and c==d, ==yes==" })
+  t.eq(t.body()[1], "if a == b and c == d, a==b and c==d, yes")
+end)

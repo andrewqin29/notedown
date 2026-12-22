@@ -195,10 +195,21 @@ local function blocks(buf, scan, add)
 end
 
 local function headings(buf, scan, add)
+  local notes = require("notedown.footnotes").read(scan)
+  local refs = {}
+  for _, ref in ipairs(notes.refs) do
+    refs[ref.row] = refs[ref.row] or {}
+    table.insert(refs[ref.row], 1, ref)
+  end
   for _, heading in ipairs(require("notedown.headings").list(buf)) do
     if heading.level <= 2 and heading.text ~= "" then
+      -- (its footnotes as their numbers)
+      local line = scan.lines[heading.row + 1]
+      for _, ref in ipairs(refs[heading.row] or {}) do
+        line = line:sub(1, ref.col) .. require("notedown.footnotes").superscript(notes.number[ref.label]) .. line:sub(ref.end_col + 1)
+      end
       add({
-        source = { kind = "heading", text = heading.text, level = heading.level },
+        source = { kind = "heading", text = require("notedown.headings").marked(vim.trim(line:gsub("^#+%s+", ""))), level = heading.level },
         type = "heading",
         first = heading.row,
         last = heading.row,

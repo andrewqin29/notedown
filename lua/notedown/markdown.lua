@@ -227,6 +227,52 @@ function M.underlines(text)
   return list
 end
 
+-- Each ==text== in the text, as { from, to } (bytes as in M.strikes): the marks right
+-- against the text, so "if a == b and c == d" is left alone, as is "a==b and c==d".
+function M.highlights(text)
+  local list = {}
+  local start = 1
+  while true do
+    local from = text:find("==[^%s=]", start)
+    if not from then break end
+    start = from + 2
+    if text:sub(from - 1, from - 1) ~= "=" then
+      local close = text:find("=", from + 2, true)
+      if close and text:sub(close, close + 1) == "==" and text:sub(close + 2, close + 2) ~= "="
+          and not text:sub(close - 1, close - 1):match("%s")
+          and not (text:sub(from - 1, from - 1):match("%w") and text:sub(close + 2, close + 2):match("%w")) then
+        list[#list + 1] = { from, close + 2 }
+        start = close + 2
+      end
+    end
+  end
+  return list
+end
+
+-- Each *text* or _text_ in the text, by its mark, as { from, to } (bytes as in M.strikes),
+-- for text that isn't a line of the note's: markdown's parser finds those.
+function M.emphasis(text, mark)
+  local list = {}
+  local start, char = 1, vim.pesc(mark)
+  while true do
+    local from = text:find(char .. "[^%s" .. char .. "]", start)
+    if not from then break end
+    start = from + 1
+    if not text:sub(from - 1, from - 1):match("[%w\\" .. char .. "]") then
+      local close = from + 1
+      repeat
+        close = text:find(char, close + 1)
+      until not close or not text:sub(close - 1, close - 1):match("[%s" .. char .. "]")
+        and not text:sub(close + 1, close + 1):match("[%w" .. char .. "]")
+      if close then
+        list[#list + 1] = { from, close + 1 }
+        start = close + 1
+      end
+    end
+  end
+  return list
+end
+
 -- ==highlights==, --strikethroughs-- and the __underlines__ markdown's parser
 -- missed, in a paragraph's (or heading's, or table cell's) text: the marks
 -- hidden, the text colored. Only where they're plain text to markdown, not in
@@ -249,7 +295,7 @@ local function inline_marks(buf, scan, node, add)
       add(row, col, false, { end_row = end_row, end_col = end_col, hl_group = group })
     end
   end
-  for from, to in text:gmatch("()==[^=]+==()") do mark(from, to, "NotedownHighlight", "NotedownCalloutHighlight") end
+  for _, high in ipairs(M.highlights(text)) do mark(high[1], high[2], "NotedownHighlight", "NotedownCalloutHighlight") end
   for _, strike in ipairs(M.strikes(text)) do mark(strike[1], strike[2], "NotedownStrikethrough") end
   for _, under in ipairs(M.underlines(text)) do mark(under[1], under[2], "@markup.underline.notedown_inline") end
 end

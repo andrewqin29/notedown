@@ -318,11 +318,11 @@ function kinds.mermaid(source, _, most)
   end, what
 end
 
--- Words of text in lines of at most width characters.
+-- Words of text in lines of at most width columns.
 function M.wrap(text, width)
   local lines, line = {}, ""
   for word in text:gmatch("%S+") do
-    if line ~= "" and vim.fn.strchars(line .. " " .. word) > width then
+    if line ~= "" and vim.api.nvim_strwidth(line .. " " .. word) > width then
       lines[#lines + 1] = line
       line = word
     else
@@ -343,24 +343,93 @@ local function font_file(name)
   return font_files[name]
 end
 
--- (label: reads a file for text starting with @, and expands % escapes)
-local function label(text) return "label:" .. text:gsub("\\", "\\\\"):gsub("%%", "%%%%"):gsub("^@", "\\@") end
+-- ImageMagick's arguments to draw text, label's its own way and pango's by Pango, which has
+-- markup and finds another font for what one lacks. (As a setting: in the name of what it
+-- reads, a [2] or [3x3] at the end, % and a first @ mean something.)
+local function read_text(by, text) return { "-define", "notedown:text=" .. text, by .. ":%[notedown:text]" } end
+local function label(text) return read_text("label", text) end
 
--- A heading with math in it, as arguments for ImageMagick: its lines, each of its
+-- Whether ImageMagick has Pango.
+local pango
+local function has_pango()
+  if pango == nil then
+    local ok, formats = run({ "magick", "-list", "format" })
+    pango = ok and formats:find("PANGO", 1, true) ~= nil
+  end
+  return pango
+end
+
+-- Whether a font's file has all of a text's characters.
+local charsets = {}
+local function covers(file, text)
+  if not text:find("[\128-\255]") then return true end
+  if not charsets[file] then
+    local ranges = {}
+    local ok, all = run({ "fc-query", "-f", "%{charset}\n", file })
+    for from, to in (ok and all or "0-10ffff"):gmatch("(%x+)%-?(%x*)") do
+      ranges[#ranges + 1] = { tonumber(from, 16), tonumber(to ~= "" and to or from, 16) }
+    end
+    charsets[file] = ranges
+  end
+  for _, char in ipairs(vim.fn.split(text, [[\zs]])) do
+    local code, found = vim.fn.char2nr(char), false
+    for _, range in ipairs(charsets[file]) do found = found or code >= range[1] and code <= range[2] end
+    if not found then return false end
+  end
+  return true
+end
+
+-- A heading's text without where its styles are (headings.lua).
+local function unstyled(text) return (text:gsub("\2%a", ""):gsub("\3", "$")) end
+
+-- Pango's markup for text with styles, on being those it starts with, changed to those it ends
+-- with. size is in pixels.
+local function markup(text, on, size)
+  local high = highlights.get("NotedownHighlight")
+  local fg, bg = high.fg, high.bg
+  if high.reverse then fg, bg = bg or highlights.page(), fg end
+  local out = {}
+  for toggle, part in ("\2 " .. text):gmatch("\2(.)([^\2]*)") do
+    if toggle ~= " " then on[toggle] = not on[toggle] or nil end
+    if part ~= "" then
+      local style = (on.i and ' font_style="italic"' or "") .. (on.s and ' strikethrough="true"' or "")
+        .. (on.u and ' underline="single"' or "")
+        .. (on.h and fg and (' foreground="#%06x"'):format(fg) or "") .. (on.h and bg and (' background="#%06x"'):format(bg) or "")
+      out[#out + 1] = ("<span%s>%s</span>"):format(style,
+        part:gsub("\3", "$"):gsub("[&<>]", { ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;" }))
+    end
+  end
+  return ('<span font_desc="%s Bold %dpx">%s</span>'):format(HEADING_FONT:match("^[^:]+"), size, table.concat(out))
+end
+
+-- How text in a font's file, a color and a size is drawn, for with_math: ImageMagick's
+-- arguments, and by them what they're from.
+local drawn_with = setmetatable({}, { __mode = "k" })
+local function text_style(font, color, size)
+  local style = { "-background", "none", "-fill", color, "-font", font, "-pointsize", tostring(size), "-gravity", "center" }
+  drawn_with[style] = { font = font, color = color, size = size }
+  return style
+end
+
+-- A heading, as arguments for ImageMagick: its lines, each of its
 -- text and its math side by side, no wider than room. style is how its text is
--- drawn, each is ImageMagick's arguments to draw on each line, and tag what goes before
+-- drawn (text_style), each is ImageMagick's arguments to draw on each line, and tag what goes before
 -- the first: { its arguments, width }; align is where lines go, left if it isn't given. And how many lines,
 -- and their height. nil if the math can't be typeset.
 local function with_math(text, spans, style, glyph, room, color, base, files, each, tag, align)
   local ok, height = run(vim.list_extend({ "magick", unpack(style) }, { "label:X", "-format", "%h", "info:" }))
   height = ok and tonumber(height)
   if not height then return nil end
+  -- (without Pango: no styles, and nothing for text the font lacks some of)
+  local with = drawn_with[style]
+  local plain = not has_pango()
+  if plain and not covers(with.font, unstyled(text)) then return nil end
   -- Words: { text or file, width, whether a space is before it }.
   local words = {}
   local function add_text(from, to)
     for space, word in text:sub(from, to):gmatch("(%s*)(%S*)") do
       if word ~= "" or space ~= "" then
-        words[#words + 1] = { text = word, width = vim.api.nvim_strwidth(word) * glyph, space = space ~= "" }
+        words[#words + 1] = { text = word, width = vim.api.nvim_strwidth(unstyled(word)) * glyph, space = space ~= "" }
       end
     end
   end
@@ -401,14 +470,24 @@ local function with_math(text, spans, style, glyph, room, color, base, files, ea
     end
   end
   if tag then line, used = {}, tag[2] end
-  local typed = ""
+  local typed, on = "", {}
   local function flush()
     -- (label: drops spaces before its text)
     local spaces = #typed:match("^ *")
     if spaces > 0 then
       vim.list_extend(line, { "-size", ("%dx%d"):format(math.floor(spaces * glyph + 0.5), height), "xc:none", "+size" })
     end
-    if #typed > spaces then line[#line + 1] = label(typed:sub(spaces + 1)) end
+    local shown = typed:sub(spaces + 1)
+    if shown == "" then
+      -- (only spaces)
+    elseif plain or not shown:find("\2") and next(on) == nil and covers(with.font, shown) then
+      vim.list_extend(line, label(unstyled(shown)))
+    else
+      -- (as tall as a label: the other font can be taller, below)
+      vim.list_extend(line, { "(", "-fill", with.color })
+      vim.list_extend(line, read_text("pango", markup(shown, on, with.size)))
+      vim.list_extend(line, { "-gravity", "northwest", "-extent", "%[fx:w]x" .. height, "-gravity", "center", ")" })
+    end
     typed = ""
   end
   for _, part in ipairs(parts) do
@@ -440,38 +519,35 @@ function kinds.heading(source, columns)
   local cell = terminal.cell()
   local scale = HEADING_SCALE[source.level]
   local size = math.floor(cell.width / GLYPH_WIDTH * scale + 0.5)
-  local width = math.max(1, math.floor((columns - 1) * cell.width / (size * GLYPH_WIDTH)))
-  local text = table.concat(M.wrap(source.text, width), "\n")
   local color = "#" .. hex("NotedownH" .. source.level)
-  local key = table.concat({ text, size, color, cell.width, cell.height, HEADING_FONT }, "\n")
-  local spans = require("notedown.pieces").math(source.text)
-  if #spans > 0 then key = key .. "\nmath 2 " .. columns .. " " .. STRUT end
+  local high = source.text:find("\2h", 1, true) and vim.inspect(highlights.get("NotedownHighlight")) or ""
+  local key = table.concat({ source.text, size, color, columns, cell.width, cell.height, HEADING_FONT, STRUT, high, 5 }, "\n")
   return key, function(out, base)
     local font = font_file(HEADING_FONT)
     if not font then return false end
     -- Exactly whole cells, at a density that shows it at its own size.
     local width = ("%%[fx:ceil(ceil(w/%f)*%f)]"):format(cell.width, cell.width)
     local height = ("%%[fx:floor(max(%d,ceil(h/%f))*%f)]"):format(HEADING_ROWS, cell.height, cell.height)
-    local style = { "-background", "none", "-fill", color, "-font", font, "-pointsize", tostring(size), "-gravity", "center" }
+    local style = text_style(font, color, size)
     local files = {}
-    local drawn = #spans > 0 and with_math(source.text, spans, style, size * GLYPH_WIDTH, (columns - 1) * cell.width,
-      "NotedownH" .. source.level, base, files)
-    if not drawn then
-      style = vim.list_slice(style, 1, #style - 2)
-      drawn = { label(text) }
+    local function draw(spans)
+      return with_math(source.text, spans, style, size * GLYPH_WIDTH, (columns - 1) * cell.width,
+        "NotedownH" .. source.level, base, files)
     end
-    local ok = magick(style, drawn, "-gravity", "west", "-extent", width .. "x" .. height,
+    -- (with its math as typed, if that can't be typeset)
+    local drawn = draw(require("notedown.pieces").math(source.text)) or draw({})
+    local ok = drawn and magick(style, drawn, "-gravity", "west", "-extent", width .. "x" .. height,
       "-units", "PixelsPerCentimeter", "-density", tostring(96 * cell.scale), out)
     for _, file in ipairs(files) do M.clean(file) end
-    return ok
-  end, table.concat({ source.level, color, source.text }, "\n")
+    return ok or false
+  end, table.concat({ source.level, color, source.text, high }, "\n")
 end
 
 -- What draws a title (find.lua's banner) in the room, its lines centered under each
 -- other and the subtitles in it the same way, as one image: ImageMagick's arguments.
 local function banner(source, font, color, room, base, files)
   local size = math.floor(terminal.cell().width / GLYPH_WIDTH * source.scale + 0.5)
-  local style = { "-background", "none", "-fill", color, "-font", font, "-pointsize", tostring(size), "-gravity", "center" }
+  local style = text_style(font, color, size)
   -- The box: its lines' width, and the room in it beside the text and over it.
   local line, beside, over = math.max(1, math.floor(size / 14 + 0.5)), math.floor(size * 0.8), math.floor(size * 0.2)
   if source.boxed then room = room - 2 * (line + beside) end
@@ -534,16 +610,16 @@ function kinds.title(source, columns)
   return key, function(out, base)
     local font, text_font = font_file(HEADING_FONT), font_file(TEXT_FONT)
     if not font or not text_font then return false end
-    local style = { "-background", "none", "-fill", color, "-font", font, "-pointsize", tostring(size), "-gravity", "center" }
+    local style = text_style(font, color, size)
     -- (wider than any line, which cuts it off)
     local under = math.floor(size * UNDERLINE + 0.5)
     local line = { "-draw", ("rectangle 0,%d 99999,%d"):format(under, under + math.max(1, math.floor(size / 16 + 0.5)) - 1) }
     local room = math.max(size, (width - 3 - #source.number) * cell.width)
     -- The tag on its background, with room around it, and a gap after it.
     local pad = math.floor(size * GLYPH_WIDTH / 2 + 0.5)
-    local tag = { { "-background", back, "-fill", ink, label(source.tag),
+    local tag = { vim.iter({ "-background", back, "-fill", ink, label(source.tag),
       "-bordercolor", back, "-border", pad .. "x0", "-background", "none", "-fill", color,
-      "-size", pad .. "x1", "xc:none", "+size" }, vim.api.nvim_strwidth(source.tag) * size * GLYPH_WIDTH + 3 * pad }
+      "-size", pad .. "x1", "xc:none", "+size" }):flatten():totable(), vim.api.nvim_strwidth(source.tag) * size * GLYPH_WIDTH + 3 * pad }
     local files = {}
     local function draw(spans)
       return with_math(source.text, spans, style, size * GLYPH_WIDTH, room, source.color, base, files, line, tag)
@@ -558,9 +634,9 @@ function kinds.title(source, columns)
       local number = {}
       if source.number ~= "" then
         -- On the first line's baseline, a column from the edge.
-        number = { "(", "-font", text_font, "-pointsize", ("%.2f"):format(text_size), label(source.number), ")",
+        number = vim.iter({ "(", "-font", text_font, "-pointsize", ("%.2f"):format(text_size), label(source.number), ")",
           "-gravity", "northeast", "-geometry",
-          ("+%d+%d"):format(math.floor(cell.width), math.floor(top + BASELINE * (size - text_size) + 0.5)), "-composite" }
+          ("+%d+%d"):format(math.floor(cell.width), math.floor(top + BASELINE * (size - text_size) + 0.5)), "-composite" }):flatten():totable()
       end
       ok = magick(style, drawn, "-gravity", "west", "-extent", math.ceil(width * cell.width - 0.001) .. "x" .. height, "+repage", number,
         "-units", "PixelsPerCentimeter", "-density", tostring(96 * cell.scale), out)

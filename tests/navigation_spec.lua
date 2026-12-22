@@ -246,3 +246,11 @@ t.test("command-line abbreviations are put in full on Enter", function()
   vim.cmd("cunabbrev hi")
   t.eq(vim.g.hi_ran, 1)
 end)
+
+t.test("headings: only marks are taken out", function()
+  local plain = headings.plain
+  t.eq(plain("2 * 3 * 4"), "2 * 3 * 4")
+  t.eq(plain("==a== _b c_ --d-- __e__ *f*[^1]"), "a b c d e f")
+  t.eq(plain("snake_case_name and `a_b_c` \\*x\\* \\$5 [^a"), "snake_case_name and a_b_c *x* $5 [^a")
+  t.eq(plain("![pic](x.png) $a_1 * b_2 * c$"), "pic $a_1 * b_2 * c$")
+end)
