@@ -240,6 +240,16 @@ t.test("]] and [[ go to the next and previous headings, with counts", function()
   t.eq(vim.fn.line("."), 1)
 end)
 
+t.test("breadcrumb: a long title of wide characters is cut short", function()
+  for _, width in ipairs({ 80, 63, 40, 20 }) do
+    vim.o.columns = width
+    t.open({ "# " .. ("漢字"):rep(60), "", "x" })
+    t.cursor(3)
+    t.ok(vim.api.nvim_strwidth(t.screen()[1]) <= width, width)
+  end
+  vim.o.columns = 80
+end)
+
 t.test("command-line abbreviations are put in full on Enter", function()
   vim.cmd("cabbrev hi let g:hi_ran = 1")
   t.keys(":hi<CR>")

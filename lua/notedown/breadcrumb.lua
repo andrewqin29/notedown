@@ -58,7 +58,10 @@ function M.render()
       if w > longest then longest, at = w, i end
     end
     if not at or longest <= 4 then break end
-    titles[at] = vim.fn.strcharpart(titles[at]:gsub("…$", ""), 0, longest - 2) .. "…"
+    -- (in columns: a character can take two)
+    local cut, most = titles[at]:gsub("…$", ""), longest - 1 - vim.api.nvim_strwidth("…")
+    while vim.api.nvim_strwidth(cut) > most do cut = vim.fn.strcharpart(cut, 0, vim.fn.strchars(cut) - 1) end
+    titles[at] = cut .. "…"
   end
 
   local out = { "%#Comment#", escape(left) }
