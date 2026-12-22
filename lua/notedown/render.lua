@@ -474,6 +474,16 @@ function M.attach(buf)
   return true
 end
 
+-- Take the marks away, until the next draw.
+function M.clear(buf)
+  local state = buffers[buf]
+  if not state then return end
+  vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+  state.marks, state.rows, state.hidden, state.instead, state.whens = {}, {}, nil, nil, {}
+  state.tick = nil
+  M.request(buf)
+end
+
 -- Reading mode: render the buffer everywhere, the cursor's line included.
 function M.everywhere(buf, on)
   local state = buffers[buf]

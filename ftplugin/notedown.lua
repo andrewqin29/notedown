@@ -8,9 +8,10 @@ vim.bo.comments = "fb:*,fb:-,fb:+,n:>"
 vim.bo.commentstring = "<!-- %s -->"
 vim.opt_local.formatoptions:append("tcqln")
 vim.opt_local.formatoptions:remove({ "r", "o" })
+vim.bo.formatexpr = "v:lua.require'notedown.format'.expr()"
 vim.bo.expandtab = true
 vim.bo.tabstop, vim.bo.softtabstop, vim.bo.shiftwidth = 4, 4, 4
-vim.b.undo_ftplugin = "setl com< cms< fo< et< ts< sts< sw<"
+vim.b.undo_ftplugin = "setl com< cms< fo< fex< et< ts< sts< sw<"
 
 pcall(vim.treesitter.start, 0, "notedown")
 
