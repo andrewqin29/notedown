@@ -137,11 +137,11 @@ typed).
 | `:toc` or `gO`   | table of contents popup               |
 | `:read`          | toggle reading mode                   |
 | `:raw`           | toggle reading mode, nothing rendered |
-| `:setwidth 80`   | text 80 columns wide, centered        |
+| `:setwidth 100`  | text 100 columns wide, centered       |
 | `:theme`         | colors for notes, from a list         |
 | `:Notedown`      | toggle rendering                      |
 
-`:setwidth 0` goes back to filling the window; the breadcrumb shows the
+The least `:setwidth` takes is 96. `:setwidth 0` goes back to filling the window; the breadcrumb shows the
 text's width. In a note `:help` on its own is notedown's; `:help topic` is still
 nvim's help.
 

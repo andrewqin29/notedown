@@ -154,7 +154,7 @@ t.test("help: :help with a topic, or outside a note, is nvim's", function()
   t.eq(vim.bo.buftype, "help")
 end)
 
--- :setwidth (width.lua). The screen is 80 columns wide.
+-- :setwidth (width.lua). On a screen of 160 columns.
 local width = require("notedown.width")
 
 local function pads()
@@ -162,25 +162,27 @@ local function pads()
 end
 
 t.test("setwidth: the note's window that wide, centered, padded either side", function()
+  vim.o.columns = 160
   local buf = t.open({ "# One", "x" })
-  t.keys(":setwidth 40<CR>")
+  t.keys(":setwidth 100<CR>")
   t.settle()
   t.eq(#pads(), 2)
   t.eq(vim.api.nvim_get_current_buf(), buf)
-  t.eq(vim.api.nvim_win_get_width(0), 40)
+  t.eq(vim.api.nvim_win_get_width(0), 100)
   local left = vim.api.nvim_win_get_width(pads()[1])
   t.ok(math.abs(left - vim.api.nvim_win_get_width(pads()[2])) <= 1, "centered")
-  t.ok(winbar():find("40 of 80 cols", 1, true), winbar())
+  t.ok(winbar():find("100 of 160 cols", 1, true), winbar())
   vim.cmd("Setwidth 0")
   t.settle()
   t.eq(#pads(), 0)
-  t.eq(vim.api.nvim_win_get_width(0), 80)
+  t.eq(vim.api.nvim_win_get_width(0), 160)
 end)
 
 t.test("setwidth: the padding can't be moved into", function()
+  vim.o.columns = 160
   t.open({ "# One" })
   local note = vim.api.nvim_get_current_win()
-  width.set(40)
+  width.set(100)
   t.keys("<C-w>h")
   t.settle()
   t.eq(vim.api.nvim_get_current_win(), note)
@@ -188,8 +190,9 @@ t.test("setwidth: the padding can't be moved into", function()
 end)
 
 t.test("setwidth: not while there's a split, and back once it closes", function()
+  vim.o.columns = 160
   t.open({ "# One" })
-  width.set(40)
+  width.set(100)
   t.settle()
   vim.cmd("vsplit")
   t.settle()
@@ -201,15 +204,29 @@ t.test("setwidth: not while there's a split, and back once it closes", function(
 end)
 
 t.test("setwidth: wider than the screen fills it; not for other files", function()
+  vim.o.columns = 160
   t.open({ "# One" })
   width.set(200)
   t.settle()
   t.eq(#pads(), 0)
-  width.set(40)
+  width.set(100)
   vim.cmd("enew")
   t.settle()
   t.eq(#pads(), 0)
   width.set(0)
+end)
+
+t.test("setwidth: 96 columns at least, or 0", function()
+  vim.o.columns = 160
+  t.open({ "# One" })
+  local said, notify = nil, vim.notify
+  vim.notify = function(text) said = text end
+  for _, case in ipairs({ { "1", 96, true }, { "95", 96, true }, { "96", 96 }, { "120", 120 }, { "0", 0 } }) do
+    said = nil
+    vim.cmd("Setwidth " .. case[1])
+    t.eq({ width.width, said ~= nil }, { case[2], case[3] or false }, case[1])
+  end
+  vim.notify = notify
 end)
 
 t.test("]] and [[ go to the next and previous headings, with counts", function()

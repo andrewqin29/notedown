@@ -1,5 +1,5 @@
--- A fixed width for notes (:setwidth): :setwidth 80 keeps a note's text 80
--- columns wide, centered, however wide the screen (or as wide as the screen,
+-- A fixed width for notes (:setwidth): :setwidth 100 keeps a note's text 100
+-- columns wide (MIN at least), centered, however wide the screen (or as wide as the screen,
 -- if that's less); :setwidth 0 goes back to filling the window. The
 -- breadcrumb shows how many columns the text has, and of how many.
 --
@@ -11,6 +11,9 @@
 -- boxes follow the note's window, so they fit the width too.
 
 local M = {}
+
+-- The least it can be set to.
+M.MIN = 96
 
 -- The text's width in columns, 0 for the window's.
 M.width = 0
@@ -119,7 +122,7 @@ function M.layout()
 end
 
 function M.set(width)
-  M.width = math.max(0, width)
+  M.width = width > 0 and math.max(M.MIN, width) or 0
   M.layout()
 end
 
@@ -164,6 +167,7 @@ function M.setup()
       return
     end
     M.set(math.floor(width))
+    if width > 0 and width < M.MIN then vim.notify(("Width: %d columns, the least it can be"):format(M.MIN)) end
   end, { nargs = "?", desc = "Fix the width of notes' text, 0 to fill the window" })
 end
 
