@@ -55,7 +55,7 @@ for code in MARKS:gmatch("%x+") do mark_list[#mark_list + 1] = vim.fn.nr2char(to
 -- The most cells an image can be across or down.
 M.MAX = #mark_list
 
-local function placeholders(width, height)
+function M.placeholders(width, height)
   local rows = {}
   for r = 1, height do
     local cells = {}
@@ -75,14 +75,14 @@ local function spaces(n) return (" "):rep(math.max(0, n)) end
 -- In callouts (outermost first): an added line starting with their bars, which
 -- take the first columns of the space before the image, on the innermost one's
 -- tint to the window's edge.
-local function in_callouts(callouts, line)
+function M.in_callouts(callouts, line)
   local tint = callouts[#callouts].kind.bg
   local out = {}
   for _, callout in ipairs(callouts) do out[#out + 1] = { blocks.BAR .. " ", callout.kind.fg } end
   for i, chunk in ipairs(line) do
     local text, hl = chunk[1], chunk[2]
     if i == 1 and not hl then text = text:sub(blocks.BAR_WIDTH * #callouts + 1) end
-    out[#out + 1] = { text, hl and { tint, hl } or tint }
+    out[#out + 1] = { text, hl and vim.iter({ tint, hl }):flatten():totable() or tint }
   end
   out[#out + 1] = { spaces(vim.o.columns), tint }
   return out
@@ -113,7 +113,7 @@ function M.marks(item, at)
   local centered = alone and item.type ~= "heading"
   local function center(width) return math.max(0, math.floor((at.columns - width) / 2)) end
 
-  local rows = placeholders(at.width, at.height)
+  local rows = M.placeholders(at.width, at.height)
   local one_line = #at.lines == 1
   local in_line = #rows == 1 and one_line
   local over = not in_line and not at.wraps and (not after or not one_line)
@@ -131,7 +131,7 @@ function M.marks(item, at)
   end
   if at.hidden and not stays then below = vim.tbl_map(function() return { { "" } } end, below) end
   if #at.callouts > 0 then
-    below = vim.tbl_map(function(line) return in_callouts(at.callouts, line) end, below)
+    below = vim.tbl_map(function(line) return M.in_callouts(at.callouts, line) end, below)
   end
   if #below == 0 then below = nil end
 

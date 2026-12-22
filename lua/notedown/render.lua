@@ -1,13 +1,15 @@
 -- Drawing notes. Each note gets marks (extmarks) from every part of
 -- the format: markdown.lua, blocks.lua, justify.lua, typography.lua,
--- footnotes.lua and links.lua. They are worked out again after a change, or when the window's width changes,
+-- footnotes.lua, links.lua and tables.lua. They are worked out again after a change, or when the window's width changes,
 -- and kept while the cursor moves.
 --
 -- A mark is { row, col, typed, opts }: opts is what nvim_buf_set_extmark
 -- takes, and typed marks give way while the cursor is on their lines, so the
 -- line under the cursor shows as typed. Marks that only color (a note block's
 -- tint, a ==highlight==) aren't typed and stay. typed can also be the rows a
--- mark gives way on, as { first, last }, if they aren't its own.
+-- mark gives way on, as { first, last }, if they aren't its own. A mark can have
+-- instead: what gives the marks to show while it gives way to the cursor, for
+-- the cursor's row.
 --
 -- Some lines take more or fewer rows as typed than rendered: an image's, and
 -- the << of a callout or code. What's below them moves when they give way, so to
@@ -72,7 +74,7 @@ local defaults = {}
 M.enabled = true
 
 -- By buffer: { marks, rows, hidden, shown, tick, width, timer, pending,
--- scheduled, everywhere, held, rest, raw, zone }. rows has the typed marks on each row; hidden, the ones
+-- scheduled, everywhere, held, rest, raw, zone, instead, step, unfinished, again }. rows has the typed marks on each row; hidden, the ones
 -- given way for the cursor; shown, whether the rest are placed. tick and width
 -- are what the marks were worked out for. everywhere is reading mode's (no line
 -- shows as typed); held is the same while the cursor passes over a line
@@ -96,11 +98,12 @@ local function hide(buf, mark)
   mark.id = nil
 end
 
--- Every part's marks for the buffer, and the typed ones by row.
-local function marks(buf)
+-- Every part's marks for the buffer, and the typed ones by row; and whether
+-- there are more to make once insert mode ends.
+local function marks(buf, state, columns, typing)
   local list, rows = {}, {}
-  local function add(row, col, typed, opts)
-    local mark = { row = row, col = col, typed = typed, opts = opts }
+  local function add(row, col, typed, opts, instead)
+    local mark = { row = row, col = col, typed = typed, opts = opts, instead = instead }
     list[#list + 1] = mark
     if typed then
       local first, last = row, opts.end_row or row
@@ -112,13 +115,27 @@ local function marks(buf)
     end
   end
   local scan = require("notedown.blocks").scan(buf)
-  require("notedown.markdown").marks(buf, scan, add)
+  -- A table draws its rows whole, with what these have for them.
+  local tables = require("notedown.tables")
+  local _, in_table = tables.find(scan)
+  local by_row = {}
+  local function add_text(row, col, typed, opts)
+    if in_table[row] then
+      by_row[row] = by_row[row] or {}
+      table.insert(by_row[row], { col = col, typed = typed, opts = opts })
+      if typed then return end
+    end
+    add(row, col, typed, opts)
+  end
+  require("notedown.markdown").marks(buf, scan, add_text)
   require("notedown.blocks").marks(buf, scan, add)
   require("notedown.justify").marks(buf, scan, add)
-  require("notedown.typography").marks(scan, add)
-  require("notedown.footnotes").marks(scan, add)
-  require("notedown.links").marks(buf, scan, add)
-  return list, rows
+  require("notedown.typography").marks(scan, add_text)
+  require("notedown.footnotes").marks(scan, add_text)
+  require("notedown.links").marks(buf, scan, add_text)
+  local editing = typing and buf == vim.api.nvim_get_current_buf() and vim.api.nvim_win_get_cursor(0)[1] - 1 or nil
+  local unfinished = tables.marks(buf, scan, add, columns, by_row, editing, state.again)
+  return list, rows, unfinished
 end
 
 -- The rows of the block the row is in: its >> block or fence, else the lines
@@ -206,6 +223,33 @@ local function hold(buf, state)
   end
 end
 
+-- gj and gk (which j and k often are) go down a long line a window's width at a
+-- time. On one that's hidden, a table's row (tables.lua), nothing would seem to
+-- happen: go on to the line after it, or before. Those two are told by the column
+-- the cursor keeps to, which they change by just that width.
+local function step_over(buf, state)
+  if vim.fn.mode(true) ~= "n" or buf ~= vim.api.nvim_get_current_buf() then
+    state.step = nil
+    return
+  end
+  local view, last = vim.fn.winsaveview(), state.step
+  state.step = { view.lnum, view.curswant }
+  if not last or last[1] ~= view.lnum or not (state.everywhere or state.held) then return end
+  local moved = view.curswant - last[2]
+  if math.abs(moved) ~= state.width then return end
+  for _, mark in ipairs(state.rows[view.lnum - 1] or {}) do
+    if mark.id and mark.opts.conceal_lines then
+      local line = view.lnum + (moved > 0 and 1 or -1)
+      if line < 1 or line > vim.api.nvim_buf_line_count(buf) then return end
+      local column = view.curswant % state.width
+      vim.api.nvim_win_set_cursor(0, { line, math.max(0, vim.fn.virtcol2col(0, line, column + 1) - 1) })
+      vim.fn.winrestview({ curswant = column })
+      state.step = { line, column }
+      return
+    end
+  end
+end
+
 -- Draw the marks, for the buffer shown in win.
 local function draw_marks(buf, win, state)
   local mode = vim.fn.mode(true):sub(1, 1)
@@ -234,17 +278,17 @@ local function draw_marks(buf, win, state)
   if not rendered then
     vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
     for _, mark in ipairs(state.marks) do mark.id = nil end
-    state.shown = false
+    state.shown, state.instead = false, nil
     return
   end
 
   local tick = vim.api.nvim_buf_get_changedtick(buf)
   local info = vim.fn.getwininfo(win)[1]
   local width = info.width - info.textoff
-  if tick ~= state.tick or width ~= state.width then
+  if tick ~= state.tick or width ~= state.width or state.unfinished and not typing then
     vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
-    state.marks, state.rows = marks(buf)
-    state.tick, state.width, state.shown = tick, width, false
+    state.marks, state.rows, state.unfinished = marks(buf, state, width, typing)
+    state.tick, state.width, state.shown, state.instead = tick, width, false, nil
   end
 
   -- The typed marks on the cursor's line, or in insert mode its editing zone,
@@ -273,7 +317,15 @@ local function draw_marks(buf, win, state)
       if not set[mark] then show(buf, mark) end
     end
   end
-  for _, mark in ipairs(hidden) do hide(buf, mark) end
+  for _, mark in ipairs(state.instead or {}) do hide(buf, mark) end
+  state.instead = {}
+  for _, mark in ipairs(hidden) do
+    hide(buf, mark)
+    if mark.instead and not typing then
+      vim.list_extend(state.instead, mark.instead(vim.api.nvim_win_get_cursor(win)[1] - 1))
+    end
+  end
+  for _, mark in ipairs(state.instead) do show(buf, mark) end
   state.hidden = hidden
 end
 
@@ -283,6 +335,7 @@ local function draw(buf)
   local win = require("notedown.window")(buf)
   if not win then return end
   draw_marks(buf, win, state)
+  require("notedown.tables").keep(buf)
   images.draw(buf, win)
 end
 
@@ -341,6 +394,12 @@ function M.attach(buf)
     return false
   end
   buffers[buf] = { marks = {}, rows = {}, timer = assert(vim.uv.new_timer()), rest = assert(vim.uv.new_timer()) }
+  -- (math in a table is ready)
+  buffers[buf].again = function()
+    if not buffers[buf] then return end
+    buffers[buf].tick = nil
+    M.request(buf)
+  end
   images.attach(buf, function() M.request(buf) end)
   vim.api.nvim_create_autocmd({ "BufWinEnter", "CursorMovedI", "TextChangedI", "DiffUpdated" }, {
     group = group,
@@ -351,6 +410,7 @@ function M.attach(buf)
     group = group,
     buffer = buf,
     callback = function()
+      step_over(buf, buffers[buf])
       hold(buf, buffers[buf])
       images.map_space(buf)
       M.request(buf)

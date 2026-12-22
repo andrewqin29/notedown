@@ -51,6 +51,19 @@ It waits while it's off the screen, and is read again when its file changes, so 
 Over ssh only its first frame shows. The block's text shows above the video while
 the cursor is on it.
 
+Tables are written as in markdown, without lining anything up:
+
+```
+| Group | Order |
+|--|--:|
+| *D₈* | 8 |
+| $|G|$ | 6 |
+```
+
+`--:` aligns a column right and `:-:` centers it. A `|` in `$math$` is math; write
+`\|` for one in text. A table wider than the window has its widest columns cut
+short, with a `…`.
+
 `Enter` on a link opens it, and `Ctrl-o` goes back. The address is a web page, or
 the path of a file from the note's folder (or from `/` or `~`):
 
@@ -73,7 +86,7 @@ undoes the edit and the change to the footnotes together).
 Markdown syntax the format replaces does nothing: `> [!NOTE]` callouts,
 ```` ``` ```` code blocks, `$$` math, setext headings, `**bold**`,
 `~~struck~~`, `[ ]` boxes and `[x]` reference links (so `[G : H]` stays as
-typed). Tables show as typed.
+typed).
 
 ## Commands
 
@@ -160,7 +173,7 @@ Polish:
 
 Missing, from render-markdown.nvim:
 
-- [ ] Tables: borders and aligned columns
+- [x] Tables: borders and aligned columns
 - [x] Links: `Enter` opens web pages, notes and headings
 - [x] Completion of `>>` tags
 - [x] `>>` code in any language, not only six

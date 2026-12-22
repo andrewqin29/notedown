@@ -52,9 +52,11 @@ Setext heading
 
     indented code shows as typed
 
-| a | b |
-|---|---|
-| 1 | 2 |
+┌───┬───┐
+│ a │ b │
+├───┼───┤
+│ 1 │ 2 │
+└───┴───┘
 
 -- marks
 0:0  to 0:2  conceal ""
@@ -110,3 +112,10 @@ Setext heading
 36:40  to 36:42  overlay "——"
 38:0  to 38:1  overlay "▋":NotedownQuote  repeat
 39:0  to 39:1  overlay "▋":NotedownQuote  repeat
+50:0  
+      line "┌───┬───┐":NotedownTableBorder
+50:0  to 50:9  win_col "│ ":NotedownTableBorder "a":NotedownTableHead " │ ":NotedownTableBorder "b":NotedownTableHead " │":NotedownTableBorder  win_col 0  conceal ""
+51:0  to 51:9  win_col "├───┼───┤":NotedownTableBorder  win_col 0  conceal ""
+52:0  
+      line "└───┴───┘":NotedownTableBorder
+52:0  to 52:9  win_col "│ ":NotedownTableBorder "1" " │ ":NotedownTableBorder "2" " │":NotedownTableBorder  win_col 0  conceal ""

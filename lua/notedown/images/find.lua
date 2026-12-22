@@ -141,6 +141,7 @@ local INLINE_QUERY = [[
 ]]
 
 local function pictures_and_math(buf, scan, add)
+  local _, in_table = require("notedown.tables").find(scan)
   for _, root in ipairs(require("notedown.inline").with(buf, scan, { "![", "$" })) do
     inline_query = inline_query or vim.treesitter.query.parse("notedown_inline", INLINE_QUERY)
     for _, match in inline_query:iter_matches(root, buf) do
@@ -150,6 +151,8 @@ local function pictures_and_math(buf, scan, add)
       local item = { first = first, last = last, col = col, end_col = end_col }
       if scan.verbatim[first] or scan.fenced[first] then
         -- (code)
+      elseif in_table[first] then
+        -- (tables.lua draws what's in cells)
       elseif found.math and not scan.block[first] and scan.lines[first + 1]:find("^ ? ? ?##?%s") then
         -- (a heading is an image itself, with math in it as typed)
       elseif found.picture then

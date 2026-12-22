@@ -24,6 +24,8 @@ local LINKS = {
   NotedownChecked = "@markup.list.checked",
   NotedownQuote = "@markup.quote",
   NotedownDash = "LineNr",
+  -- a table's lines
+  NotedownTableBorder = "LineNr",
   -- a footnote's number in the text
   NotedownFootnoteRef = "@markup.link",
   -- a link to a note or heading that isn't there
@@ -91,6 +93,8 @@ function M.define()
   -- >> boxed: white text, the border in the editor's text color.
   vim.api.nvim_set_hl(0, "NotedownBoxText", { fg = "#ffffff" })
   vim.api.nvim_set_hl(0, "NotedownBoxBorder", { fg = normal.fg })
+  -- A table's first row.
+  vim.api.nvim_set_hl(0, "NotedownTableHead", { bold = true, default = true })
   -- Typeset math is drawn in this color.
   vim.api.nvim_set_hl(0, "NotedownMath", { fg = "#ffffff" })
 
