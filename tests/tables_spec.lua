@@ -64,7 +64,7 @@ end)
 
 t.test("rows with too few or too many cells", function()
   local body = shown({ "", "| a | b |", "|--|--|", "| 1 |", "| 1 | 2 | 3 |" })
-  t.eq({ body[5], body[6] }, { "│ 1 │   │", "│ 1 │ 2 │" })
+  t.eq({ body[5], body[6] }, { "│ 1 │   │   │", "│ 1 │ 2 │ 3 │" })
 end)
 
 t.test("not tables: code, no second line, or one with other columns", function()
@@ -138,4 +138,16 @@ t.test("a table of only long lines", function()
   tight[#tight + 1] = "x"
   tight[#tight + 1] = "<<"
   whole(shown(tight), 5)
+end)
+
+t.test("a | in code is part of it", function()
+  local found = tables.find(blocks.scan(t.scratch({ "| `a|b` | c |", "|--|--|" })))
+  t.eq(found[1].cells[0], { { 3, 7 }, { 11, 11 } })
+end)
+
+t.test("a table ends at a list item, a heading or a quote", function()
+  for _, line in ipairs({ "- a | b", "1. a | b", "# a | b", "> a | b" }) do
+    local found = tables.find(blocks.scan(t.scratch({ "| a | b |", "|--|--|", "| 1 | 2 |", line })))
+    t.eq(found[1].last, 2, line)
+  end
 end)

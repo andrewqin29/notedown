@@ -106,7 +106,8 @@ Tables are written as in markdown, without lining anything up:
 ```
 
 `--:` aligns a column right and `:-:` centers it. A `|` in `$math$` is math; write
-`\|` for one in text. A table wider than the window has its widest columns cut
+`\|` for one in text. In `` `code` `` it's code. A row with more cells than the heading
+adds columns without one. A table wider than the window has its widest columns cut
 short, with a `…`.
 
 When a formula, drawing, diagram, video or picture can't be shown, it shows as

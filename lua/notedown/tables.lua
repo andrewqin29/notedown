@@ -8,8 +8,9 @@
 --                                └───────┴───────┘
 --
 -- The second line says how each column is aligned: --: right, :-: centered,
--- else left. A table ends at a line without a |. A | inside $math$ is math, and
--- \| is a | in the text.
+-- else left. A table ends at a line without a |, or a list item, heading or quote. A |
+-- inside $math$ or `code` is part of it, and \| is a | in the text. Cells beyond the first
+-- line's are in columns of their own, without a heading.
 --
 -- Columns are as wide as what shows in them. A table wider than the window has
 -- its widest ones cut short, with a …. The row under the cursor shows as typed.
@@ -29,10 +30,13 @@ local BORDER, HEAD = "NotedownTableBorder", "NotedownTableHead"
 -- A row's cells, as { from, to } bytes, from 1, without the space around them.
 local function split(line)
   local bars, math, at = {}, pieces.math(line), 1
+  for from, _, _, to in line:gmatch("()(`+)(.-)%2()") do math[#math + 1] = { from, to - 1 } end
+  table.sort(math, function(a, b) return a[1] < b[1] end)
   local pos = 1
   while pos <= #line do
+    while math[at] and math[at][1] < pos do at = at + 1 end
     if math[at] and pos == math[at][1] then
-      pos, at = math[at][2], at + 1
+      pos = math[at][2]
     else
       local char = line:sub(pos, pos)
       if char == "\\" then
@@ -91,10 +95,13 @@ function M.find(scan)
     if head and #head == #align then
       local found = { first = row, last = row + 1, align = align, cells = { [row] = head } }
       while text(found.last + 1) do
-        local cells = split(scan.lines[found.last + 2])
+        local next_line = scan.lines[found.last + 2]
+        local cells = not next_line:find("^%s*[-*+]%s") and not next_line:find("^%s*%d+[.)]%s")
+          and not next_line:find("^#+%s") and not next_line:find("^%s*>") and split(next_line)
         if not cells then break end
         found.last = found.last + 1
         found.cells[found.last] = cells
+        for i = #align + 1, #cells do align[i] = "left" end
       end
       for r = found.first, found.last do rows[r] = found end
       list[#list + 1] = found
