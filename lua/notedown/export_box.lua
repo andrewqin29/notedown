@@ -1,11 +1,11 @@
 -- The box :export opens (export.lua makes the PDF): where to save it, and in what colors.
 --
---   ╭─ Export to PDF ───────────────────────────╮
---   │  Save as   ~/notes/algebra.pdf            │
---   │            algebra-old/                   │
---   │                                           │
---   │  Colors    ● Print   ○ Winter (current)   │
---   ╰─ Tab completes · ↑↓ colors · Enter saves ─╯
+--   ╭─ Export to PDF ────────────────────────────────────────────╮
+--   │  Save as   ~/notes/algebra.pdf                             │
+--   │            algebra-old/                                    │
+--   │                                                            │
+--   │  Colors    ● Print (black on white)   ○ Winter (current)   │
+--   ╰─ Tab completes · ↑↓ colors · Enter saves · Esc closes ─────╯
 --
 -- The path is the one line of its buffer, always in insert mode; the .pdf after it, and the
 -- rest, are virtual text, so they can't be edited. A path is from the note's folder, or
@@ -38,7 +38,7 @@ local function choices()
   local themes = require("notedown.themes")
   local print, current
   for _, entry in ipairs(themes.list()) do
-    if entry.id == "print" then print = { id = "print", name = entry.name, theme = entry.theme } end
+    if entry.id == "print" then print = { id = "print", name = entry.name .. " (black on white)", theme = entry.theme } end
     if entry.id == themes.current then current = { id = "theme", name = entry.name .. " (current)" } end
   end
   if themes.current == "print" then return { print } end
