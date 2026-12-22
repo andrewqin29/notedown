@@ -18,6 +18,7 @@
 --   complete        >> tags in blink.cmp's popup
 --   highlights      every color, from the colorscheme or a theme
 --   themes          :theme, colors for notes only; themes/ has them
+--   folds           proofs and examples folded with Enter
 --   breadcrumb      the heading path at the top of notes' windows
 --   toc             :toc, a table of contents popup
 --   help            :help or F1, what to write and the commands
@@ -81,6 +82,7 @@ function M.setup()
   require("notedown.breadcrumb").setup()
   require("notedown.reading").setup()
   require("notedown.width").setup()
+  require("notedown.folds").setup()
   require("notedown.themes").setup()
 
   vim.api.nvim_create_autocmd("FileType", {

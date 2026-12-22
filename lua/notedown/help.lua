@@ -39,6 +39,7 @@ local SECTIONS = {
   {
     title = "Commands",
     { "Enter", "opens the link under the cursor; Ctrl-o goes back" },
+    { "Enter", "in a proof or example, folds it or unfolds it" },
     { ":toc", "table of contents: Enter jumps, q closes" },
     { ":read", "reading mode: Esc leaves" },
     { ":raw", "reading mode, nothing rendered" },

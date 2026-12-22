@@ -10,13 +10,14 @@
 -- mark gives way on, as { first, last }, if they aren't its own, or "insert" for
 -- one that only does in insert mode, when its text may be changing. A mark can have
 -- instead: what gives the marks to show while it gives way to the cursor, for
--- the cursor's row.
+-- the cursor's row. And it can have when: whether it shows, by which rows are folded,
+-- for one that belongs to a row beside its own.
 --
 -- Some lines take more or fewer rows as typed than rendered: an image's, and
 -- the << of a callout or code. What's below them moves when they give way, so to
 -- keep moving through a note smooth, they stay rendered (held) until the cursor
 -- has rested on them for REST. Typing, a change or a selection shows their text
--- at once.
+-- at once. A folded line (folds.lua) stays rendered in normal mode.
 --
 -- In insert mode the block being edited shows as typed, and the rest of the
 -- note stays rendered: the editing zone. It's the >> block or fence the cursor
@@ -30,6 +31,7 @@
 -- mode, and as typed in visual mode, in diff windows and when scrolled
 -- sideways.
 
+local folds = require("notedown.folds")
 local images = require("notedown.images")
 
 local M = {}
@@ -75,11 +77,12 @@ local defaults = {}
 M.enabled = true
 
 -- By buffer: { marks, rows, hidden, shown, tick, width, timer, pending,
--- scheduled, everywhere, held, rest, raw, zone, instead, step, unfinished, again }. rows has the typed marks on each row; hidden, the ones
+-- scheduled, everywhere, held, folded, rest, raw, zone, instead, step, unfinished, again }. rows has the typed marks on each row; hidden, the ones
 -- given way for the cursor; shown, whether the rest are placed. tick and width
 -- are what the marks were worked out for. everywhere is reading mode's (no line
 -- shows as typed); held is the same while the cursor passes over a line
--- that would move the ones below it, and rest the timer that ends it. raw is raw reading mode's (nothing rendered). zone is the editing zone's extmark, in insert mode.
+-- that would move the ones below it, and rest the timer that ends it; folded, while
+-- it's on a folded one. raw is raw reading mode's (nothing rendered). zone is the editing zone's extmark, in insert mode.
 local buffers = {}
 
 local function show(buf, mark)
@@ -103,8 +106,8 @@ end
 -- { first, last } to draw again once they're not being typed on, if there are any.
 local function marks(buf, state, columns, editing)
   local list, rows = {}, {}
-  local function add(row, col, typed, opts, instead)
-    local mark = { row = row, col = col, typed = typed, opts = opts, instead = instead }
+  local function add(row, col, typed, opts, instead, when)
+    local mark = { row = row, col = col, typed = typed, opts = opts, instead = instead, when = when }
     list[#list + 1] = mark
     if typed then
       local first, last = row, opts.end_row or row
@@ -192,7 +195,7 @@ end
 -- 'concealcursor' while rendered: when the cursor's line is rendered too,
 -- concealed text stays concealed under the cursor.
 local function concealcursor(state)
-  return (state.everywhere or state.held) and "nc" or WINDOW.concealcursor
+  return (state.everywhere or state.held or state.folded) and "nc" or WINDOW.concealcursor
 end
 
 -- Whether showing the row as typed would add or take away rows: it has an image,
@@ -215,6 +218,7 @@ local function hold(buf, state)
     and vim.api.nvim_buf_get_changedtick(buf) == state.tick
   local row = moving and vim.api.nvim_win_get_cursor(0)[1] - 1
   local held = moving and state.shown == true and not state.everywhere and reflows(buf, state, row)
+  local folded = moving and folds.closed_at(buf, row) ~= nil
   if held then
     state.rest:start(REST, 0, vim.schedule_wrap(function()
       if buffers[buf] ~= state then return end
@@ -222,8 +226,8 @@ local function hold(buf, state)
       M.request(buf)
     end))
   end
-  if held ~= (state.held or false) then
-    state.held = held
+  if held ~= (state.held or false) or folded ~= (state.folded or false) then
+    state.held, state.folded = held, folded
     if moving then set_option(0, "concealcursor", concealcursor(state)) end
   end
 end
@@ -315,15 +319,21 @@ local function draw_marks(buf, win, state)
       end
     end
   end
+  local whens = {}
   if not state.shown then
     for _, mark in ipairs(state.marks) do
       if not set[mark] then show(buf, mark) end
+      if mark.when then whens[#whens + 1] = mark end
     end
-    state.shown = true
+    state.shown, state.whens = true, whens
   else
     for _, mark in ipairs(state.hidden or {}) do
       if not set[mark] then show(buf, mark) end
     end
+  end
+  local function closed_at(row) return folds.closed_at(buf, row) end
+  for _, mark in ipairs(state.whens) do
+    if set[mark] or not mark.when(closed_at) then hide(buf, mark) else show(buf, mark) end
   end
   for _, mark in ipairs(state.instead or {}) do hide(buf, mark) end
   state.instead = {}
@@ -342,9 +352,19 @@ local function draw(buf)
   if not state or not vim.api.nvim_buf_is_valid(buf) then return end
   local win = require("notedown.window")(buf)
   if not win then return end
+  folds.update(buf, win)
+  local mode = vim.fn.mode(true):sub(1, 1)
+  if mode ~= "c" then
+    state.folded = mode == "n" and buf == vim.api.nvim_get_current_buf()
+      and folds.closed_at(buf, vim.api.nvim_win_get_cursor(win)[1] - 1) ~= nil
+  end
   draw_marks(buf, win, state)
+  folds.draw(buf, state.shown == true)
   images.draw(buf, win)
 end
+
+-- Draw the buffer at once.
+M.now = draw
 
 -- Draw the buffer once nvim is done with what it's doing, however many times
 -- it's asked for until then.
@@ -407,6 +427,7 @@ function M.attach(buf)
     buffers[buf].tick = nil
     M.request(buf)
   end
+  folds.attach(buf)
   images.attach(buf, function() M.request(buf) end)
   vim.api.nvim_create_autocmd({ "BufWinEnter", "CursorMovedI", "TextChangedI", "DiffUpdated" }, {
     group = group,
@@ -442,6 +463,7 @@ function M.attach(buf)
       local state = buffers[buf]
       buffers[buf] = nil
       images.detach(buf)
+      folds.detach(buf)
       if state then
         state.timer:close()
         state.rest:close()
@@ -461,10 +483,10 @@ function M.everywhere(buf, on)
 end
 
 -- Whether the cursor's line is rendered too: in reading mode, or while its
--- line is held.
+-- line is held or folded.
 function M.renders_cursor(buf)
   local state = buffers[buf]
-  return state ~= nil and (state.everywhere or state.held) == true
+  return state ~= nil and (state.everywhere or state.held or state.folded) == true
 end
 
 -- Raw reading mode: nothing rendered, images included.

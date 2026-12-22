@@ -160,6 +160,9 @@ local function shared(c, set)
   -- Footnotes at the end of a note: the text's color, halfway to the
   -- background.
   set("NotedownFootnote", { fg = blend(c.fg, c.bg, 0.5) })
+  -- How many lines are folded, after a folded line; and nothing for the line itself.
+  set("NotedownFold", { fg = c.dim })
+  set("NotedownFolded", {})
   set("NotedownImageCaption", { fg = c.dim, italic = true })
   -- >> boxed: its text, and the border in the page's text color.
   set("NotedownBoxText", { fg = c.strong })
@@ -280,7 +283,7 @@ local function from_theme(t)
     LineNrAbove = quiet, LineNrBelow = quiet, EndOfBuffer = quiet, WinBar = quiet, WinBarNC = quiet, FloatBorder = quiet,
     FloatFooter = quiet, FloatTitle = { fg = t.link, bg = t.bg, bold = true }, WinSeparator = { fg = t.dim, bg = t.bg },
     CursorLineNr = { fg = t.fg, bg = t.bg }, CursorLine = { bg = blend(t.fg, t.bg, 0.08) }, ColorColumn = { bg = t.code },
-    Visual = { bg = t.selection }, NonText = { fg = t.dim }, Folded = { fg = t.dim, bg = t.code },
+    Visual = { bg = t.selection }, NonText = { fg = t.dim }, Folded = {},
     MatchParen = { bg = t.selection, bold = true }, Search = { fg = against(t.highlight), bg = t.highlight },
     CurSearch = { fg = t.bg, bg = t.caution }, IncSearch = { fg = t.bg, bg = t.caution },
   }) do

@@ -181,6 +181,11 @@ highlight groups (`lua/notedown/highlights.lua`) that a colorscheme can set.
 
 `:checkhealth notedown` says what's missing.
 
+## Folding
+
+`Enter` anywhere in a proof or an example folds it to its first line, and `Enter` on that
+line unfolds it. A search or a link into a folded one opens it.
+
 ## Themes
 
 `:theme` (or `:themes`) lists color themes for notes in the middle of the screen: `j` and `k` show each
@@ -238,7 +243,7 @@ New:
 - [x] Theorem blocks: `>> theorem Lagrange`, also `definition`, `lemma`, `proof`
       (ending in □) and `example`, numbered, with references (`@lagrange`) that
       show as "Theorem 3.2.1" and jump there
-- [ ] Folding of proofs and sections
+- [x] Folding of proofs and examples
 - [ ] Running code blocks, with the output under them
 - [ ] `:export` to PDF
 - [x] Themes for notes (`:theme`), each a file of colors, so anyone can add one

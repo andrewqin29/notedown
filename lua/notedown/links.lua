@@ -242,7 +242,7 @@ function M.follow()
   return true
 end
 
--- Enter, where there's no link: what it is elsewhere.
+-- Enter, where there's no link or fold: what it is elsewhere.
 local function enter()
   local count = vim.v.count > 0 and vim.v.count or ""
   for _, map in ipairs(vim.api.nvim_get_keymap("n")) do
@@ -258,8 +258,11 @@ end
 
 function M.attach(buf)
   vim.keymap.set("n", "<CR>", function()
-    if not M.follow() then enter() end
-  end, { buffer = buf, desc = "Open the link under the cursor" })
+    -- (a link in a folded line is hidden, or opens once it's unfolded)
+    local folds = require("notedown.folds")
+    if vim.fn.foldclosed(".") ~= -1 and folds.toggle() then return end
+    if not (M.follow() or folds.toggle()) then enter() end
+  end, { buffer = buf, desc = "Open the link under the cursor, or fold the proof or example" })
 end
 
 return M

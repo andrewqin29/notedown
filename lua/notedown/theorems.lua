@@ -28,6 +28,7 @@
 local M = {}
 
 local END = "□"
+M.END = END
 
 -- A name as a label, which is also how links name headings (links.lua).
 function M.slug(text)
@@ -165,26 +166,30 @@ function M.marks(buf, scan, add, columns, in_group)
   local list = M.list(buf, scan)
   if #list == 0 then return end
   local ends = M.ends(buf, scan)
-  local above = {} -- by row, the lines over it
-  local function over(row, block, line)
+  -- A line of the block's after it, over the next one.
+  local function after(block, line, when)
     local callouts = vim.list_extend(vim.list_slice(block.parents), { block })
     local indent = blocks.BAR_WIDTH * #callouts
-    above[row] = above[row] or {}
-    vim.list_extend(above[row], pieces.in_callouts(callouts, indent, { line(columns - indent) }))
+    if not scan.lines[block.last + 2] then return end
+    add(block.last + 1, 0, false, {
+      virt_lines = pieces.in_callouts(callouts, indent, { line(columns - indent) }),
+      virt_lines_above = true,
+    }, nil, when)
   end
   for _, block in ipairs(list) do
     local row = block.last - 1
     if block.kind.proof and row > block.first then
       if not ends[row] then
-        over(block.last + 1, block, function(width) return M.finish({ {} }, width)[1] end)
+        after(block, function(width) return M.finish({ {} }, width)[1] end,
+          function(closed_at) return not closed_at(block.last) end)
       elseif not in_group[row] then
         add(row, 0, "insert", { virt_text = { { END .. " ", block.kind.fg } }, virt_text_pos = "eol_right_align" })
       end
     end
-    if block.followed then over(block.last + 1, block, function() return {} end) end
-  end
-  for row, lines in pairs(above) do
-    if scan.lines[row + 1] then add(row, 0, false, { virt_lines = lines, virt_lines_above = true }) end
+    if block.followed then
+      -- (blocks.lua has it if that one's folded)
+      after(block, function() return {} end, function(closed_at) return not closed_at(block.last + 1) end)
+    end
   end
 end
 

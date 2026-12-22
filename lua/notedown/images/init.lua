@@ -130,7 +130,7 @@ end
 local function on_screen(buf, drawn)
   if not vim.api.nvim_buf_is_valid(buf) then return false end
   local row = vim.api.nvim_buf_get_extmark_by_id(buf, ns, drawn.ids[1], {})[1]
-  if not row then return false end
+  if not row or require("notedown.folds").closed_at(buf, row) then return false end
   for _, win in ipairs(vim.fn.win_findbuf(buf)) do
     local info = vim.fn.getwininfo(win)[1]
     -- (it's below its last line, where that mark is, and can be seen above the next)
@@ -259,6 +259,7 @@ function M.draw(buf, win)
   local window = table.concat({ size.columns, size.width, size.height, size.wrap, generation }, " ")
   local first, last = typed_rows(buf)
   local is_near = M.near(buf)
+  local folds = require("notedown.folds")
   local changed = false
 
   local function draw_item(item, drawn, hidden)
@@ -304,8 +305,10 @@ function M.draw(buf, win)
 
   local present = {}
   for _, item in ipairs(items) do
-    present[item.key] = true
-    if is_near(item.first, item.last) then draw_item(item, state.drawn[item.key], item.last >= first and item.first <= last) end
+    -- (a folded block's first line shows as text instead)
+    local closed = folds.closed_at(buf, item.first)
+    present[item.key] = not (closed and closed.first == item.first and item.type == "heading") or nil
+    if not closed and is_near(item.first, item.last) then draw_item(item, state.drawn[item.key], item.last >= first and item.first <= last) end
   end
   for key, drawn in pairs(state.drawn) do
     if not present[key] then

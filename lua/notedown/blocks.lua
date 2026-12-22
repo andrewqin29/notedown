@@ -125,8 +125,8 @@ M.kinds = {
   corollary   = theorem("Corollary", 1, { numbered = true }),
   proposition = theorem("Proposition", 1, { numbered = true }),
   definition  = theorem("Definition", 1, { numbered = true }),
-  example     = theorem("Example", 1, {}),
-  proof       = theorem("Proof", 1, { proof = true }),
+  example     = theorem("Example", 1, { folds = true }),
+  proof       = theorem("Proof", 1, { proof = true, folds = true }),
   latex     = { math = true },
   tikz      = { chart = "tikz" },
   mermaid   = { chart = "mermaid" },
@@ -633,8 +633,17 @@ function M.marks(buf, scan, add)
         })
       end
 
-      -- The << line takes no room.
-      add(block.last, 0, true, { end_col = #lines[block.last + 1], conceal_lines = "" })
+      -- The << line takes no room. But before a joined block that's folded it's the
+      -- blank line between them, which can't be drawn over a folded line.
+      local function next_folded(closed_at)
+        local closed = block.followed and closed_at(block.last + 1)
+        return closed and closed.first == block.last + 1
+      end
+      add(block.last, 0, true, { end_col = #lines[block.last + 1], conceal_lines = "" }, nil,
+        block.followed and function(closed_at) return not next_folded(closed_at) end or nil)
+      if block.followed then
+        add(block.last, 0, true, { virt_text = { { BAR .. " ", hl } }, virt_text_pos = "overlay" }, nil, next_folded)
+      end
     end
   end
 end
