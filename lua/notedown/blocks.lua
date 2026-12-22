@@ -341,7 +341,7 @@ function M.scan(buf)
       local inside = row > block.first and row < block.last
       if not (markdown and inside) then
         scan.verbatim[row] = true
-        scan.code[row] = inside and block.kind.code ~= nil or nil
+        scan.code[row] = inside and not block.kind.banner or nil
       elseif block.kind.box then
         scan.box[row] = true
       else

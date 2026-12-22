@@ -67,3 +67,11 @@ t.test("not under a heading", function()
     t.eq(vim.tbl_contains(t.body(), "✗ it's wrong"), false)
   end)
 end)
+
+t.test("a formula, drawing or diagram shown as typed keeps its backslashes and marks", function()
+  for _, tag in ipairs({ "latex", "tikz", "mermaid", "python" }) do
+    t.open({ "text", "", ">> " .. tag, "\\{\\, *x* \\,\\} \\\\", "[a](b)", "<<", "", "end" })
+    local text = table.concat(t.body(), "\n")
+    t.ok(text:find("\\{\\, *x* \\,\\} \\\\", 1, true) and text:find("[a](b)", 1, true), tag .. "\n" .. text)
+  end
+end)

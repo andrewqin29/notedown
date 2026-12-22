@@ -27,9 +27,13 @@ t.test("finds headings, blocks, pictures and inline math", function()
   })
 end)
 
-t.test("a block starting with \\begin is typeset as it is, an empty one not at all", function()
-  t.eq(found({ ">> latex", "\\begin{aligned}", "x", "\\end{aligned}", "<<", ">> latex", "", "<<" }),
-    { "math 0-4 \\begin{aligned}\nx\n\\end{aligned}" })
+t.test("lines from a \\begin to its \\end are one formula, a display is typeset as it is", function()
+  t.eq(found({ ">> latex", "\\begin{align*}", "x", "\\end{align*}", "<<", ">> latex", "", "<<" }),
+    { "math 0-4 \\begin{align*}\nx\n\\end{align*}" })
+  t.eq(found({ ">> latex", "\\begin{aligned}", "x &= y \\\\", "z", "\\end{aligned}", "<<" }),
+    { "math 0-5 \\begin{gather*}\n\\begin{aligned}\nx &= y \\\\\nz\n\\end{aligned}\n\\end{gather*}" })
+  t.eq(found({ ">> latex", "f = \\begin{cases}", "\\begin{array}{l} a \\end{array} \\\\", "b", "\\end{cases}", "y", "<<" }),
+    { "math 0-6 \\begin{gather*}\nf = \\begin{cases}\n\\begin{array}{l} a \\end{array} \\\\\nb\n\\end{cases} \\\\\ny\n\\end{gather*}" })
 end)
 
 t.test("math in text is typeset for the line, alone on one as a formula", function()

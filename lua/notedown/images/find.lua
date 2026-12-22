@@ -41,9 +41,16 @@ local function resolve(buf, address)
   return vim.fs.normalize(address)
 end
 
--- A >> latex block's lines as one display: each line its own centered
--- formula. A block that already starts with \begin (aligned, cases, ...) is
--- typeset as it is.
+-- Environments that are formulas of their own, or text: not for in one, as aligned, cases
+-- and array are.
+local DISPLAYS = {}
+for name in ("equation align gather multline flalign alignat eqnarray displaymath math tabular center itemize enumerate"):gmatch("%S+") do
+  DISPLAYS[name] = true
+end
+
+-- A >> latex block's lines as one display: each line its own centered formula, but for
+-- those from a \begin to its \end, which are one. A block that starts with a display of
+-- its own (align, gather, ...) is typeset as it is.
 local function display(lines)
   local body = {}
   for _, line in ipairs(lines) do
@@ -51,8 +58,17 @@ local function display(lines)
     if tex ~= "" then body[#body + 1] = tex end
   end
   if #body == 0 then return nil end
-  if body[1]:find("^\\begin") then return table.concat(body, "\n") end
-  return "\\begin{gather*}\n" .. table.concat(body, " \\\\\n") .. "\n\\end{gather*}"
+  if DISPLAYS[body[1]:match("^\\begin%s*{(%a+)%*?}")] then return table.concat(body, "\n") end
+  local formulas, depth = {}, 0
+  for _, tex in ipairs(body) do
+    if depth > 0 then
+      formulas[#formulas] = formulas[#formulas] .. "\n" .. tex
+    else
+      formulas[#formulas + 1] = tex
+    end
+    depth = math.max(0, depth + select(2, tex:gsub("\\begin%s*{", "")) - select(2, tex:gsub("\\end%s*{", "")))
+  end
+  return "\\begin{gather*}\n" .. table.concat(formulas, " \\\\\n") .. "\n\\end{gather*}"
 end
 
 -- A >> tikz block's lines as a drawing: the commands of a tikzpicture, or as it
