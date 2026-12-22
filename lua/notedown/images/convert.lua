@@ -3,7 +3,7 @@
 --   latex    typeset with pdflatex
 --   inline   math in a line of text, the same, on a canvas one row tall
 --   tikz     drawn with pdflatex and TikZ
---   mermaid  drawn by mermaid-cli (mmdc), in white on black (assets/mermaid)
+--   mermaid  drawn by mermaid-cli (mmdc), in the color of math (assets/mermaid)
 --   heading  # or ## text drawn larger with ImageMagick, in the terminal's
 --            font, bold, in the heading's color: a terminal draws all text at
 --            one size. Math in it is typeset as inline math is
@@ -18,6 +18,7 @@
 -- (store.lua).
 
 local cache = require("notedown.images.cache")
+local highlights = require("notedown.highlights")
 local problems = require("notedown.images.problems")
 local terminal = require("notedown.images.terminal")
 
@@ -102,7 +103,7 @@ end
 local kinds = {}
 
 local function hex(group)
-  local color = vim.api.nvim_get_hl(0, { name = group, link = false }).fg
+  local color = highlights.get(group).fg
   return ("%06X"):format(color or 0xffffff)
 end
 
@@ -189,15 +190,26 @@ end
 
 function kinds.tikz(source) return typeset(TIKZ, source.text, source.text) end
 
+-- Its config, whose colors are white on black: made the color of math on the page's,
+-- and the grays as far between them.
 local mermaid_config
+local function mermaid_colors()
+  local ink, page = highlights.get("NotedownMath").fg or 0xffffff, highlights.page()
+  local config = mermaid_config:gsub("#(%x%x)%x%x%x%x", function(gray)
+    return ("#%06x"):format(highlights.blend(ink, page, tonumber(gray, 16) / 255))
+  end)
+  return (config:gsub('"darkMode": true', '"darkMode": ' .. tostring(not highlights.is_light(page))))
+end
+
 function kinds.mermaid(source)
   local assets = ROOT .. "/assets/mermaid/"
   mermaid_config = mermaid_config or table.concat(vim.fn.readfile(assets .. "config.json"), "\n")
-  local scale = tostring(terminal.cell().scale)
-  return table.concat({ scale, mermaid_config, source.text }, "\n"), function(out, base)
+  local scale, config = tostring(terminal.cell().scale), mermaid_colors()
+  return table.concat({ scale, config, source.text }, "\n"), function(out, base)
     write(base .. ".mmd", source.text)
+    write(base .. ".json", config)
     local ok, printed, errors = run({ "mmdc", "-i", base .. ".mmd", "-o", out, "-b", "transparent", "-s", scale,
-      "-p", assets .. "puppeteer.json", "-c", assets .. "config.json" })
+      "-p", assets .. "puppeteer.json", "-c", base .. ".json" })
     return ok, problems.mermaid(errors .. "\n" .. printed, source.text)
   end
 end
@@ -367,8 +379,8 @@ function kinds.title(source, columns)
   local color = "#" .. hex(source.color)
   local width = math.max(1, columns - source.bars)
   -- (reversed: its text color is its background)
-  local back = "#" .. hex("NotedownTheoremTag")
-  local ink = tonumber(color:sub(4, 5), 16) > 127 and "black" or "white"
+  local tag_colors = highlights.get("NotedownTheoremTag")
+  local back, ink = ("#%06X"):format(tag_colors.fg), ("#%06X"):format(tag_colors.bg)
   local key = table.concat({ source.tag, source.text, source.number, size, color, back, ink, width, cell.width, cell.height, cell.scale,
     HEADING_FONT, STRUT, 3 }, "\n")
   return key, function(out, base)
@@ -472,7 +484,7 @@ end
 
 -- Delete the files made on the way to an image.
 function M.clean(base)
-  for _, ext in ipairs({ ".tex", ".pdf", ".aux", ".log", ".mmd", ".data", ".part.png" }) do vim.uv.fs_unlink(base .. ext) end
+  for _, ext in ipairs({ ".tex", ".pdf", ".aux", ".log", ".mmd", ".json", ".data", ".part.png" }) do vim.uv.fs_unlink(base .. ext) end
 end
 
 -- The PNG for what find.lua found, in a window with that many columns for

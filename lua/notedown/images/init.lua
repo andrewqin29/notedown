@@ -389,6 +389,13 @@ local function redraw_all()
   for _, state in pairs(buffers) do state.redraw() end
 end
 
+-- The colors images are made in changed: draw them all again.
+function M.recolor()
+  store.recolor()
+  generation = generation + 1
+  redraw_all()
+end
+
 function M.setup()
   local group = vim.api.nvim_create_augroup("notedown.images", { clear = true })
 
@@ -413,11 +420,7 @@ function M.setup()
   -- (scheduled, for highlights.lua to set the colors images are made in first)
   vim.api.nvim_create_autocmd("ColorScheme", {
     group = group,
-    callback = vim.schedule_wrap(function()
-      store.recolor()
-      generation = generation + 1
-      redraw_all()
-    end),
+    callback = vim.schedule_wrap(M.recolor),
   })
   vim.api.nvim_create_autocmd("VimLeavePre", {
     group = group,

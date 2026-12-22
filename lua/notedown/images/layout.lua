@@ -197,7 +197,12 @@ function M.marks(item, at)
       local opts = r == 1 and whole or {}
       opts.virt_text = { { rows[r], at.group } }
       opts.virt_text_win_col = offset
-      if #at.callouts > 0 then opts.hl_mode = "combine" end
+      if item.title then
+        -- (not over the background of the text it's on)
+        opts.virt_text = { { rows[r], { item.title.kind.bg, at.group } } }
+      elseif #at.callouts > 0 then
+        opts.hl_mode = "combine"
+      end
       add(item.first + r - 1, r == 1 and item.col or 0, opts)
     end
     if covering < #at.lines then

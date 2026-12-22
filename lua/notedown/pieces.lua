@@ -153,7 +153,7 @@ end
 -- with math that isn't made yet, being far from the window, and the color it's in.
 local used, far, colors = {}, {}, {}
 
-local function math_color() return vim.api.nvim_get_hl(0, { name = "NotedownMath", link = false }).fg or 0 end
+local function math_color() return require("notedown.highlights").get("NotedownMath").fg or 0 end
 
 -- Before the buffer's marks are made again.
 function M.start(buf) used[buf], far[buf], colors[buf] = {}, {}, math_color() end

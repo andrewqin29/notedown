@@ -28,7 +28,7 @@
 --   <<
 --
 -- shows the diagram as an image made by mermaid-cli (mmdc), sized and centered
--- like other images, in white on black (assets/mermaid/config.json).
+-- like other images, in the color of math (assets/mermaid/config.json).
 --
 --   >> tikz
 --   \node[draw, circle] (a) {$S_3$};
@@ -95,16 +95,16 @@ local function theorem(word, size, rest)
 end
 
 -- Each kind of block. Callouts have an icon and title, and are drawn in
--- their color (a diagnostic color) on a tint of it (highlights.lua defines
+-- their color on a tint of it (highlights.lua has the colors, and defines
 -- fg, bg, edge, the tint as a text color, and shade, for `code` in it). Theorem
 -- blocks have a word that starts their title in place of those, are in white, or
 -- black on a light background, and have the title's size, of the text's.
 M.kinds = {
-  note      = { icon = "󰋽", title = "Note",      color = "DiagnosticInfo",  fg = "NotedownNote",      bg = "NotedownNoteBg", edge = "NotedownNoteEdge", shade = "NotedownNoteCode" },
-  tip       = { icon = "󰌶", title = "Tip",       color = "DiagnosticOk",    fg = "NotedownTip",       bg = "NotedownTipBg", edge = "NotedownTipEdge", shade = "NotedownTipCode" },
-  important = { icon = "󰅾", title = "Important", color = "DiagnosticHint",  fg = "NotedownImportant", bg = "NotedownImportantBg", edge = "NotedownImportantEdge", shade = "NotedownImportantCode" },
-  warning   = { icon = "󰀪", title = "Warning",   color = "DiagnosticWarn",  fg = "NotedownWarning",   bg = "NotedownWarningBg", edge = "NotedownWarningEdge", shade = "NotedownWarningCode" },
-  caution   = { icon = "󰳦", title = "Caution",   color = "DiagnosticError", fg = "NotedownCaution",   bg = "NotedownCautionBg", edge = "NotedownCautionEdge", shade = "NotedownCautionCode" },
+  note      = { icon = "󰋽", title = "Note",      fg = "NotedownNote",      bg = "NotedownNoteBg", edge = "NotedownNoteEdge", shade = "NotedownNoteCode" },
+  tip       = { icon = "󰌶", title = "Tip",       fg = "NotedownTip",       bg = "NotedownTipBg", edge = "NotedownTipEdge", shade = "NotedownTipCode" },
+  important = { icon = "󰅾", title = "Important", fg = "NotedownImportant", bg = "NotedownImportantBg", edge = "NotedownImportantEdge", shade = "NotedownImportantCode" },
+  warning   = { icon = "󰀪", title = "Warning",   fg = "NotedownWarning",   bg = "NotedownWarningBg", edge = "NotedownWarningEdge", shade = "NotedownWarningCode" },
+  caution   = { icon = "󰳦", title = "Caution",   fg = "NotedownCaution",   bg = "NotedownCautionBg", edge = "NotedownCautionEdge", shade = "NotedownCautionCode" },
   theorem     = theorem("Theorem", 1.25, { numbered = true }),
   lemma       = theorem("Lemma", 1, { numbered = true }),
   corollary   = theorem("Corollary", 1, { numbered = true }),
