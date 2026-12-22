@@ -263,4 +263,3 @@ Before release:
 
 MIT. notedown began as a fork of
 [render-markdown.nvim](https://github.com/MeanderingProgrammer/render-markdown.nvim)
-by MeanderingProgrammer.
