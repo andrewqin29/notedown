@@ -32,6 +32,8 @@ local LINKS = {
   NotedownLinkMissing = "Comment",
   -- where an image in a line of text goes, when it's shown below the line
   NotedownImageAnchor = "Special",
+  -- why a formula, drawing, diagram, video or picture isn't shown
+  NotedownError = "DiagnosticError",
   -- what you type, in the help popup
   NotedownHelpKey = "@label",
 }

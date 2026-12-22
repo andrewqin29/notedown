@@ -6,6 +6,8 @@
 --   col, end_col  the byte its text starts at in the first, and ends at in
 --                 the last
 --   block         for a >> block
+--   cell          for math in a table, which tables.lua draws: here only for what's
+--                 wrong with it
 --   caption       a picture's
 --   key           the same for the same image after a change to the note
 --
@@ -151,7 +153,7 @@ local function pictures_and_math(buf, scan, add)
       local item = { first = first, last = last, col = col, end_col = end_col }
       if scan.verbatim[first] or scan.fenced[first] then
         -- (code)
-      elseif in_table[first] then
+      elseif in_table[first] and found.picture then
         -- (tables.lua draws what's in cells)
       elseif found.math and not scan.block[first] and scan.lines[first + 1]:find("^ ? ? ?##?%s") then
         -- (a heading is an image itself, its math in it)
@@ -173,7 +175,8 @@ local function pictures_and_math(buf, scan, add)
           item.type = "math"
           local level = line:match("^ ? ? ?(####?#?#?)%s")
           local color = level and "NotedownH" .. #level or nil
-          item.source = in_text and { kind = "inline", text = tex, color = color } or { kind = "latex", text = "\\[" .. tex .. "\\]" }
+          item.cell = in_table[first] ~= nil
+          item.source = (in_text or item.cell) and { kind = "inline", text = tex, color = color } or { kind = "latex", text = "\\[" .. tex .. "\\]" }
           add(item, text)
         end
       end

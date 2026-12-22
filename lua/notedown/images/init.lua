@@ -13,14 +13,16 @@
 -- (render.lua): a picture then shows below its line, the others not at all. A
 -- heading being edited, or a formula or diagram in insert mode, isn't made into
 -- an image until the cursor leaves it. A video stays while the cursor
--- is on it, below its text. Where images can't be
--- shown, the text shows as typed. None show while rendering is off (:Notedown)
+-- is on it, below its text. What can't be made
+-- shows as typed, with why below it (problems.lua). Where images can't be shown, the
+-- text shows as typed. None show while rendering is off (:Notedown)
 -- or in raw reading mode.
 --
 -- Its parts:
 --
 --   find      the images in a note
 --   convert   making each one's PNG
+--   problems  why one couldn't be made
 --   store     the ones made, their sizes, and which the terminal has
 --   layout    the marks that show one in place of its text
 --   video     playing videos
@@ -141,7 +143,7 @@ local function sync_videos(buf, state, items)
   local list = {}
   for _, item in ipairs(items) do
     local drawn = state.drawn[item.key]
-    if item.type == "video" and drawn then
+    if item.type == "video" and drawn and drawn.image.state == "ready" then
       list[#list + 1] = {
         image = drawn.image,
         source = item.source,
@@ -209,6 +211,35 @@ local function put(buf, item, drawn, lines, callouts, size, before_shows, after_
   drawn.ids, drawn.rows, drawn.hides = ids, rows, hides
 end
 
+-- Put what's wrong with an item that couldn't be made in the buffer: below its
+-- lines, which show as typed. Math in a line of text is in the color of an error,
+-- with that only while the cursor is on it.
+local function put_problem(buf, item, drawn, callouts, size)
+  for _, id in ipairs(drawn.ids) do vim.api.nvim_buf_del_extmark(buf, ns, id) end
+  drawn.ids, drawn.rows, drawn.hides = {}, {}, false
+  local function add(row, col, opts)
+    opts.strict = false
+    drawn.ids[#drawn.ids + 1] = vim.api.nvim_buf_set_extmark(buf, ns, row, col, opts)
+    drawn.rows[#drawn.rows + 1] = row - item.first
+  end
+  local inline = item.source.kind == "inline"
+  if inline then
+    add(item.first, item.col, { end_row = item.last, end_col = item.end_col, hl_group = "NotedownError", priority = 200 })
+  end
+  if item.type == "heading" or not drawn.image.problem or inline and not drawn.hidden then return end
+  local bars = blocks.BAR_WIDTH * #callouts
+  local lines = {}
+  for i, text in ipairs(convert.wrap(drawn.image.problem, math.max(1, size.columns - bars - 3))) do
+    local line = { { (i == 1 and "✗ " or "  ") .. text, "NotedownError" } }
+    if bars > 0 then line = layout.in_callouts(callouts, vim.list_extend({ { (" "):rep(bars) } }, line)) end
+    lines[i] = line
+  end
+  add(item.last, 0, { virt_lines = lines })
+end
+
+-- Whether the terminal has what's drawn, if it's an image.
+local function there(drawn) return drawn.image.sent or drawn.image.state == "failed" end
+
 -- Draw the buffer's images, shown in win: the ones not drawn yet, or drawn for
 -- a different text, window, or place of the cursor.
 function M.draw(buf, win)
@@ -234,7 +265,7 @@ function M.draw(buf, win)
       if drawn and (drawn.version ~= version or drawn.caption ~= item.caption) then drawn.text = nil end
     end
     if drawn and drawn.text and drawn.tick == tick and drawn.window == window and drawn.hidden == hidden
-      and drawn.image.sent then
+      and there(drawn) then
       return
     end
     if not drawn and hidden and being_edited(item) then return end
@@ -246,17 +277,21 @@ function M.draw(buf, win)
     local around = { window, item.col, item.end_col, tostring(before), tostring(after), table.concat(lines, "\n") }
     for _, callout in ipairs(callouts) do around[#around + 1] = callout.kind.bg end
     local text = table.concat(around, "\n")
-    if drawn and drawn.text == text and drawn.hidden == hidden and drawn.image.sent and in_place(buf, item, drawn) then
+    if drawn and drawn.text == text and drawn.hidden == hidden and there(drawn) and in_place(buf, item, drawn) then
       drawn.tick, drawn.window = tick, window
       return
     end
     local image = store.get(item.source, size.columns, state.redraw)
-    if image.state ~= "ready" then return end
+    if image.state == "making" or item.cell and image.state == "ready" then return end
     drawn = drawn or { ids = {} }
     drawn.tick, drawn.window, drawn.text, drawn.hidden, drawn.image = tick, window, text, hidden, image
     drawn.version, drawn.caption = version, item.caption
     state.drawn[item.key] = drawn
-    put(buf, item, drawn, lines, callouts, size, before, after)
+    if image.state == "failed" then
+      put_problem(buf, item, drawn, callouts, size)
+    else
+      put(buf, item, drawn, lines, callouts, size, before, after)
+    end
     changed = true
   end
 
@@ -285,7 +320,7 @@ local function drawn_at(buf, row)
   if not state or next(state.drawn) == nil then return nil end
   for _, item in ipairs(find.items(buf)) do
     local drawn = state.drawn[item.key]
-    if drawn and row >= item.first and row <= item.last then return item, drawn end
+    if drawn and drawn.image.state == "ready" and row >= item.first and row <= item.last then return item, drawn end
   end
 end
 

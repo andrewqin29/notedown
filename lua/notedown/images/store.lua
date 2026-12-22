@@ -19,7 +19,7 @@ local pid = vim.fn.getpid()
 local BASE = bit.lshift(bit.band(bit.bxor(pid, bit.rshift(pid, 5), bit.rshift(pid, 10)), 0x3ff), 14) + 8192
 
 -- By key (convert.lua): { id, file, kind, state, width, height, pixels, bytes, sent, used,
--- waiting }. state is "making", "ready" or "failed"; width and height are in
+-- waiting, problem }. state is "making", "ready" or "failed", with why in problem; width and height are in
 -- the screen's pixels, and pixels its own; sent, once the terminal has it, its placements by
 -- number; used, when it was last shown; waiting, what to call once it's made.
 local images = {}
@@ -73,8 +73,8 @@ function M.get(source, columns, made)
     image = { id = BASE + count % 8192, file = file, kind = source.kind, state = "making", used = 0, waiting = {} }
     images[key] = image
     if make then
-      make(function(ok)
-        if ok then measure(image) else image.state = "failed" end
+      make(function(ok, problem)
+        if ok then measure(image) else image.state, image.problem = "failed", problem end
         local waiting = image.waiting
         image.waiting = {}
         for fn in pairs(waiting) do fn() end

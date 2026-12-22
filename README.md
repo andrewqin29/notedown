@@ -64,6 +64,10 @@ Tables are written as in markdown, without lining anything up:
 `\|` for one in text. A table wider than the window has its widest columns cut
 short, with a `…`.
 
+When a formula, drawing, diagram, video or picture can't be shown, it shows as
+typed with the reason under it: `✗ LaTeX doesn't know \fracc`. Math in a line of
+text turns the color of an error, and says why while the cursor is on it.
+
 `Enter` on a link opens it, and `Ctrl-o` goes back. The address is a web page, or
 the path of a file from the note's folder (or from `/` or `~`):
 
@@ -164,8 +168,8 @@ before committing it. Images can't be checked headless: open
 
 Polish:
 
-- [ ] Errors: when a formula, drawing, diagram or video fails, say why under its
-      block, which now just shows as typed
+- [x] Errors: when a formula, drawing, diagram or video fails, say why under its
+      block
 - [x] Math in `#` and `##` headings, typeset
 - [x] Inline code in callouts keeps its background
 - [x] No blank rows under an image whose text is wider than the window

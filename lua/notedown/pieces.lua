@@ -164,6 +164,7 @@ function M.pictures(buf, row, columns, near, again)
     local image
     if near(row) then image = store.get(source, columns, again) else image = store.made(source, columns) end
     if not image then far[buf][row] = true end
+    if image and image.state == "failed" then return { "$" .. tex .. "$", "NotedownError" } end
     if not image or image.state ~= "ready" then return nil end
     local width, height = store.size(image, math.min(columns, layout.MAX), 1, true)
     table.insert(used[buf], { image, width, height })

@@ -14,6 +14,7 @@
 -- on. A PNG's density (pixels per centimetre) says how large to show it
 -- (store.lua).
 
+local problems = require("notedown.images.problems")
 local terminal = require("notedown.images.terminal")
 
 local M = {}
@@ -51,18 +52,28 @@ local function start_next()
   end
 end
 
--- Run a program from a coroutine, which waits for it. Whether it succeeded,
--- and its output.
+-- Run a program from a coroutine, which waits for it. Whether it succeeded, its
+-- output, and what else it printed. One that isn't installed, or takes too long, is
+-- the problem of the image being made, by its coroutine.
+local stopped = setmetatable({}, { __mode = "k" })
+-- (LaTeX's log in whole lines)
+local ENV = { max_print_line = "1000", error_line = "254", half_error_line = "238" }
+
 local function run(command, cwd)
   local co = coroutine.running()
   local function done(result)
     running = running - 1
     start_next()
-    assert(coroutine.resume(co, result.code == 0, result.stdout or ""))
+    if result.missing then
+      stopped[co] = "needs " .. command[1] .. ", which isn't installed"
+    elseif result.code == 124 then
+      stopped[co] = ("%s took longer than %d seconds"):format(command[1], TIMEOUT / 1000)
+    end
+    assert(coroutine.resume(co, result.code == 0, result.stdout or "", result.stderr or ""))
   end
   queue[#queue + 1] = function()
-    local ok = pcall(vim.system, command, { cwd = cwd, timeout = TIMEOUT }, vim.schedule_wrap(done))
-    if not ok then vim.schedule(function() done({ code = -1 }) end) end -- not installed
+    local ok = pcall(vim.system, command, { cwd = cwd, timeout = TIMEOUT, env = ENV }, vim.schedule_wrap(done))
+    if not ok then vim.schedule(function() done({ code = -1, missing = true }) end) end -- not installed
   end
   vim.schedule(start_next)
   return coroutine.yield()
@@ -82,7 +93,7 @@ end
 
 -- By kind, from what find.lua found: what the image depends on, as a string,
 -- and make(out, base), called in a coroutine, which writes the PNG out and says
--- whether it could. base starts the names of files it needs on the way, which
+-- whether it could, and if not, why (problems.lua). base starts the names of files it needs on the way, which
 -- are deleted after.
 local kinds = {}
 
@@ -111,35 +122,39 @@ local TIKZ = [[
   decorations.pathreplacing, fit, intersections, matrix, patterns, positioning, shapes.geometric}
 ]]
 
--- Typeset text after the packages, as white as the formulas. partial: with an
--- error in it, whether what could be typeset is shown. draw(pdf, out) makes the
--- PNG; by default, cropped to what's on the page.
+-- Typeset text after the packages, in the color of a highlight group, or as white as
+-- the formulas. With an error in it LaTeX would leave out what's wrong and typeset
+-- the rest, which can look right: it isn't shown. draw(pdf, out) makes the PNG; by
+-- default, cropped to what's on the page. source is what of the text is the note's.
 local function crop(pdf, out) return magick("-density", "192", pdf, "-trim", KEEP_DENSITY, out) end
 
-local function typeset(packages, text, partial, draw, color)
+local function typeset(packages, text, source, draw, color)
   local function document(width) return LATEX:format(width, packages, hex(color or "NotedownMath"), text) end
   return document(""), function(out, base)
     local command = { "pdflatex", "-interaction=nonstopmode", "-no-shell-escape", base .. ".tex" }
     write(base .. ".tex", document(""))
     local ok = run(command, M.CACHE)
     -- What's wider than the page is cut off at its edge: again, on one that wide.
+    local log = vim.fn.filereadable(base .. ".log") == 1 and vim.fn.readfile(base .. ".log") or {}
+    if not ok then return false, problems.latex(table.concat(log, "\n"), source) end
     local over = 0
-    for _, line in ipairs(vim.fn.filereadable(base .. ".log") == 1 and vim.fn.readfile(base .. ".log") or {}) do
+    for _, line in ipairs(log) do
       over = math.max(over, tonumber(line:match("^Overfull \\hbox %(([%d.]+)pt too wide%)")) or 0)
     end
     if over > 1 then
       write(base .. ".tex", document(("=%dpt"):format(PAGE + math.min(over, MOST_OVER) + 10)))
       ok = run(command, M.CACHE)
     end
-    if not (ok or partial) or vim.fn.getfsize(base .. ".pdf") <= 0 then return false end
+    if not ok or vim.fn.getfsize(base .. ".pdf") <= 0 then return false, "there's nothing in it to show" end
     return (draw or crop)(base .. ".pdf[0]", out)
   end
 end
 
 function kinds.latex(source)
-  local document, make = typeset("", source.text, true)
-  -- (made anew: before, one wider than the page was cut off)
-  return document .. "\n2", make
+  local document, make = typeset("", source.text, source.text)
+  -- (made anew: before, one wider than the page was cut off, and one with an error
+  -- left out what was wrong)
+  return document .. "\n3", make
 end
 
 -- Math in a line of text, as large as the text and on its baseline. A row of the
@@ -154,7 +169,7 @@ local SHARP = 2 -- pixels made for each on the screen
 -- What typesets it, for a row that many pixels tall, on a canvas of whole cells
 -- of width if it's given.
 local function line_math(tex, height, width, color)
-  return typeset("", "\\hbox{" .. STRUT .. "$" .. tex .. "$}", true, function(pdf, out)
+  return typeset("", "\\hbox{" .. STRUT .. "$" .. tex .. "$}", tex, function(pdf, out)
     return magick("-density", ("%.2f"):format(height * 72.27 / LINE), "-background", "none", pdf,
       "-resize", "x" .. height .. ">", "-gravity", "center",
       "-extent", (width and ("%%[fx:ceil(w/%d)*%d]"):format(width, width) or "%w") .. "x" .. height, out)
@@ -165,11 +180,10 @@ function kinds.inline(source)
   local cell = terminal.cell()
   local width, height = math.floor(cell.width * SHARP + 0.5), math.floor(cell.height * SHARP + 0.5)
   local document, make = line_math(source.text, height, width, source.color)
-  return ("%d %d\n%s"):format(width, height, document), make
+  return ("%d %d 2\n%s"):format(width, height, document), make
 end
 
--- (half a drawing is a jumble: its source shows instead)
-function kinds.tikz(source) return typeset(TIKZ, source.text, false) end
+function kinds.tikz(source) return typeset(TIKZ, source.text, source.text) end
 
 local mermaid_config
 function kinds.mermaid(source)
@@ -178,8 +192,9 @@ function kinds.mermaid(source)
   local scale = tostring(terminal.cell().scale)
   return table.concat({ scale, mermaid_config, source.text }, "\n"), function(out, base)
     write(base .. ".mmd", source.text)
-    return (run({ "mmdc", "-i", base .. ".mmd", "-o", out, "-b", "transparent", "-s", scale,
-      "-p", assets .. "puppeteer.json", "-c", assets .. "config.json" }))
+    local ok, printed, errors = run({ "mmdc", "-i", base .. ".mmd", "-o", out, "-b", "transparent", "-s", scale,
+      "-p", assets .. "puppeteer.json", "-c", assets .. "config.json" })
+    return ok, problems.mermaid(errors .. "\n" .. printed, source.text)
   end
 end
 
@@ -332,11 +347,14 @@ M.version = version
 function kinds.video(source)
   local height = math.floor(M.VIDEO_ROWS * terminal.cell().height + 0.5)
   return version(source.path) .. "\n" .. height, function(out)
-    return (run({ "ffmpeg", "-v", "error", "-y", "-i", source.path, "-frames:v", "1",
-      "-vf", ("scale=-1:'min(ih,%d)'"):format(height), "-c:v", "png", out }))
+    if not vim.uv.fs_stat(source.path) then return false, problems.no_file(source.path) end
+    local ok, _, errors = run({ "ffmpeg", "-v", "error", "-y", "-i", source.path, "-frames:v", "1",
+      "-vf", ("scale=-1:'min(ih,%d)'"):format(height), "-c:v", "png", out })
+    return ok, problems.ffmpeg(errors)
   end
 end
 
+local UNREADABLE = "can't read it as a picture"
 local VECTOR = { svg = true, eps = true, ai = true }
 
 function kinds.picture(source)
@@ -348,22 +366,24 @@ function kinds.picture(source)
     local input = path
     if url then
       input = base .. ".data"
-      if not run({ "curl", "-fsSL", "-o", input, path }) then return false end
+      if not run({ "curl", "-fsSL", "-o", input, path }) then return false, "couldn't download it" end
     elseif data then
       input = base .. ".data"
       local ok, decoded = pcall(vim.base64.decode, data)
-      if not ok then return false end
+      if not ok then return false, UNREADABLE end
       write(input, decoded)
+    elseif not vim.uv.fs_stat(path) then
+      return false, problems.no_file(path)
     end
     local ext = path:match("%.(%w+)$")
     ext = ext and ext:lower()
     if ext == "pdf" then
       return magick("-density", "192", input .. "[0]", "-background", "white", "-alpha", "remove", "-trim",
-        KEEP_DENSITY, out)
+        KEEP_DENSITY, out), UNREADABLE
     elseif VECTOR[ext] then
-      return magick("-background", "none", "-density", "192", input .. "[0]", KEEP_DENSITY, out)
+      return magick("-background", "none", "-density", "192", input .. "[0]", KEEP_DENSITY, out), UNREADABLE
     end
-    return magick(input .. "[0]", "-scale", "1920x1080>", KEEP_DENSITY, out)
+    return magick(input .. "[0]", "-scale", "1920x1080>", KEEP_DENSITY, out), UNREADABLE
   end
 end
 
@@ -383,7 +403,7 @@ end
 
 -- The PNG for what find.lua found, in a window with that many columns for
 -- text: its path, a key naming its content, and, unless it's there already,
--- make(done), which makes it and calls done with whether it could.
+-- make(done), which makes it and calls done with whether it could, and if not, why.
 function M.png(source, columns)
   local depends, make = kinds[source.kind](source, columns)
   if source.kind == "picture" and is_png(source.path) then return source.path, depends end
@@ -398,9 +418,10 @@ function M.png(source, columns)
       -- for this nvim, as another may be making the same one.
       local work = base .. "-" .. vim.fn.getpid()
       local out = work .. ".part.png"
-      local ok = make(out, work) and is_png(out) and vim.uv.fs_rename(out, path)
+      local ok, problem = make(out, work)
+      ok = ok and is_png(out) and vim.uv.fs_rename(out, path)
       M.clean(work)
-      done(ok == true)
+      done(ok == true, stopped[coroutine.running()] or problem)
     end)()
   end
 end
