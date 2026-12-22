@@ -15,7 +15,7 @@ local M = {}
 local DEFAULT = "default"
 
 -- Listed first, in this order; then the others, by name.
-local ORDER = { "winter", "spring", "summer", "autumn", "paper", "sepia", "nord" }
+local ORDER = { "winter", "spring", "summer", "autumn", "paper", "sepia", "nord", "print" }
 
 -- How long, in ms, after the last change of theme images are drawn again: moving
 -- through the list doesn't make each one's.
@@ -85,15 +85,15 @@ local function wants(win)
 end
 
 -- The cursor is often white, in the terminal's color: on a light page it's in the text's.
-local guicursor
+-- Only this is added to 'guicursor' and taken out of it: other plugins change it too.
+local CURSOR = "a:NotedownCursor"
 local function cursor()
   local light = wants(vim.api.nvim_get_current_win()) and highlights.is_light(highlights.page())
-  if light and not guicursor then
-    guicursor = vim.o.guicursor
-    vim.o.guicursor = guicursor .. (guicursor ~= "" and "," or "") .. "a:NotedownCursor"
-  elseif not light and guicursor then
-    vim.o.guicursor, guicursor = guicursor, nil
-  end
+  local parts = vim.split(vim.o.guicursor, ",", { trimempty = true })
+  if light == vim.list_contains(parts, CURSOR) then return end
+  parts = vim.tbl_filter(function(part) return part ~= CURSOR end, parts)
+  if light then parts[#parts + 1] = CURSOR end
+  vim.o.guicursor = table.concat(parts, ",")
 end
 
 -- Give the window the theme, or its own colors back.

@@ -33,6 +33,9 @@ follows from the others:
 | `selection` | the background of selected text | a little more |
 | `syntax` | code in `>>` blocks: a table with any of `keyword` `string` `number` `func` `type` `comment` `text` | `important` `tip` `warning` `note` `link` `dim` `fg` |
 
+One more, `gray = true`, makes pictures and drawings gray when it's what a note is exported
+in (`:export`).
+
 A theorem's first word is black on light gray in every theme.
 
 To share one, add its file here, and its name to `ORDER` in `../themes.lua`. What each

@@ -37,7 +37,7 @@ end
 
 t.test("the themes there are, in order", function()
   t.eq(vim.tbl_map(function(entry) return entry.name end, themes.list()),
-    { "Default", "Winter", "Spring", "Summer", "Autumn", "Paper", "Sepia", "Nord" })
+    { "Default", "Winter", "Spring", "Summer", "Autumn", "Paper", "Sepia", "Nord", "Print" })
 end)
 
 t.test("every theme can be read: text, headings, links and callouts on its page", function()
@@ -106,8 +106,14 @@ t.test("the cursor is in the text's color on a light page, and nvim's own elsewh
     t.eq(vim.o.guicursor, before, "another window")
     vim.cmd("wincmd p")
     t.ok(vim.o.guicursor:find("a:NotedownCursor$"), "back")
+    -- What another plugin sets meanwhile stays, and what it takes out stays out.
+    vim.o.guicursor = vim.o.guicursor .. ",a:Other"
     themes.set("winter")
-    t.eq(vim.o.guicursor, before, "dark")
+    t.eq(vim.o.guicursor, before .. ",a:Other", "dark")
+    themes.set("paper")
+    vim.o.guicursor = before .. ",a:NotedownCursor"
+    themes.set("winter")
+    t.eq(vim.o.guicursor, before, "dark again")
   end)
 end)
 
@@ -173,6 +179,25 @@ t.test("a theorem's first word is black on the same gray in every theme", functi
       themes.set(entry.id)
       local tag = highlights.get("NotedownTheoremTag")
       t.eq({ tag.fg, tag.bg, tag.reverse }, { 0xd0d0d0, 0x000000, true }, entry.id)
+    end
+  end)
+end)
+
+t.test("a drawing made for a dark page is turned around on a light one, and no other is", function()
+  local convert = require("notedown.images.convert")
+  with_default(function()
+    themes.set("winter")
+    t.eq(convert.turned("\\node[fill=darkgray] {a};"), "")
+    themes.set("print")
+    for _, drawing in ipairs({ "\\node[fill=darkgray] {a};", "\\node[right, white] {a};", "\\draw[double=black] (0,0) -- (1,1);" }) do
+      local colors = convert.turned(drawing)
+      t.ok(colors:find("{white}{HTML}{000000}", 1, true), drawing)
+      t.ok(colors:find("{black}{HTML}{FFFFFF}", 1, true), drawing)
+      t.ok(colors:find("{darkgray}{HTML}{BFBFBF}", 1, true), drawing)
+    end
+    for _, drawing in ipairs({ "\\node[fill=white] {a};", "\\fill[black] (0,0) circle (1);", "\\node[fill=lightgray] {a};",
+      "\\node[fill=blue, text=white] {a};", "\\draw[darkgray] (0,0) -- (1,1);" }) do
+      t.eq(convert.turned(drawing), "", drawing)
     end
   end)
 end)

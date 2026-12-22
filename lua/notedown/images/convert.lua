@@ -134,6 +134,25 @@ local TIKZ = [[
   decorations.pathreplacing, fit, intersections, matrix, patterns, positioning, shapes.geometric}
 ]]
 
+-- A drawing's own colors, for a light page if it was made for a dark one: its black is the
+-- page's color, its white the ink's, and the grays the other way round. It was if it fills
+-- with a dark gray or black, or writes in white (but not on a color, which works on both).
+local GRAYS = { darkgray = true, black = true, gray = true, lightgray = true, white = true, none = true }
+function M.turned(text)
+  local page = highlights.page()
+  if not highlights.is_light(page) then return "" end
+  local dark, colored = text:find("fill%W+darkgray") or text:find("fill%s*=%s*black") or text:find("double%s*=%s*black"), false
+  for fill in text:gmatch("fill%s*=%s*(%a+)") do colored = colored or not GRAYS[fill] end
+  local white = text:gsub("fill%s*=%s*white", ""):find("%f[%a]white%f[%A]")
+  if not (dark or white and not colored) then return "" end
+  local ink = highlights.get("NotedownMath").fg or 0
+  local lines = {}
+  for name, amount in vim.spairs({ black = 0, darkgray = 0.25, lightgray = 0.75, white = 1 }) do
+    lines[#lines + 1] = ("\\definecolor{%s}{HTML}{%06X}\n"):format(name, highlights.blend(ink, page, amount))
+  end
+  return table.concat(lines)
+end
+
 -- An image from ImageMagick's arguments, no larger than most (columns and rows) and in the
 -- middle of whole cells, at a density that shows it at its own size.
 local function on_cells(drawn, most, out)
@@ -158,7 +177,8 @@ local wrong = {}
 -- the rest, which can look right: it isn't shown. source is what of the text is the note's.
 -- The document, and what gives its PDF: the path, or nil and why there's none.
 local function typeset(packages, text, source, color)
-  local function document(width) return LATEX:format(width, packages, hex(color or "NotedownMath"), text) end
+  local ink = hex(color or "NotedownMath") -- (now: the theme can be another by the time it's typeset)
+  local function document(width) return LATEX:format(width, packages, ink, text) end
   return document(""), function(base)
     local pdf = cache.DIR .. "/pdf-" .. vim.fn.sha256(document("")):sub(1, 24) .. ".pdf"
     if vim.uv.fs_stat(pdf) then
@@ -228,7 +248,7 @@ function kinds.inline(source)
   return ("%d %d 3\n%s"):format(cell.width, cell.height, document), make, document
 end
 
-function kinds.tikz(source, _, most) return page(TIKZ, source, most) end
+function kinds.tikz(source, _, most) return page(TIKZ .. M.turned(source.text), source, most) end
 
 -- Its config, whose colors are white on black: made the color of math on the page's,
 -- and the grays as far between them.

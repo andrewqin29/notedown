@@ -200,7 +200,10 @@ line unfolds it. A search or a link into a folded one opens it.
 one on the note, `Enter` keeps it, and `Esc` goes back. `:theme winter` turns one on
 directly. Only notes change, not the rest of Neovim, and the one you keep is on again
 the next time. They are Default (your colorscheme's colors), Winter, Spring, Summer,
-Autumn, Paper, Sepia and Nord.
+Autumn, Paper, Sepia, Nord and Print, which is black, white and grays.
+
+A `>> tikz` drawing made for a dark page, with `fill=darkgray` or labels in `white`, has its
+black, white and grays turned around on a light one.
 
 To make your own, put a file of colors in `~/.config/nvim/lua/notedown/themes/`; two
 colors are enough. See [themes/README.md](lua/notedown/themes/README.md).

@@ -239,6 +239,7 @@ function M.fill(given)
   for name, value in pairs(given) do
     if type(value) == "string" and value:find("^#") then t[name] = number(value) end
   end
+  t.gray = given.gray == true
   t.strong = t.strong or t.fg
   t.dim = t.dim or blend(t.fg, t.bg, 0.5)
   t.link = t.link or t.fg
