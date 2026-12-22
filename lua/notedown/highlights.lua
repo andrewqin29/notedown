@@ -330,6 +330,18 @@ function M.use(given)
   if theme then from_theme(theme) end
 end
 
+-- What fn gives with that theme on (nil for none), only while it runs: nothing is drawn.
+function M.with(given, fn)
+  local before = theme
+  theme = given and M.fill(given)
+  if theme then from_theme(theme) end
+  local ok, result = xpcall(fn, debug.traceback)
+  theme = before
+  if theme then from_theme(theme) end
+  if not ok then error(result, 0) end
+  return result
+end
+
 function M.setup()
   M.define()
   vim.api.nvim_create_autocmd("ColorScheme", {

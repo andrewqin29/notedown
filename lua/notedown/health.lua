@@ -10,6 +10,7 @@ local PROGRAMS = {
   { "gs", "formulas and TikZ drawings (Ghostscript, for ImageMagick to read PDFs)" },
   { "mmdc", "diagrams (mermaid-cli)" },
   { "ffmpeg", "videos" },
+  { "pdftocairo", ":export (poppler)" },
   { "curl", "pictures on the web" },
 }
 
@@ -38,6 +39,12 @@ function M.check()
     else
       health.warn(name .. " isn't installed: needed for " .. use)
     end
+  end
+  local browser = require("notedown.export").browser()
+  if browser then
+    health.ok(vim.fs.basename(browser) .. ": :export")
+  else
+    health.warn("no Google Chrome or Chromium: needed for :export")
   end
   local cache = require("notedown.images.cache")
   health.info(("made images are kept in %s, up to %d MB"):format(cache.DIR, cache.LIMIT / 1024 / 1024))

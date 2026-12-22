@@ -147,6 +147,7 @@ typed).
 | `:raw`           | toggle reading mode, nothing rendered |
 | `:setwidth 100`  | text 100 columns wide, centered       |
 | `:theme`         | colors for notes, from a list         |
+| `:export`        | save the note as a PDF                |
 | `:Notedown`      | toggle rendering                      |
 
 The least `:setwidth` takes is 96. `:setwidth 0` goes back to filling the window; the breadcrumb shows the
@@ -183,6 +184,7 @@ highlight groups (`lua/notedown/highlights.lua`) that a colorscheme can set.
   `tikz` and `tikz-cd`.
 - Diagrams: [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) (`mmdc`)
   and Google Chrome.
+- `:export`: Google Chrome or Chromium, and `pdftocairo` (poppler).
 - Videos: `ffmpeg`, on Linux or macOS.
 - Completion: [blink.cmp](https://github.com/saghen/blink.cmp) (optional).
 - Reading mode: [snacks.nvim](https://github.com/folke/snacks.nvim).
@@ -207,6 +209,17 @@ black, white and grays turned around on a light one.
 
 To make your own, put a file of colors in `~/.config/nvim/lua/notedown/themes/`; two
 colors are enough. See [themes/README.md](lua/notedown/themes/README.md).
+
+## PDFs
+
+`:export` asks where to save the note as a PDF. Type a path, from the note's folder or
+from `/` or `~`: folders and PDFs that match show under it, and `Tab` completes. `↑` and
+`↓` choose its colors: Print, for a printer without color, or the theme you're using. `Enter`
+saves it, and `Esc` closes.
+
+The text can be selected and searched, links and references work, and the headings are the
+PDF's outline. Folded proofs are open in it, a video is one frame of it, and what can't be
+shown is as typed.
 
 ## How it's built
 
@@ -256,7 +269,7 @@ New:
       show as "Theorem 3.2.1" and jump there
 - [x] Folding of proofs and examples
 - [ ] Running code blocks, with the output under them
-- [ ] `:export` to PDF
+- [x] `:export` to PDF
 - [x] Themes for notes (`:theme`), each a file of colors, so anyone can add one
 - [x] `>> title` and `>> subtitle`, large and centered in a color of their own
 

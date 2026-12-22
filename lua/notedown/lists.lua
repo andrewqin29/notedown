@@ -49,6 +49,8 @@ local function parse(line)
   return item
 end
 
+M.parse = parse
+
 -- The items of the list around the row, in order, each with its row, the last row of its
 -- text, the item it's in (parent), and whether its number is one more than the item
 -- before's or the same (follows: "next", "same"), the one on the row fresh left out.

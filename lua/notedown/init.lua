@@ -24,6 +24,7 @@
 --   toc             :toc, a table of contents popup
 --   help            :help or F1, what to write and the commands
 --   reading         :read, reading mode, and :raw, raw reading mode
+--   export          :export, the note as a PDF; export_box asks where to
 --   width           :setwidth, a fixed width for notes
 
 local M = {}
@@ -42,13 +43,13 @@ local function note(buf)
 end
 
 -- Lowercase commands for notes: nvim only allows commands of your own that
--- start with a capital, so :read, :raw, :toc, :help and :h typed on their own
--- are turned into :Read, :Raw, :Toc and :Help when you press Enter, and
+-- start with a capital, so :read, :raw, :toc, :export, :help and :h typed on their own
+-- are turned into :Read, :Raw, :Toc, :Export and :Help when you press Enter, and
 -- :setwidth (with or without a number) into :Setwidth, and :theme or :themes
 -- (with or without a name) into :Theme. With anything after
 -- them the others are nvim's own: :read file puts its text below the cursor,
 -- :help topic opens nvim's help.
-local LOWERCASE = { read = "Read", raw = "Raw", toc = "Toc", help = "Help", h = "Help" }
+local LOWERCASE = { read = "Read", raw = "Raw", toc = "Toc", help = "Help", h = "Help", export = "Export" }
 
 local function lowercase()
   local line = vim.fn.getcmdtype() == ":" and vim.fn.getcmdline() or ""
@@ -107,6 +108,8 @@ function M.setup()
     { desc = "Table of contents of the note" })
   vim.api.nvim_create_user_command("Notedown", function() require("notedown.render").toggle() end,
     { desc = "Toggle rendering notes" })
+  vim.api.nvim_create_user_command("Export", function() require("notedown.export_box").open() end,
+    { desc = "Save the note as a PDF" })
   vim.api.nvim_create_user_command("Help", function() require("notedown.help").open() end,
     { desc = "notedown's help" })
   vim.keymap.set("c", "<CR>", lowercase, { expr = true, desc = "Bare :read, :toc and :help in notes" })

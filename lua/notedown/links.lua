@@ -132,6 +132,13 @@ local function missing(buf, link)
   return to.heading ~= nil and find_heading(buf, to.heading) == nil
 end
 
+-- Where a link goes, for export.lua: a web address, or the row in this note, from 0.
+function M.place(buf, link)
+  if link.theorem then return nil, link.theorem.first end
+  local to = target(buf, link.address)
+  return to.url, not to.url and not to.path and to.heading and find_heading(buf, to.heading) or nil
+end
+
 -- Called by render.lua on every render.
 function M.marks(buf, scan, add)
   for _, link in ipairs(M.list(buf, scan)) do

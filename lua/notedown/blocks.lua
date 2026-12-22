@@ -482,6 +482,11 @@ local highlighted = memo(function(key)
   return out
 end)
 
+-- The highlights of a code block's lines: { row, from, to, group } each, from 0.
+function M.highlights(kind, code)
+  return highlighted((kind.parser or "") .. "\n" .. kind.code .. "\n" .. table.concat(code, "\n"))
+end
+
 -- Called by render.lua on every render.
 function M.marks(buf, scan, add)
   local lines = scan.lines
@@ -510,7 +515,7 @@ function M.marks(buf, scan, add)
         virt_text_pos = "inline",
       })
       local code = vim.list_slice(lines, block.first + 2, block.last)
-      for _, hl in ipairs(highlighted((kind.parser or "") .. "\n" .. kind.code .. "\n" .. table.concat(code, "\n"))) do
+      for _, hl in ipairs(M.highlights(kind, code)) do
         add(block.first + 1 + hl[1], hl[2], false, { end_col = hl[3], hl_group = hl[4] })
       end
       add(block.last, 0, true, { end_col = #lines[block.last + 1], conceal_lines = "" })

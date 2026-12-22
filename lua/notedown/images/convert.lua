@@ -229,10 +229,16 @@ function kinds.latex(source, _, most) return page("", source, most) end
 local LINE, DEPTH = 15.3, 3.3
 local STRUT = ("\\rule[-%.1fpt]{0pt}{%.1fpt}"):format(DEPTH, LINE)
 
+-- For export.lua, which shows the PDF: its line's height and depth, in points.
+M.LINE, M.DEPTH = LINE, DEPTH
+
+-- What typesets it in a line of its own size.
+local function in_line(tex, color) return typeset("", "\\hbox{" .. STRUT .. "$" .. tex .. "$}", tex, color) end
+
 -- What typesets it, for a row that many pixels tall, on a canvas of whole cells
 -- of width if it's given.
 local function line_math(tex, height, width, color)
-  local document, typeset_pdf = typeset("", "\\hbox{" .. STRUT .. "$" .. tex .. "$}", tex, color)
+  local document, typeset_pdf = in_line(tex, color)
   return document, function(out, base)
     local pdf, problem = typeset_pdf(base)
     if not pdf then return false, problem end
@@ -276,12 +282,13 @@ local function png_size(path)
   return number(17), number(21)
 end
 
-function kinds.mermaid(source, _, most)
+-- The diagram at that size, on a transparent page: what it depends on, and what makes it.
+local function diagram(source)
   local assets = ROOT .. "/assets/mermaid/"
   mermaid_config = mermaid_config or table.concat(vim.fn.readfile(assets .. "config.json"), "\n")
   local config = mermaid_colors()
   local what = config .. "\n" .. source.text
-  return what .. "\n4 " .. cells_key(most), function(out, base)
+  return what, function(base)
     local drawn = cache.DIR .. "/diagram-" .. vim.fn.sha256(what):sub(1, 24) .. ".png"
     if vim.uv.fs_stat(drawn) then
       cache.used(drawn)
@@ -291,8 +298,17 @@ function kinds.mermaid(source, _, most)
       local ok, printed, errors = run({ "mmdc", "-i", base .. ".mmd", "-o", base .. ".drawn.png", "-b", "transparent",
         "-s", tostring(DIAGRAM), "-p", assets .. "puppeteer.json", "-c", base .. ".json" })
       ok = ok and vim.uv.fs_rename(base .. ".drawn.png", drawn)
-      if not ok then return false, problems.mermaid(errors .. "\n" .. printed, source.text) end
+      if not ok then return nil, problems.mermaid(errors .. "\n" .. printed, source.text) end
     end
+    return drawn
+  end
+end
+
+function kinds.mermaid(source, _, most)
+  local what, draw = diagram(source)
+  return what .. "\n4 " .. cells_key(most), function(out, base)
+    local drawn, problem = draw(base)
+    if not drawn then return false, problem end
     -- (a third larger than its own size, to read as large as the text)
     local cell, width, height = terminal.cell(), png_size(drawn)
     local scale = cell.scale / DIAGRAM * 4 / 3
@@ -606,6 +622,35 @@ function kinds.picture(source)
 end
 
 -- Files ------------------------------------------------------------------
+
+-- What a formula or drawing's image is made from, for export.lua: the path of its PDF, or a
+-- diagram's PNG, M.DIAGRAM times its size; or nil and why there's none. Called in a coroutine.
+-- A drawing is in the colors there are in within(fn).
+M.DIAGRAM = DIAGRAM
+function M.original(source, within)
+  local what, get
+  if source.kind == "mermaid" then
+    what, get = diagram(source)
+  elseif source.kind == "inline" then
+    what, get = in_line(source.text, source.color)
+  elseif source.kind == "tikz" then
+    within(function() what, get = typeset(TIKZ .. M.turned(source.text), source.text, source.text) end)
+  else
+    what, get = typeset("", source.text, source.text)
+  end
+  vim.fn.mkdir(cache.DIR, "p")
+  local base = ("%s/%s-%s-%d"):format(cache.DIR, source.kind, vim.fn.sha256("export " .. what):sub(1, 24), vim.fn.getpid())
+  local path, problem = get(base)
+  M.clean(base)
+  return path, stopped[coroutine.running()] or problem
+end
+
+-- Run a program from a coroutine, in turn with those making images: whether it succeeded,
+-- its output, and what else it printed; and if it couldn't be run, why.
+function M.run(command)
+  local ok, output, errors = run(command)
+  return ok, output, errors, stopped[coroutine.running()]
+end
 
 local function is_png(path)
   local file = io.open(path, "rb")

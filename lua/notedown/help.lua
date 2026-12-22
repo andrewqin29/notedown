@@ -47,6 +47,7 @@ local SECTIONS = {
     { ":raw", "reading mode, nothing rendered" },
     { ":setwidth 100", "text 100 columns wide (96 at least), centered; 0 fills the window" },
     { ":theme  :theme winter", "(or :themes) colors for notes: j/k to look, Enter keeps, Esc goes back" },
+    { ":export", "saves the note as a PDF: type where, pick its colors" },
     { ":Notedown", "rendering off and on" },
     { ":help  F1", "this help; :help topic for nvim's" },
   },
