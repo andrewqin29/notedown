@@ -11,6 +11,7 @@ local blocks = require("notedown.blocks")
 local hidden = require("notedown.hidden")
 local justify = require("notedown.justify")
 local pieces = require("notedown.pieces")
+local theorems = require("notedown.theorems")
 local terminal = require("notedown.images.terminal")
 
 local M = {}
@@ -32,16 +33,26 @@ function M.find(buf, scan, columns, again)
       for r = item.first, item.last do other[r] = true end
     end
   end
+  -- (a reference shows as other text than what's typed, too)
+  for _, link in ipairs(require("notedown.links").list(buf, scan)) do
+    if link.theorem then formulas[link.row] = formulas[link.row] or {} end
+  end
   local groups, rows = {}, {}
   if next(formulas) == nil or columns < 20 or not terminal.supported(again) then return groups, rows end
 
   local _, in_table = require("notedown.tables").find(scan)
+  -- (in the narrowest window it's in, which images are placed for)
+  local narrowest = columns
+  for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+    local info = vim.fn.getwininfo(win)[1]
+    narrowest = math.min(narrowest, info.width - info.textoff)
+  end
   local function wraps(row)
     local line = scan.lines[row + 1]
     if not formulas[row] or other[row] or in_table[row] or scan.box[row] or line:find("^%s*[#>]") then return false end
-    -- (a list is moved in, and its bullet can be wider than what's typed)
-    local list = line:find("^%s*[-*+]%s") or line:find("^%s*%d+[.)]%s")
-    return vim.api.nvim_strwidth(line) + (list and 4 or 0) > columns - (scan.indent[row] or 0)
+    -- (a list is moved in, and what's hidden still counts when nvim wraps the line,
+    -- beside what shows in its place)
+    return vim.api.nvim_strwidth(line) + 4 >= narrowest - (scan.indent[row] or 0)
   end
   local row = 0
   while row < #scan.lines do
@@ -143,6 +154,7 @@ end
 -- tables.lua's.
 function M.marks(buf, scan, add, columns, groups, formulas, by_row, editing, near, again)
   local unfinished
+  local ends = #groups > 0 and theorems.ends(buf, scan) or {}
   for _, group in ipairs(groups) do
     local typing = editing and editing >= group.first and editing <= group.last
     if typing then unfinished = group end
@@ -161,6 +173,7 @@ function M.marks(buf, scan, add, columns, groups, formulas, by_row, editing, nea
         end)
         return lines, complete
       end)
+      if ends[row] then shown = theorems.finish(shown, columns - indent) end
       at.hidden[row], at.ends[row] = true, #line
       at.lines[row] = pieces.in_callouts(blocks.callouts(scan, row), indent, shown)
     end

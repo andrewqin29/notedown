@@ -8,7 +8,7 @@ local M = {}
 -- A heading as plain text: emphasis and code marks dropped, punctuation made
 -- typographic (typography.lua).
 -- $math$ is left as typed.
-local plain = require("notedown.memo")(function(text)
+M.plain = require("notedown.memo")(function(text)
   text = text:gsub("%s+#+%s*$", "") -- closing #s
   local spans = require("notedown.pieces").math(text)
   local math = {}
@@ -36,7 +36,7 @@ function M.list(buf)
     if not scan.fenced[row] and not scan.block[row] then
       local hashes, text = line:match("^(#+)%s+(.-)%s*$")
       if hashes and #hashes <= 6 then
-        list[#list + 1] = { row = row, level = #hashes, text = plain(text) }
+        list[#list + 1] = { row = row, level = #hashes, text = M.plain(text) }
       end
     end
   end

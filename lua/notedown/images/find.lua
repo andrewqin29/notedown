@@ -6,6 +6,7 @@
 --   col, end_col  the byte its text starts at in the first, and ends at in
 --                 the last
 --   block         for a >> block
+--   title         a theorem's block, whose first line it is
 --   cell          for math in a table, which tables.lua draws: here only for what's
 --                 wrong with it
 --   caption       a picture's
@@ -132,6 +133,24 @@ local function headings(buf, scan, add)
   end
 end
 
+-- A theorem's first line (theorems.lua), as wide as the text.
+local function titles(buf, scan, add)
+  local width = require("notedown.blocks").BAR_WIDTH
+  for _, block in ipairs(require("notedown.theorems").list(buf, scan)) do
+    local number = block.number and "(" .. block.number .. ")" or ""
+    add({
+      source = { kind = "title", tag = block.tag, text = block.rest, number = number, size = block.kind.size, color = block.kind.fg,
+        bars = width * (#block.parents + 1) },
+      type = "heading",
+      title = block,
+      first = block.first,
+      last = block.first,
+      col = 0,
+      end_col = #scan.lines[block.first + 1],
+    }, number .. block.tag .. " " .. block.rest)
+  end
+end
+
 -- An Obsidian link, ![[picture.png]], too.
 local inline_query
 local INLINE_QUERY = [[
@@ -198,6 +217,7 @@ function M.items(buf)
   end
   blocks(buf, scan, add)
   headings(buf, scan, add)
+  titles(buf, scan, add)
   pictures_and_math(buf, scan, add)
   table.sort(items, function(a, b)
     if a.first ~= b.first then return a.first < b.first end
@@ -212,7 +232,7 @@ function M.items(buf)
   end
   local rows = {}
   for _, item in ipairs(items) do
-    if item.source.kind ~= "inline" then
+    if item.source.kind ~= "inline" and not item.title then
       for row = item.first, item.last do rows[row] = true end
     end
   end
@@ -220,7 +240,8 @@ function M.items(buf)
   return items
 end
 
--- The rows with an image that isn't math in a line of text.
+-- The rows with an image that isn't math in a line of text, or a theorem's title,
+-- whose line always shows.
 function M.rows(buf)
   M.items(buf)
   return cache[buf].rows

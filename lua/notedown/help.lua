@@ -12,6 +12,9 @@ local SECTIONS = {
   {
     title = "Write",
     { ">> note … <<", "a callout (also tip, important, warning, caution)" },
+    { ">> theorem Name … <<", "a numbered block (also lemma, corollary, proposition, definition)" },
+    { ">> proof … <<", "a proof, or an example, joined to the block right above it" },
+    { "@name", "the theorem with that name, or number (@3.2.1), and a link to it" },
     { ">> python … <<", "highlighted code, in any language (js, rust, haskell …)" },
     { "$\\phi: G \\to H$", "math in a line of text" },
     { ">> latex … <<", "typeset formulas, one per line" },

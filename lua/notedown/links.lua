@@ -7,9 +7,12 @@
 --   [above](#Ideals)               that heading in this note
 --   [paper](papers/galois.pdf)     whatever the system opens PDFs, pictures...
 --                                  with
+--   @lagrange                      the theorem with that label (theorems.lua)
 --
 -- A path is from the note's folder, or starts with / or ~. It can have spaces.
 -- Links to a note or heading that isn't there are dimmed.
+
+local theorems = require("notedown.theorems")
 
 local M = {}
 
@@ -22,7 +25,8 @@ local OPAQUE = { code_span = true, latex_block = true, image = true, inline_link
 -- Every link in the note, in no order: { row, col, end_row, end_col, address },
 -- rows and bytes from 0, the end after its last. text is the bytes of its text
 -- if it's all on row; spaces, whether markdown's parser doesn't take it for a
--- link, since its path has spaces; bare, a web address on its own.
+-- link, since its path has spaces; bare, a web address on its own; theorem, the block a reference is to, which has
+-- no address.
 function M.list(buf, scan)
   if cache[scan] then return cache[scan] end
   local list = {}
@@ -61,7 +65,7 @@ function M.list(buf, scan)
     for child in node:iter_children() do parsed(child) end
   end
 
-  for _, root in ipairs(require("notedown.inline").with(buf, scan, { "](", "://" })) do
+  for _, root in ipairs(require("notedown.inline").with(buf, scan, { "](", "://", "@" })) do
     parsed(root)
     local first, _, last = root:range()
     for row = first, last do
@@ -82,6 +86,11 @@ function M.list(buf, scan)
             bare = true }
         end
       end
+      for _, ref in ipairs(line:find("@", 1, true) and theorems.references(buf, scan, line) or {}) do
+        if not taken(root, row, ref[1] - 1) then
+          list[#list + 1] = { row = row, col = ref[1] - 1, end_row = row, end_col = ref[2] - 1, theorem = ref[3] }
+        end
+      end
     end
   end
   return list
@@ -89,9 +98,7 @@ end
 
 -- A heading as it's compared: "The Third Theorem!" as the-third-theorem, which
 -- is also how other programs write links to it.
-local function slug(text)
-  return (vim.trim(text):lower():gsub("[‘’“”]", ""):gsub("[^%w%s\128-\255-]", ""):gsub("%s+", "-"))
-end
+local slug = theorems.slug
 
 -- The row of the heading, from 0.
 local function find_heading(buf, name)
@@ -119,6 +126,7 @@ local function target(buf, address)
 end
 
 local function missing(buf, link)
+  if link.theorem then return false end
   local to = target(buf, link.address)
   if to.path then return vim.uv.fs_stat(to.path) == nil end
   return to.heading ~= nil and find_heading(buf, to.heading) == nil
@@ -129,6 +137,14 @@ function M.marks(buf, scan, add)
   for _, link in ipairs(M.list(buf, scan)) do
     if link.bare then
       add(link.row, link.col, false, { end_col = link.end_col, hl_group = "@markup.link.url.notedown_inline" })
+    end
+    if link.theorem then
+      add(link.row, link.col, true, {
+        end_col = link.end_col,
+        conceal = "",
+        virt_text = { { theorems.reference(link.theorem), "@markup.link.label.notedown_inline" } },
+        virt_text_pos = "inline",
+      })
     end
     if link.spaces then
       add(link.row, link.col, true, { end_col = link.text[1], conceal = "" })
@@ -162,14 +178,18 @@ end
 
 local function warn(text) vim.notify("notedown: " .. text, vim.log.levels.WARN) end
 
+local function go_to(row, opened)
+  if not opened then vim.cmd("normal! m'") end
+  vim.api.nvim_win_set_cursor(0, { row + 1, 0 })
+  vim.cmd("normal! zv")
+end
+
 -- Ctrl-o comes back from it, unless the note was just opened: then it goes back
 -- to the note before.
 local function go_to_heading(name, opened)
   local row = find_heading(0, name)
   if not row then return warn("no heading " .. name) end
-  if not opened then vim.cmd("normal! m'") end
-  vim.api.nvim_win_set_cursor(0, { row + 1, 0 })
-  vim.cmd("normal! zv")
+  go_to(row, opened)
 end
 
 -- Whether nvim can show the file as text.
@@ -206,6 +226,10 @@ function M.follow()
   local buf = vim.api.nvim_get_current_buf()
   local link = under_cursor(buf)
   if not link then return false end
+  if link.theorem then
+    go_to(link.theorem.first)
+    return true
+  end
   local to = target(buf, link.address)
   if to.url then
     local _, problem = vim.ui.open(to.url)

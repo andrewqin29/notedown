@@ -6,6 +6,7 @@
 --   markdown        headings, lists, checkboxes, quotes, ---, ==highlights==
 --   blocks          >> note / tip / important / warning / caution, >> python
 --                   and code in any language, >> latex, >> tikz, >> mermaid, >> boxed
+--   theorems        >> theorem / lemma / definition / proof ..., numbered
 --   justify         justified paragraphs, lines broken for the whole paragraph
 --   typography      dashes, curly quotes, fractions, © ® ™
 --   footnotes       [^label] numbered, and the section of them kept up to date

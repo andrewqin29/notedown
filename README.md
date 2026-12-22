@@ -10,6 +10,8 @@ Early development: expect changes.
 | Write                                            | Shows                                                       |
 | ------------------------------------------------ | ----------------------------------------------------------- |
 | `>> note` … `<<`                                 | a callout (also `tip`, `important`, `warning`, `caution`)   |
+| `>> theorem Name` … `<<`                         | a numbered block (below); `>> proof` … `<<`, a proof        |
+| `@name`                                          | that theorem's number, and a link to it                     |
 | `>> python` … `<<`                               | highlighted code, in any language (`js`, `rust`, `haskell`) |
 | `>> latex` … `<<`                                | typeset formulas, one per line                              |
 | `$\phi: G \to H$`                                | math in a line of text                                      |
@@ -32,9 +34,30 @@ Callouts can hold other blocks, callouts too: each `<<` closes the innermost
 block still open, so a formula in a note is `>> note`, its text, `>> latex`,
 the formula, `<<`, then `<<`.
 
+Theorem blocks are `theorem`, `lemma`, `corollary`, `proposition` and `definition`,
+with a name if you give one, and `example` and `proof`, without:
+
+```
+>> theorem Lagrange
+If $H \leq G$ then $|H|$ divides $|G|$.
+<<
+>> proof
+By @left-coset, the cosets of $H$ partition $G$.
+<<
+```
+
+One that starts right after another's `<<` is joined to it, as here; a blank line
+between them keeps them apart. All but examples and proofs are numbered, together,
+within each `##` section, by the numbers typed in the headings: 3.2.1, 3.2.2, … in
+`## 3.2 Lagrange's theorem`, and 1, 2, … in a note without them. `@left-coset` in the
+text shows as "Definition 3.0.1", and `Enter` on it goes there. The label is the
+name in lowercase, with dashes, or one of your own at the end of the first line:
+`>> theorem First isomorphism theorem @iso`. `@3.0.1` works the same, but stays that
+number when blocks added before it change the numbers; a name follows its theorem.
+
 With [blink.cmp](https://github.com/saghen/blink.cmp), typing `>>` offers the
 tags, and accepting one adds the `<<` after it. After `>> video` it offers `auto`,
-`loop` and `mute`.
+`loop` and `mute`, and after an `@`, the note's theorems.
 
 Paragraphs are justified, a breadcrumb at the top of the window shows the
 headings above the cursor, and the line under the cursor shows as typed. Images,
@@ -175,6 +198,7 @@ Polish:
 - [x] Inline code in callouts keeps its background
 - [x] No blank rows under an image whose text is wider than the window
 - [x] Paragraphs with inline math fill their lines, instead of wrapping early
+- [x] Saved images are kept under 20 MB, those shown longest ago deleted first
 
 Missing, from render-markdown.nvim:
 
@@ -185,9 +209,9 @@ Missing, from render-markdown.nvim:
 
 New:
 
-- [ ] Theorem blocks: `>> theorem Lagrange`, also `definition`, `lemma`, `proof`
-      (ending in ∎) and `example`, numbered, with references (`@lagrange`) that
-      show as "Theorem 3.2" and jump there
+- [x] Theorem blocks: `>> theorem Lagrange`, also `definition`, `lemma`, `proof`
+      (ending in □) and `example`, numbered, with references (`@lagrange`) that
+      show as "Theorem 3.2.1" and jump there
 - [ ] Folding of proofs and sections
 - [ ] Running code blocks, with the output under them
 - [ ] `:export` to PDF

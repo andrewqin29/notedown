@@ -83,7 +83,8 @@ local function spaces(n) return (" "):rep(math.max(0, n)) end
 -- take the first columns of the space before the image, on the innermost one's
 -- tint to the window's edge.
 function M.in_callouts(callouts, line)
-  local tint = callouts[#callouts].kind.bg
+  local kind = callouts[#callouts].kind
+  local tint = kind.text and { kind.bg, kind.text } or kind.bg
   local out = {}
   for _, callout in ipairs(callouts) do out[#out + 1] = { blocks.BAR .. " ", callout.kind.fg } end
   for i, chunk in ipairs(line) do
@@ -134,7 +135,7 @@ function M.marks(item, at)
   local hides = alone and at.wraps and item.type ~= "video" and ((at.fitting or 0) > 0 or at.before or at.after) and true or false
   if hides then in_line = false end
   local over = not in_line and (hides and at.fitting > 0 or not at.wraps and (not after or not one_line))
-  local offset = centered and center(at.width) or over and item.col or 0
+  local offset = centered and center(at.width) or over and (item.title and blocks.BAR_WIDTH * #at.callouts or item.col) or 0
   -- How many of its rows are over its lines, and the rest, below them.
   local covering = over and math.min(#rows, hides and at.fitting or #at.lines) or in_line and 1 or 0
   if hides and at.hidden and not stays then covering = math.min(#rows, at.typed) end

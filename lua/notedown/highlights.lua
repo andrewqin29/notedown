@@ -45,6 +45,10 @@ M.TINT = 0.12
 -- How much darker than its tint `code` in a callout is, on a light and a dark one.
 M.CODE_SHADE = { light = 0.1, dark = 0.6 }
 
+-- How much of a theorem's text color is mixed into its tint for the background of
+-- its first word: a gray, softer than the text.
+M.TAG_SHADE = 0.79
+
 local function blend(fg, bg, amount)
   local function channel(shift)
     local a, b = bit.band(bit.rshift(fg, shift), 0xff), bit.band(bit.rshift(bg, shift), 0xff)
@@ -75,8 +79,9 @@ function M.define()
   -- in the callout's color on it, and the tint as a text color, for the strip
   -- under the block; and `code` in it, on a darker shade of the tint.
   for _, kind in pairs(require("notedown.blocks").kinds) do
-    if kind.icon then
-      local fg = get(kind.color).fg or 0xffffff
+    if kind.bg then
+      local plain = is_light(normal.bg or 0) and 0 or 0xffffff
+      local fg = kind.color and get(kind.color).fg or plain
       local tint = blend(fg, normal.bg or 0, M.TINT)
       vim.api.nvim_set_hl(0, kind.bg, { bg = tint })
       vim.api.nvim_set_hl(0, kind.fg, { fg = fg, bg = tint })
@@ -85,6 +90,15 @@ function M.define()
         bg = blend(0, tint, is_light(tint) and M.CODE_SHADE.light or M.CODE_SHADE.dark) })
     end
   end
+
+  -- Theorem blocks: their text, and their title where it isn't an image.
+  local theorem = get("NotedownTheorem")
+  vim.api.nvim_set_hl(0, "NotedownTheoremText", { fg = theorem.fg })
+  vim.api.nvim_set_hl(0, "NotedownTheoremTitle", { fg = theorem.fg, bg = theorem.bg, bold = true, underline = true })
+
+  -- (reversed, as the tint would replace a background; and on the tint, which shows
+  -- around the image that goes over it)
+  vim.api.nvim_set_hl(0, "NotedownTheoremTag", { fg = blend(theorem.fg, theorem.bg, M.TAG_SHADE), bg = theorem.bg, bold = true, reverse = true })
 
   -- ==highlights==, bright yellow; --strikethroughs--; picture captions, dim and italic.
   vim.api.nvim_set_hl(0, "NotedownHighlight", { bg = "#ffd700", fg = "#000000" })
@@ -102,8 +116,8 @@ function M.define()
   vim.api.nvim_set_hl(0, "NotedownBoxBorder", { fg = normal.fg })
   -- A table's first row.
   vim.api.nvim_set_hl(0, "NotedownTableHead", { bold = true, default = true })
-  -- Typeset math is drawn in this color.
-  vim.api.nvim_set_hl(0, "NotedownMath", { fg = "#ffffff" })
+  -- Typeset math, and drawings, are in this color.
+  vim.api.nvim_set_hl(0, "NotedownMath", { fg = is_light(normal.bg or 0) and "#000000" or "#ffffff" })
 
   -- What markdown's parser finds, in the colors a colorscheme gives it in
   -- markdown: the note's language is a copy of markdown (queries.lua).

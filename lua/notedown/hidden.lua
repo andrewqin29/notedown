@@ -29,12 +29,17 @@ end
 --                  these are hidden
 --
 -- They go by the line before them that shows, or else the one after.
+--
+-- (By the line before, they're put at its end: after the ones of its own that a
+-- theorem's title has, which are at its start.)
+local LINE_END = 1e6
+
 function M.placer(at)
   return function(cursor)
     local out, lines, anchor = {}, { at.top }, nil
-    local function put(row, above)
+    local function put(row, above, col)
       if #lines > 0 then
-        out[#out + 1] = { row = row, col = 0, opts = { virt_lines = lines, virt_lines_above = above } }
+        out[#out + 1] = { row = row, col = col or 0, opts = { virt_lines = lines, virt_lines_above = above } }
       end
       lines = {}
     end
@@ -42,7 +47,7 @@ function M.placer(at)
       if at.hidden[row] and row ~= cursor then
         vim.list_extend(lines, at.lines[row])
       else
-        if anchor or not at.before or at.top then put(anchor or row, not anchor) else put(at.first - 1, false) end
+        if anchor or not at.before or at.top then put(anchor or row, not anchor) else put(at.first - 1, false, LINE_END) end
         anchor = row
       end
     end
@@ -50,7 +55,7 @@ function M.placer(at)
     if anchor then
       put(anchor, false)
     elseif at.before then
-      put(at.first - 1, false)
+      put(at.first - 1, false, LINE_END)
     else
       put(at.last + 1, true)
     end
@@ -71,7 +76,7 @@ function M.add(at, add)
   end
   for _, mark in ipairs(place()) do
     -- (with hidden lines, which line they're by depends on the cursor's)
-    add(mark.row, 0, any and { at.first, at.last } or false, mark.opts)
+    add(mark.row, mark.col, any and { at.first, at.last } or false, mark.opts)
   end
   if any then add(at.first, 0, { at.first, at.last }, {}, place) end
 end

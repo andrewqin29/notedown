@@ -1,7 +1,8 @@
 -- Completion of >> tags, in blink.cmp's popup if it's installed: after ">>" at
 -- the start of a line, the kinds of block and common languages. Accepting one
 -- adds the << that ends the block, unless it has one, with the cursor in
--- between. After ">> video", its words (auto, loop, mute).
+-- between. After ">> video", its words (auto, loop, mute). After an @, the labels of
+-- the note's theorems (theorems.lua).
 
 local blocks = require("notedown.blocks")
 
@@ -14,6 +15,13 @@ local TAGS = {
   { "important", "callout" },
   { "warning", "callout" },
   { "caution", "callout" },
+  { "theorem", "numbered" },
+  { "lemma", "numbered" },
+  { "corollary", "numbered" },
+  { "proposition", "numbered" },
+  { "definition", "numbered" },
+  { "example", "example" },
+  { "proof", "ends with □" },
   { "latex", "formulas" },
   { "tikz", "drawing" },
   { "mermaid", "diagram" },
@@ -36,15 +44,41 @@ local VIDEO_WORDS = {
 }
 
 -- LSP's numbers for these.
-local KEYWORD, SNIPPET = 14, 2
+local KEYWORD, REFERENCE, SNIPPET = 14, 18, 2
 
 -- Whether a block could start on the row: not in code, a fence, or the like.
 local function can_start(scan, row)
   if scan.fenced[row] then return false end
   for _, block in ipairs(scan.blocks) do
-    if not block.kind.icon and row > block.first and row < block.last then return false end
+    if not block.kind.bg and row > block.first and row < block.last then return false end
   end
   return true
+end
+
+-- The labels of the note's theorems, after an @ in its text.
+local function labels(buf, scan, row, col, before)
+  local typed = (" " .. before):match("[^%w@/\\._-]@([%w\128-\255._-]*)$")
+  if not typed or scan.verbatim[row] or scan.fenced[row] then return {} end
+  local theorems = require("notedown.theorems")
+  local items, seen = {}, {}
+  for i, block in ipairs(theorems.list(buf, scan)) do
+    -- (one without a name, or once a number is being typed, by its number)
+    local label = not typed:find("^%d") and block.label or block.number
+    if label and not seen[label] then
+      seen[label] = true
+      items[#items + 1] = {
+        label = "@" .. label,
+        labelDetails = { description = theorems.reference(block) },
+        kind = REFERENCE,
+        sortText = ("%03d"):format(i),
+        textEdit = {
+          newText = "@" .. label,
+          range = { start = { line = row, character = col - #typed - 1 }, ["end"] = { line = row, character = col } },
+        },
+      }
+    end
+  end
+  return items
 end
 
 -- What completes the text before the cursor, as LSP completion items, or none.
@@ -54,7 +88,8 @@ function M.items(buf, row, col)
   local before = (scan.lines[row + 1] or ""):sub(1, col)
   local start, space, typed = before:match("^>>()(%s*)([%w%+#_-]*)$")
   local words = not start and before:match("^>>%s*[vV][iI][dD][eE][oO]%s+(.*)$")
-  if not (start or words) or not can_start(scan, row) then return {} end
+  if not (start or words) then return labels(buf, scan, row, col, before) end
+  if not can_start(scan, row) then return {} end
 
   local list, from, prefix, suffix = {}, nil, "", ""
   if start then
@@ -90,7 +125,7 @@ end
 -- blink.cmp's side: a source.
 function M.new() return setmetatable({}, { __index = M }) end
 
-function M:get_trigger_characters() return { ">" } end
+function M:get_trigger_characters() return { ">", "@" } end
 
 function M:get_completions(context, callback)
   callback({

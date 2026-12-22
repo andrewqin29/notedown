@@ -134,6 +134,7 @@ function M.chunk(piece) return { piece[1], #piece[2] > 0 and piece[2] or nil } e
 function M.on_tint(kind, line)
   if not kind then return line end
   return vim.tbl_map(function(chunk)
+    if not chunk[2] then return { chunk[1], kind.text } end
     if type(chunk[2]) ~= "table" or not vim.list_contains(chunk[2], CODE) then return chunk end
     return { chunk[1], vim.list_extend(vim.list_slice(chunk[2]), { kind.shade }) }
   end, line)
@@ -148,12 +149,14 @@ function M.in_callouts(callouts, indent, lines)
   end, lines)
 end
 
--- By buffer: the images of math in it, { image, width, height }, and the rows
--- with math that isn't made yet, being far from the window.
-local used, far = {}, {}
+-- By buffer: the images of math in it, { image, width, height }, the rows
+-- with math that isn't made yet, being far from the window, and the color it's in.
+local used, far, colors = {}, {}, {}
+
+local function math_color() return vim.api.nvim_get_hl(0, { name = "NotedownMath", link = false }).fg or 0 end
 
 -- Before the buffer's marks are made again.
-function M.start(buf) used[buf], far[buf] = {}, {} end
+function M.start(buf) used[buf], far[buf], colors[buf] = {}, {}, math_color() end
 
 -- What gives the piece that shows math on the row, in a window with that many
 -- columns: nil while it's being made, after which again is called. Far from the
@@ -180,7 +183,7 @@ local results, count = {}, 0
 
 function M.remembered(buf, key, fn)
   local cell = terminal.cell()
-  key = table.concat({ cell.width, cell.height, key }, " ")
+  key = table.concat({ cell.width, cell.height, colors[buf], key }, " ")
   local images = used[buf]
   local kept = results[key] ~= nil
   for _, image in ipairs(kept and results[key].images or {}) do kept = kept and not store.gone(image[1]) end
@@ -199,8 +202,9 @@ end
 
 -- Called on every draw: send the images the terminal dropped again. Whether
 -- the marks are to be made again: math that wasn't made is near now, or its file is
--- gone.
+-- gone, or the colorscheme changed its color.
 function M.keep(buf, near)
+  if colors[buf] and colors[buf] ~= math_color() then return true end
   for _, image in ipairs(used[buf] or {}) do
     if store.gone(image[1]) then return true end
     if not image[1].sent and image[1].state == "ready" then store.show(image[1], image[2], image[3]) end
@@ -213,7 +217,7 @@ end
 
 vim.api.nvim_create_autocmd("BufWipeout", {
   group = vim.api.nvim_create_augroup("notedown.pieces", { clear = true }),
-  callback = function(ev) used[ev.buf], far[ev.buf] = nil, nil end,
+  callback = function(ev) used[ev.buf], far[ev.buf], colors[ev.buf] = nil, nil, nil end,
 })
 
 return M

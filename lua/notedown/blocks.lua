@@ -36,7 +36,7 @@
 --   \draw[->] (a) -- (b);
 --   <<
 --
--- shows the drawing, white where it sets no color, made with pdflatex like the
+-- shows the drawing, white (black on a light background) where it sets no color, made with pdflatex like the
 -- formulas. A block with its own \begin{tikzpicture} or \begin{tikzcd} is drawn
 -- as it is.
 --
@@ -61,7 +61,13 @@
 -- shows its lines in white inside a box drawn with line characters, as wide as
 -- the longest line, with a column of room either side.
 --
--- Callouts can hold other blocks, callouts too: each << closes the innermost
+--   >> theorem Lagrange
+--   The order of a subgroup divides the group's.
+--   <<
+--
+-- and lemma, corollary, proposition, definition, example and proof: theorems.lua.
+--
+-- Callouts, and those, can hold other blocks, callouts too: each << closes the innermost
 -- block still open, and a block inside a callout is drawn with the callout's
 -- bar and tint in front of it.
 --
@@ -83,15 +89,29 @@ local memo = require("notedown.memo")
 
 local M = {}
 
+local function theorem(word, size, rest)
+  return vim.tbl_extend("error", { theorem = word, size = size, fg = "NotedownTheorem", bg = "NotedownTheoremBg",
+    edge = "NotedownTheoremEdge", shade = "NotedownTheoremCode", text = "NotedownTheoremText" }, rest)
+end
+
 -- Each kind of block. Callouts have an icon and title, and are drawn in
 -- their color (a diagnostic color) on a tint of it (highlights.lua defines
--- fg, bg, edge, the tint as a text color, and shade, for `code` in it).
+-- fg, bg, edge, the tint as a text color, and shade, for `code` in it). Theorem
+-- blocks have a word that starts their title in place of those, are in white, or
+-- black on a light background, and have the title's size, of the text's.
 M.kinds = {
   note      = { icon = "󰋽", title = "Note",      color = "DiagnosticInfo",  fg = "NotedownNote",      bg = "NotedownNoteBg", edge = "NotedownNoteEdge", shade = "NotedownNoteCode" },
   tip       = { icon = "󰌶", title = "Tip",       color = "DiagnosticOk",    fg = "NotedownTip",       bg = "NotedownTipBg", edge = "NotedownTipEdge", shade = "NotedownTipCode" },
   important = { icon = "󰅾", title = "Important", color = "DiagnosticHint",  fg = "NotedownImportant", bg = "NotedownImportantBg", edge = "NotedownImportantEdge", shade = "NotedownImportantCode" },
   warning   = { icon = "󰀪", title = "Warning",   color = "DiagnosticWarn",  fg = "NotedownWarning",   bg = "NotedownWarningBg", edge = "NotedownWarningEdge", shade = "NotedownWarningCode" },
   caution   = { icon = "󰳦", title = "Caution",   color = "DiagnosticError", fg = "NotedownCaution",   bg = "NotedownCautionBg", edge = "NotedownCautionEdge", shade = "NotedownCautionCode" },
+  theorem     = theorem("Theorem", 1.25, { numbered = true }),
+  lemma       = theorem("Lemma", 1, { numbered = true }),
+  corollary   = theorem("Corollary", 1, { numbered = true }),
+  proposition = theorem("Proposition", 1, { numbered = true }),
+  definition  = theorem("Definition", 1, { numbered = true }),
+  example     = theorem("Example", 1, {}),
+  proof       = theorem("Proof", 1, { proof = true }),
   latex     = { math = true },
   tikz      = { chart = "tikz" },
   mermaid   = { chart = "mermaid" },
@@ -252,7 +272,7 @@ function M.scan(buf)
         open.last = row
         scan.blocks[#scan.blocks + 1] = open
         stack[#stack] = nil
-      elseif open.kind.icon then
+      elseif open.kind.bg then
         local kind, title = block_start(line)
         if kind then
           local parents = vim.list_extend(vim.list_slice(open.parents), { open })
@@ -270,7 +290,7 @@ function M.scan(buf)
   local outer_first = vim.list_slice(scan.blocks)
   table.sort(outer_first, function(a, b) return #a.parents < #b.parents end)
   for _, block in ipairs(outer_first) do
-    local markdown = block.kind.icon ~= nil or block.kind.box
+    local markdown = block.kind.bg ~= nil or block.kind.box
     for row = block.first, block.last do
       scan.block[row] = true
       local inside = row > block.first and row < block.last
@@ -304,7 +324,7 @@ function M.closed(buf, at)
       stack[#stack] = nil
     elseif (not open or open.holds) and not scan.fenced[row] then
       local kind = block_start(line)
-      if kind then stack[#stack + 1] = { holds = kind.icon ~= nil } end
+      if kind then stack[#stack + 1] = { holds = kind.bg ~= nil } end
     end
   end
   for _, block in ipairs(stack) do
@@ -323,7 +343,7 @@ end
 function M.callouts(scan, row)
   local list = {}
   for _, block in ipairs(scan.blocks) do
-    if block.kind.icon and row > block.first and row < block.last then list[#list + 1] = block end
+    if block.kind.bg and row > block.first and row < block.last then list[#list + 1] = block end
   end
   table.sort(list, function(a, b) return #a.parents < #b.parents end)
   return list
@@ -421,6 +441,7 @@ end)
 function M.marks(buf, scan, add)
   local lines = scan.lines
   set_list_pattern(buf, scan)
+  require("notedown.theorems").list(buf, scan)
 
   for _, block in ipairs(scan.blocks) do
     local kind = block.kind
@@ -487,14 +508,17 @@ function M.marks(buf, scan, add)
       -- The diagram, video or typeset formulas go over the block (images/);
       -- without images the source just shows.
     else
-      local title = block.title ~= "" and block.title or kind.title
+      local title = { { (kind.icon or "") .. " " .. (block.title ~= "" and block.title or kind.title or ""), kind.fg } }
+      if kind.theorem then
+        title = { { " " .. block.tag .. " ", "NotedownTheoremTag" }, { " ", hl }, { block.rest, "NotedownTheoremTitle" } }
+      end
       -- The bar and title in the kind's color on its tint, which is behind the
       -- whole block: the title line and every line in it, wrapped ones too.
       -- A callout in a callout draws its tint over the outer one's, and its bar
       -- after the outer one's bar.
       local hl = kind.fg
       local depth = #block.parents
-      for row = block.first, block.last - 1 do
+      for row = block.first, block.followed and block.last or block.last - 1 do
         add(row, 0, false, { line_hl_group = kind.bg, priority = 100 + depth })
       end
 
@@ -507,9 +531,15 @@ function M.marks(buf, scan, add)
       add(block.first, 2, true, {
         end_col = #lines[block.first + 1],
         conceal = "",
-        virt_text = { { kind.icon .. " " .. title, hl } },
+        virt_text = title,
         virt_text_pos = "inline",
       })
+      if block.number then
+        add(block.first, 0, true, {
+          virt_text = { { "(" .. block.number .. ") ", hl } },
+          virt_text_pos = "right_align",
+        })
+      end
 
       -- Every line in between: a bar pushes the text over, and a second bar
       -- where the first is repeats on each wrapped line, which starts after
@@ -529,6 +559,11 @@ function M.marks(buf, scan, add)
           virt_text_win_col = M.BAR_WIDTH * depth,
           virt_text_repeat_linebreak = true,
         })
+        if kind.text and #lines[row + 1] > 0 then
+          -- (under any color the text has, but over a quote's, which
+          -- markdown's parser takes it for)
+          add(row, 0, false, { end_col = #lines[row + 1], hl_group = kind.text, priority = 95 })
+        end
       end
 
       -- Text sits low in its row, so a tint ending right under the last line

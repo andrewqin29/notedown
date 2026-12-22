@@ -166,7 +166,7 @@ local function beside(scan, item)
   local function blank(row) return row >= 0 and scan.lines[row + 1] ~= nil and not scan.lines[row + 1]:find("%S") end
   local before = blank(item.first - 1)
   for _, block in ipairs(before and {} or scan.blocks) do
-    before = before or block.first == item.first - 1 and block.kind.icon ~= nil
+    before = before or block.first == item.first - 1 and block.kind.bg ~= nil and not block.kind.theorem
   end
   return before, blank(item.last + 1)
 end
@@ -273,6 +273,7 @@ function M.draw(buf, win)
     if not drawn and hidden and being_edited(item) then return end
     local lines = vim.list_slice(scan.lines, item.first + 1, item.last + 1)
     local callouts = blocks.callouts(scan, item.first)
+    if item.title then callouts[#callouts + 1] = item.title end
     -- All that its image and marks depend on, but for which rows it's on. (And
     -- a picture's file, looked at again when the cursor goes on or off it.)
     local before, after = beside(scan, item)
