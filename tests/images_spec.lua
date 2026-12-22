@@ -198,6 +198,27 @@ t.test("a picture is sent and placed once, however often it's shown", function()
   end)
 end)
 
+t.test("each size of an image has its own number, by which the terminal tells them apart", function()
+  with_terminal(function(sent)
+    local image = store.get({ kind = "picture", path = PICTURE }, 80)
+    local big, small = store.show(image, 20, 10), store.show(image, 1, 1)
+    t.ok(vim.api.nvim_get_hl(0, { name = big }).fg ~= vim.api.nvim_get_hl(0, { name = small }).fg, "told apart")
+    t.eq({ store.show(image, 20, 10), count(sent, "a=t") }, { big, 2 }, "each sent once")
+    t.eq({ store.sent(image, 20, 10), store.sent(image, 3, 3) }, { true, false })
+    -- The one shown longest ago goes when there are too many.
+    local limit = store.LIMIT
+    store.LIMIT = image.bytes * 2
+    store.show(image, 5, 5)
+    store.LIMIT = limit
+    t.eq({ store.sent(image, 1, 1), store.sent(image, 20, 10), store.sent(image, 5, 5) }, { false, true, true })
+    -- A video's frames go to one number, whatever its size.
+    local video = { state = "ready", id = 77, ids = {}, file = PICTURE, bytes = 4 }
+    t.eq({ store.show(video, 20, 10), store.show(video, 5, 5) }, { "NotedownImage_77", "NotedownImage_77" })
+    t.eq({ store.sent(video, 20, 10), store.sent(video, 5, 5), count(sent, "a=t.*i=77"), count(sent, "a=p.*i=77") },
+      { false, true, 1, 2 })
+  end)
+end)
+
 t.test("a picture goes when its text does, or rendering is off", function()
   with_terminal(function()
     local buf = t.open({ "![one](" .. PICTURE .. ")", "" })

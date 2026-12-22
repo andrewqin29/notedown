@@ -15,8 +15,8 @@ local function with_math(fn, making)
   terminal.supported = function() return true end
   terminal.write = function() end
   local cell = terminal.cell()
-  local image = { id = 9000, kind = "inline", state = making and "making" or "ready", width = 6 * cell.width,
-    height = cell.height, sent = {}, bytes = 0, file = PICTURE }
+  local image = { ids = {}, kind = "inline", state = making and "making" or "ready", width = 6 * cell.width,
+    height = cell.height, bytes = 0, file = PICTURE }
   local function pretend(real)
     return function(source, ...)
       if source.kind == "inline" then return image end

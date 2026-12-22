@@ -216,8 +216,10 @@ function M.marks(item, at)
     add(item.first, item.col, whole)
   end
   if item.block then
-    -- The >> isn't under the image, which is centered: cover it.
-    add(item.first, 0, { virt_text = { { "  " } }, virt_text_pos = "overlay", hl_mode = "combine",
+    -- The >> isn't under the image, which is centered: cover it, but not the image,
+    -- if it's as wide as the window.
+    local room = #at.callouts > 0 and 2 or math.min(2, offset)
+    add(item.first, 0, { virt_text = { { spaces(room) } }, virt_text_pos = "overlay", hl_mode = "combine",
       priority = PRIORITY + 1 })
   end
   return marks, hides

@@ -207,7 +207,7 @@ function M.keep(buf, near)
   if colors[buf] and colors[buf] ~= math_color() then return true end
   for _, image in ipairs(used[buf] or {}) do
     if store.gone(image[1]) then return true end
-    if not image[1].sent and image[1].state == "ready" then store.show(image[1], image[2], image[3]) end
+    if image[1].state == "ready" and not store.sent(unpack(image)) then store.show(unpack(image)) end
   end
   for row in pairs(far[buf] or {}) do
     if near(row) then return true end

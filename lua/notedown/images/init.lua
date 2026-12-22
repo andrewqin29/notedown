@@ -187,6 +187,7 @@ local function put(buf, item, drawn, lines, callouts, size, before_shows, after_
   local before, after = layout.around(item, lines)
   local max_width, max_height = limits(item, size, bars)
   local width, height = store.size(drawn.image, max_width, max_height, #lines == 1 and (before or after))
+  drawn.size = { width, height }
   local marks, hides = layout.marks(item, {
     lines = lines,
     width = width,
@@ -241,7 +242,9 @@ local function put_problem(buf, item, drawn, callouts, size)
 end
 
 -- Whether the terminal has what's drawn, if it's an image.
-local function there(drawn) return drawn.image.sent or drawn.image.state == "failed" end
+local function there(drawn)
+  return drawn.image.state == "failed" or drawn.size and store.sent(drawn.image, unpack(drawn.size))
+end
 
 -- Draw the buffer's images, shown in win: the ones not drawn yet, or drawn for
 -- a different text, window, or place of the cursor.

@@ -1,6 +1,8 @@
 -- The images of this session: each one's PNG (convert.lua), its size, and
 -- whether the terminal has it. An image shown in several places is one image,
--- sent once.
+-- sent once for each size it's shown at: a placement's number would tell the sizes
+-- apart, but nvim only gives the terminal the color that holds it (that of an
+-- underline) for text that's underlined.
 
 local cache = require("notedown.images.cache")
 local convert = require("notedown.images.convert")
@@ -19,10 +21,11 @@ M.LIMIT = 200 * 1024 * 1024
 local pid = vim.fn.getpid()
 local BASE = bit.lshift(bit.band(bit.bxor(pid, bit.rshift(pid, 5), bit.rshift(pid, 10)), 0x3ff), 14) + 8192
 
--- By key (convert.lua): { id, file, kind, state, width, height, pixels, bytes, sent, used,
--- waiting, problem }. state is "making", "ready" or "failed", with why in problem; width and height are in
--- the screen's pixels, and pixels its own; sent, once the terminal has it, its placements by
--- number; used, when it was last shown; waiting, what to call once it's made.
+-- By key (convert.lua): { id, ids, file, kind, state, width, height, pixels, bytes, sent,
+-- waiting, problem }. id is a video's number, the same at any size, for its frames to go
+-- to; ids, others' by size. state is "making", "ready" or "failed", with why in problem; width and height are in
+-- the screen's pixels, and pixels its own; sent, once the terminal has it, when each size
+-- it has was last shown; waiting, what to call once it's made.
 local images = {}
 local count, clock, sent_bytes = 0, 0, 0
 
@@ -64,6 +67,11 @@ local function measure(image)
   image.bytes = width * height * 4
 end
 
+local function next_id()
+  count = count + 1
+  return BASE + count % 8192
+end
+
 -- Whether the image's file was deleted (cache.lua) and the terminal doesn't have it
 -- either: it has to be made again.
 function M.gone(image) return image.state == "ready" and not image.sent and not vim.uv.fs_stat(image.file) end
@@ -74,8 +82,8 @@ function M.get(source, columns, made)
   local file, key, make = convert.png(source, columns)
   local image = images[key]
   if not image or M.gone(image) then
-    count = count + 1
-    image = { id = BASE + count % 8192, file = file, kind = source.kind, state = "making", used = 0, waiting = {} }
+    image = { ids = {}, file = file, kind = source.kind, state = "making", waiting = {} }
+    if source.kind == "video" then image.id = next_id() end
     images[key] = image
     if make then
       make(function(ok, problem)
@@ -124,47 +132,71 @@ function M.size(image, max_width, max_height, inline)
   return width, height
 end
 
-local function drop(image)
-  terminal.delete(image.id)
-  image.sent = nil
+-- A size, in cells, as one number.
+local function size_number(width, height) return width * 512 + height end
+
+local function drop(image, number)
+  terminal.delete(image.id or image.ids[number])
+  image.sent[number] = nil
+  if next(image.sent) == nil then image.sent = nil end
   sent_bytes = sent_bytes - image.bytes
 end
 
-local function make_room(for_image)
+-- Those shown longest ago go, but not the one just sent.
+local function make_room(for_image, for_number)
   while sent_bytes > M.LIMIT do
-    local oldest
+    local oldest, number, used
     for _, image in pairs(images) do
-      if image.sent and image ~= for_image and (not oldest or image.used < oldest.used) then oldest = image end
+      for n, at in pairs(image.sent or {}) do
+        if not (image == for_image and n == for_number) and (not used or at < used) then
+          oldest, number, used = image, n, at
+        end
+      end
     end
     if not oldest then return end
-    drop(oldest)
+    drop(oldest, number)
   end
+end
+
+-- Whether the terminal has the image at that size.
+function M.sent(image, width, height)
+  return image.sent ~= nil and image.sent[size_number(width, height)] ~= nil
 end
 
 local groups = {} -- highlight groups by name
 
 -- Have the terminal show the image at that size, in cells. The highlight
--- group its placeholders need, whose colors say which image and placement
--- they are.
+-- group its placeholders need, whose color says which image they are.
 function M.show(image, width, height)
   clock = clock + 1
-  image.used = clock
   cache.used(image.file)
-  if not image.sent then
-    terminal.send(image.id, image.file)
-    image.sent = {}
-    sent_bytes = sent_bytes + image.bytes
-    make_room(image)
+  local number = size_number(width, height)
+  image.ids[number] = image.id or image.ids[number] or next_id()
+  local id = image.ids[number]
+  if not M.sent(image, width, height) then
+    if image.id and image.sent then
+      -- (a video is at one size, the last: its frames stay)
+      terminal.unplace(id)
+      for other in pairs(image.sent) do image.sent[other] = nil end
+    elseif image.sent and not vim.uv.fs_stat(image.file) then
+      -- (made again on the next draw: M.gone)
+      for other in pairs(vim.deepcopy(image.sent)) do drop(image, other) end
+    else
+      terminal.send(id, image.file)
+      image.sent = image.sent or {}
+      sent_bytes = sent_bytes + image.bytes
+    end
+    if image.sent then
+      terminal.place(id, 1, width, height)
+      image.sent[number] = clock
+      make_room(image, number)
+    end
+  else
+    image.sent[number] = clock
   end
-  -- One placement for each size it's shown at, numbered by the size.
-  local number = width * 512 + height
-  if not image.sent[number] then
-    terminal.place(image.id, number, width, height)
-    image.sent[number] = true
-  end
-  local group = ("NotedownImage_%d_%d"):format(image.id, number)
+  local group = "NotedownImage_" .. id
   if not groups[group] then
-    groups[group] = { fg = image.id, sp = number, bg = "NONE", nocombine = true }
+    groups[group] = { fg = id, bg = "NONE", nocombine = true }
     vim.api.nvim_set_hl(0, group, groups[group])
   end
   return group
@@ -191,7 +223,7 @@ end
 
 function M.clear()
   for _, image in pairs(images) do
-    if image.sent then drop(image) end
+    for number in pairs(vim.deepcopy(image.sent or {})) do drop(image, number) end
   end
 end
 

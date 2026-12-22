@@ -2,7 +2,7 @@
 -- (https://sw.kovidgoyal.net/kitty/graphics-protocol), as Ghostty and kitty
 -- have it. An image is sent once, under a number; a placement gives it a size
 -- in cells; and text made of placeholder characters, colored with the image's
--- and the placement's numbers, shows it (layout.lua). As text, it scrolls and
+-- number, shows it (layout.lua). As text, it scrolls and
 -- is cut off at a window's edge like any other.
 --
 -- Works through tmux, and over ssh, where the image is sent rather than the
@@ -140,6 +140,9 @@ end
 
 -- Show that frame of the image, and stay on it.
 function M.show_frame(id, number) message(("a=a,i=%d,s=1,c=%d"):format(id, number)) end
+
+-- Take away the image's placements, but keep it.
+function M.unplace(id) message(("a=d,d=i,i=%d"):format(id)) end
 
 -- Forget the image and its placements.
 function M.delete(id) message(("a=d,d=I,i=%d"):format(id)) end
