@@ -250,6 +250,24 @@ t.test("breadcrumb: a long title of wide characters is cut short", function()
   vim.o.columns = 80
 end)
 
+t.test("setwidth: stays when :q is refused", function()
+  vim.o.columns = 160
+  local hidden = vim.o.hidden
+  vim.o.hidden = false
+  t.open({ "text" })
+  vim.cmd("Setwidth 100")
+  t.settle()
+  local windows = #vim.api.nvim_list_wins()
+  vim.api.nvim_buf_set_lines(0, 0, 1, false, { "changed" })
+  pcall(vim.cmd, "quit")
+  t.settle()
+  t.eq(#vim.api.nvim_list_wins(), windows)
+  vim.bo.modified = false
+  vim.cmd("Setwidth 0")
+  vim.o.hidden, vim.o.columns = hidden, 80
+  t.settle()
+end)
+
 t.test("command-line abbreviations are put in full on Enter", function()
   vim.cmd("cabbrev hi let g:hi_ran = 1")
   t.keys(":hi<CR>")

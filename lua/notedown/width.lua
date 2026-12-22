@@ -150,6 +150,7 @@ function M.setup()
         busy = true
         close_pads()
         busy = false
+        later() -- (back, if the note stays: it has changes that aren't saved)
       end
     end,
   })
