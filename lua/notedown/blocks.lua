@@ -67,7 +67,22 @@
 --
 -- and lemma, corollary, proposition, definition, example and proof: theorems.lua.
 --
--- Callouts, and those, can hold other blocks, callouts too: each << closes the innermost
+--   >> title
+--   Abstract Algebra
+--   <<
+--
+-- shows its lines as the note's title, larger than a # heading and centered, in a
+-- color of its own: an image, like a heading. ">> title boxed", or ">> boxed title",
+-- puts it in a box. ">> subtitle" is the same, smaller, on its own or in a title:
+--
+--   >> title
+--   Abstract Algebra
+--   >> subtitle
+--   Fall 2026
+--   <<
+--   <<
+--
+-- Callouts, and theorems, can hold other blocks, callouts too: each << closes the innermost
 -- block still open, and a block inside a callout is drawn with the callout's
 -- bar and tint in front of it.
 --
@@ -117,7 +132,21 @@ M.kinds = {
   mermaid   = { chart = "mermaid" },
   video     = { video = true },
   boxed     = { box = true },
+  title     = { banner = 2.25 }, -- its size, of the text's
+  subtitle  = { banner = 1.5 },
 }
+
+-- Tags that go together, in any order: by their names in alphabetical order.
+local TOGETHER = {
+  ["boxed title"] = { banner = M.kinds.title.banner, boxed = true },
+  ["boxed subtitle"] = { banner = M.kinds.subtitle.banner, boxed = true },
+}
+
+-- Whether a block of a kind can have one of the other in it: callouts any, and a
+-- title a smaller one.
+function M.holds(kind, inner)
+  return kind.bg ~= nil or (kind.banner and inner.banner and inner.banner < kind.banner) or false
+end
 
 -- Code blocks: ">> python" ... "<<" shows the code highlighted, like a ```python
 -- block. The tag is a language's name in nvim (its filetype), or the ending of
@@ -225,7 +254,8 @@ end
 --   lines     the buffer's lines
 --   blocks    each block as { first, last, kind, title, parents }, rows
 --             from 0, inner blocks before the ones around them; parents are
---             the callouts around it, outermost first
+--             the callouts around it, outermost first. A title has inner, the
+--             subtitles in it, and they have within, the title
 --   block     rows of a block, its >> and << lines included
 --   verbatim  rows that aren't markdown: a block's >> and << lines, and the
 --             lines of code, latex, tikz, mermaid and video blocks
@@ -237,14 +267,21 @@ end
 --   fenced    rows of ``` and ~~~ fences, delimiters included
 --
 -- A block shows only once its << is there, and not inside a fence. Inside a
--- callout a ">> x" line starts a block in it; inside any other block only its
--- << counts, so code can contain ">> x" and ``` lines.
+-- callout a ">> x" line starts a block in it, and inside a title a ">> subtitle"
+-- one; inside any other block only its << counts, so code can contain ">> x" and ``` lines.
 local scans = {}
 
 -- The kind and title of a block the line starts, if it does.
 local function block_start(line)
   local tag, title = line:match("^>>%s*([%w%+#_-]+)%s*(.-)%s*$")
-  local kind = tag and kind_for(tag:lower())
+  if not tag then return nil end
+  if title ~= "" then
+    local tags = vim.split((tag .. " " .. title):lower(), "%s+")
+    table.sort(tags)
+    local both = TOGETHER[table.concat(tags, " ")]
+    if both then return both, "" end
+  end
+  local kind = kind_for(tag:lower())
   if kind then return kind, title end
 end
 
@@ -272,11 +309,19 @@ function M.scan(buf)
         open.last = row
         scan.blocks[#scan.blocks + 1] = open
         stack[#stack] = nil
-      elseif open.kind.bg then
+      elseif open.kind.bg or open.kind.banner then
         local kind, title = block_start(line)
-        if kind then
-          local parents = vim.list_extend(vim.list_slice(open.parents), { open })
-          stack[#stack + 1] = { first = row, kind = kind, title = title, parents = parents }
+        if kind and M.holds(open.kind, kind) then
+          local parents = vim.list_slice(open.parents)
+          local block = { first = row, kind = kind, title = title, parents = parents }
+          if open.kind.bg then
+            parents[#parents + 1] = open
+          else
+            block.within = open
+            open.inner = open.inner or {}
+            table.insert(open.inner, block)
+          end
+          stack[#stack + 1] = block
         end
       end
     elseif fence then
@@ -313,18 +358,18 @@ end
 -- so would the callouts around it).
 function M.closed(buf, at)
   local scan = M.scan(buf)
-  local stack = {} -- of the blocks open: whether others can be in them, and if it's this one or around it
+  local stack = {} -- of the blocks open: their kinds, and if it's this one or around it
   for i, line in ipairs(scan.lines) do
     local row = i - 1
     local open = stack[#stack]
     if row == at then
       for _, block in ipairs(stack) do block.ours = true end
-      stack[#stack + 1] = { holds = true, ours = true }
+      stack[#stack + 1] = { kind = { bg = "any" }, ours = true }
     elseif open and line:match("^<<%s*$") then
       stack[#stack] = nil
-    elseif (not open or open.holds) and not scan.fenced[row] then
+    elseif not scan.fenced[row] then
       local kind = block_start(line)
-      if kind then stack[#stack + 1] = { holds = kind.bg ~= nil } end
+      if kind and (not open or M.holds(open.kind, kind)) then stack[#stack + 1] = { kind = kind } end
     end
   end
   for _, block in ipairs(stack) do
@@ -504,6 +549,14 @@ function M.marks(buf, scan, add)
         virt_text_pos = "overlay",
         hl_mode = "combine",
       })
+    elseif kind.banner then
+      -- The title goes over the block (images/); without images its text shows.
+      -- (A subtitle's >> and << lines look like the title's.)
+      local markers = {}
+      for _, inner in ipairs(block.inner or {}) do markers[inner.first], markers[inner.last] = true, true end
+      for row = block.first + 1, block.last - 1 do
+        if not markers[row] then add(row, 0, false, { end_col = #lines[row + 1], hl_group = "NotedownTitle" }) end
+      end
     elseif kind.chart or kind.math or kind.video then
       -- The diagram, video or typeset formulas go over the block (images/);
       -- without images the source just shows.

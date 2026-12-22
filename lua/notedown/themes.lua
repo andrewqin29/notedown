@@ -21,8 +21,8 @@ local ORDER = { "winter", "spring", "summer", "autumn", "paper", "sepia", "nord"
 -- through the list doesn't make each one's.
 local SETTLE = 200
 
-local COLORS = { "bg", "fg", "strong", "dim", "link", "note", "tip", "important", "warning", "caution", "highlight",
-  "code", "selection" }
+local COLORS = { "bg", "fg", "title", "strong", "dim", "link", "note", "tip", "important", "warning", "caution",
+  "highlight", "code", "selection" }
 
 -- The one on.
 M.current = DEFAULT

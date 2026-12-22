@@ -5,6 +5,7 @@ return {
   fg = "#e4e2d4",
   strong = "#fbfaf0",
   dim = "#8f927c",
+  title = "#f08fb3",
   headings = { "#b5e0a6", "#dcc29c", "#f4b8cb", "#a8dcc4", "#cdb9ea", "#f3dd9b" },
   link = "#a8dcc4",
   note = "#a9cfe8",

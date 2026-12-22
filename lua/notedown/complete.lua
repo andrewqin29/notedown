@@ -1,7 +1,9 @@
 -- Completion of >> tags, in blink.cmp's popup if it's installed: after ">>" at
 -- the start of a line, the kinds of block and common languages. Accepting one
 -- adds the << that ends the block, unless it has one, with the cursor in
--- between. After ">> video", its words (auto, loop, mute). After an @, the labels of
+-- between. After ">> video", its words (auto, loop, mute),
+-- and after ">> title" or ">> subtitle", boxed, or the other way around. In a title,
+-- only a subtitle. After an @, the labels of
 -- the note's theorems (theorems.lua).
 
 local blocks = require("notedown.blocks")
@@ -15,6 +17,8 @@ local TAGS = {
   { "important", "callout" },
   { "warning", "callout" },
   { "caution", "callout" },
+  { "title", "large, centered" },
+  { "subtitle", "smaller, also in a title" },
   { "theorem", "numbered" },
   { "lemma", "numbered" },
   { "corollary", "numbered" },
@@ -43,14 +47,25 @@ local VIDEO_WORDS = {
   { "mute", "without its sound" },
 }
 
+-- The words that can come after a tag.
+local WORDS = {
+  video = VIDEO_WORDS,
+  title = { { "boxed", "in a box" } },
+  subtitle = { { "boxed", "in a box" } },
+  boxed = { { "title", "large, centered" }, { "subtitle", "smaller, also in a title" } },
+}
+
 -- LSP's numbers for these.
 local KEYWORD, REFERENCE, SNIPPET = 14, 18, 2
 
--- Whether a block could start on the row: not in code, a fence, or the like.
-local function can_start(scan, row)
+-- Whether a block with the tag could start on the row: not in code, a fence, or the like.
+local function can_start(scan, row, tag)
   if scan.fenced[row] then return false end
   for _, block in ipairs(scan.blocks) do
-    if not block.kind.bg and row > block.first and row < block.last then return false end
+    if row > block.first and row < block.last then
+      -- (the innermost, which comes first)
+      return blocks.holds(block.kind, blocks.kinds[tag] or {})
+    end
   end
   return true
 end
@@ -87,21 +102,27 @@ function M.items(buf, row, col)
   local scan = blocks.scan(buf)
   local before = (scan.lines[row + 1] or ""):sub(1, col)
   local start, space, typed = before:match("^>>()(%s*)([%w%+#_-]*)$")
-  local words = not start and before:match("^>>%s*[vV][iI][dD][eE][oO]%s+(.*)$")
+  local tag, words = before:match("^>>%s*(%a+)%s+(.*)$")
+  local offered = tag and WORDS[tag:lower()]
+  if start or not offered then words = nil end
   if not (start or words) then return labels(buf, scan, row, col, before) end
-  if not can_start(scan, row) then return {} end
 
   local list, from, prefix, suffix = {}, nil, "", ""
   if start then
-    list, from = TAGS, start - 1 + #space
+    list = vim.tbl_filter(function(entry) return can_start(scan, row, entry[1]) end, TAGS)
+    from = start - 1 + #space
     if space == "" then prefix = " " end
     if not blocks.closed(buf, row) then suffix = "\n$0\n<<" end
   else
     typed = words:match("%S*$")
     from = col - #typed
     local used = " " .. scan.lines[row + 1]:lower() .. " "
-    for _, word in ipairs(VIDEO_WORDS) do
-      if not used:find(" " .. word[1] .. " ", 1, true) then list[#list + 1] = word end
+    for _, word in ipairs(offered) do
+      -- (a video's words go together; of the others there's one)
+      local fits = tag:lower() == "video" or words == typed
+      local block = blocks.kinds[word[1]] and word[1] or tag:lower()
+      if tag:lower() ~= "boxed" and word[1] == "boxed" then block = tag:lower() end
+      if fits and can_start(scan, row, block) and not used:find(" " .. word[1] .. " ", 1, true) then list[#list + 1] = word end
     end
   end
 

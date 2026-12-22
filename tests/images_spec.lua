@@ -232,3 +232,64 @@ t.test("images are left to notedown by snacks.nvim", function()
   t.open({ "text" })
   t.eq(vim.b.snacks_image_attached, true)
 end)
+
+t.test("a boxed title, its tags in either order", function()
+  local function sources(first)
+    local buf = t.open({ first, "Notes", "<<" })
+    return vim.tbl_map(function(item) return { item.source.kind, item.source.text, item.source.boxed or false } end, find.items(buf))
+  end
+  t.eq(sources(">> title boxed"), { { "banner", "Notes", true } })
+  t.eq(sources(">> boxed title"), { { "banner", "Notes", true } })
+  t.eq(sources(">> Boxed  TITLE"), { { "banner", "Notes", true } })
+  t.eq(sources(">> title"), { { "banner", "Notes", false } })
+  t.eq(sources(">> boxed"), {})
+  t.eq(sources(">> note boxed title"), {}, "a callout's own title")
+end)
+
+t.test("a subtitle is part of the title it's in, or on its own", function()
+  local function source(lines)
+    local items = find.items(t.open(lines))
+    t.eq(#items, 1, "one image")
+    return items[1].source, items[1].first, items[1].last
+  end
+  local title, first, last = source({ ">> title boxed", "Groups", ">> subtitle ", "Fall", "<<", "End", "<<" })
+  t.eq({ first, last, title.boxed, title.text }, { 0, 6, true, "Groups\nFall\nEnd" })
+  t.eq({ title.parts[1], title.parts[2].parts, title.parts[3] }, { "Groups", { "Fall" }, "End" })
+  t.ok(title.scale > title.parts[2].scale and not title.parts[2].boxed, "smaller")
+  t.ok(source({ ">> title", "A", "B", "<<" }).id ~= source({ ">> title", "A", ">> subtitle", "B", "<<", "<<" }).id, "told apart")
+  t.eq(source({ ">> boxed subtitle", "Fall", "<<" }), source({ ">> subtitle boxed", "Fall", "<<" }))
+  t.eq(source({ ">> note", ">> title", "A", ">> subtitle", "B", "<<", "<<", "<<" }).text, "A\nB", "in a callout")
+  t.eq(source({ ">> title", "A", ">> python", "<<" }).text, "A\n>> python", "holds nothing else")
+end)
+
+t.test("a title is an image of its lines, larger than a heading, whole cells and centered", function()
+  t.eq(found({ ">> title", "Ma 5a *Notes*", "", "on $G$", "<<", ">> title", "", "<<" }), { "math 0-4 Ma 5a Notes\non $G$" })
+  local convert, cache = require("notedown.images.convert"), require("notedown.images.cache")
+  local cell, dir = terminal.cell(), cache.DIR
+  cache.DIR = vim.fn.tempname()
+  local function height(lines)
+    local source = find.items(t.open(lines))[1].source
+    local path, _, make = convert.png(source, 80)
+    local done
+    make(function(ok) done = ok and "made" or "failed" end)
+    for _ = 1, 100 do
+      if done then break end
+      t.wait(50)
+    end
+    t.eq(done, "made")
+    local file = assert(io.open(path, "rb"))
+    local data = file:read(24)
+    file:close()
+    return data:byte(23) * 256 + data:byte(24)
+  end
+  local one, two = height({ ">> title", "Notes", "<<" }), height({ ">> title", "Notes", "on $G$", "<<" })
+  local boxed = height({ ">> title boxed", "Notes", "<<" })
+  t.ok(boxed > one, "taller in a box")
+  local subtitle = height({ ">> subtitle", "Fall", "<<" })
+  local both = height({ ">> title", "Notes", ">> subtitle", "Fall", "<<", "<<" })
+  t.ok(subtitle < one and both > one and both < height({ ">> title", "Notes", "Fall", "<<" }), "a subtitle is smaller")
+  local heading = height({ "# Notes" })
+  cache.DIR = dir
+  t.ok(one > heading and two > one, vim.inspect({ heading, one, two }))
+  t.eq(one, math.floor(math.floor(one / cell.height + 0.5) * cell.height))
+end)

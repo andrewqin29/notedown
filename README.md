@@ -19,6 +19,8 @@ Early development: expect changes.
 | `>> tikz` … `<<`                                 | a TikZ drawing, or a `tikzcd` diagram                       |
 | `>> video` … `<<`                                | a video file, played in the note                            |
 | `>> boxed` … `<<`                                | its lines in a box                                          |
+| `>> title` … `<<`                                | the note's title, larger still and centered                 |
+| `>> subtitle` … `<<`                             | the same, smaller, on its own or in a title                 |
 | `#` `##`                                         | larger headings, drawn as images                            |
 | `###` to `######`                                | headings on a colored bar                                   |
 | `-` `1.` `>` `---`                               | bullets, numbers, quote bars, a line                        |
@@ -29,6 +31,18 @@ Early development: expect changes.
 | `[text](address)`                                | a link (below)                                              |
 | `[^label]`                                       | a numbered footnote (below)                                 |
 | `--` `"quotes"` `1/2` `(c) 2026`                 | — “quotes” ½ ©                                              |
+
+`>> title boxed` puts the title in a box, and so does `>> boxed title`. A
+subtitle can go in the title, and in its box:
+
+```
+>> title boxed
+Abstract Algebra
+>> subtitle
+Fall 2026
+<<
+<<
+```
 
 Callouts can hold other blocks, callouts too: each `<<` closes the innermost
 block still open, so a formula in a note is `>> note`, its text, `>> latex`,
@@ -228,6 +242,7 @@ New:
 - [ ] Running code blocks, with the output under them
 - [ ] `:export` to PDF
 - [x] Themes for notes (`:theme`), each a file of colors, so anyone can add one
+- [x] `>> title` and `>> subtitle`, large and centered in a color of their own
 
 Before release:
 

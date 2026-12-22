@@ -7,6 +7,8 @@
 --   heading  # or ## text drawn larger with ImageMagick, in the terminal's
 --            font, bold, in the heading's color: a terminal draws all text at
 --            one size. Math in it is typeset as inline math is
+--   banner   a >> title block's lines the same way, larger, each centered, in a
+--            box if it has one, with the >> subtitles in it
 --   title    a theorem's first line the same way, its first word on a
 --            background and the rest underlined, with its number at
 --            the right as large as the text
@@ -254,9 +256,9 @@ local function label(text) return "label:" .. text:gsub("\\", "\\\\"):gsub("%%",
 -- A heading with math in it, as arguments for ImageMagick: its lines, each of its
 -- text and its math side by side, no wider than room. style is how its text is
 -- drawn, each is ImageMagick's arguments to draw on each line, and tag what goes before
--- the first: { its arguments, width }. And how many lines,
+-- the first: { its arguments, width }; align is where lines go, left if it isn't given. And how many lines,
 -- and their height. nil if the math can't be typeset.
-local function with_math(text, spans, style, glyph, room, color, base, files, each, tag)
+local function with_math(text, spans, style, glyph, room, color, base, files, each, tag, align)
   local ok, height = run(vim.list_extend({ "magick", unpack(style) }, { "label:X", "-format", "%h", "info:" }))
   height = ok and tonumber(height)
   if not height then return nil end
@@ -336,7 +338,7 @@ local function with_math(text, spans, style, glyph, room, color, base, files, ea
   end
   if line then flush() end
   finish()
-  return vim.list_extend(out, { "-gravity", "west", "-append" }), count, height
+  return vim.list_extend(out, { "-gravity", align or "west", "-append" }), count, height
 end
 
 -- A heading wider than the window (columns) wraps onto more lines rather than
@@ -369,6 +371,59 @@ function kinds.heading(source, columns)
       "-units", "PixelsPerCentimeter", "-density", tostring(96 * cell.scale), out)
     for _, file in ipairs(files) do M.clean(file) end
     return ok
+  end
+end
+
+-- What draws a title (find.lua's banner) in the room, its lines centered under each
+-- other and the subtitles in it the same way, as one image: ImageMagick's arguments.
+local function banner(source, font, color, room, base, files)
+  local size = math.floor(terminal.cell().width / GLYPH_WIDTH * source.scale + 0.5)
+  local style = { "-background", "none", "-fill", color, "-font", font, "-pointsize", tostring(size), "-gravity", "center" }
+  -- The box: its lines' width, and the room in it beside the text and over it.
+  local line, beside, over = math.max(1, math.floor(size / 14 + 0.5)), math.floor(size * 0.8), math.floor(size * 0.2)
+  if source.boxed then room = room - 2 * (line + beside) end
+  local out = { "(" }
+  for i, part in ipairs(source.parts) do
+    local name = base .. "-" .. i
+    local drawn
+    if type(part) == "table" then
+      drawn = banner(part, font, color, room, name, files)
+    else
+      local function draw(spans)
+        return with_math(part, spans, style, size * GLYPH_WIDTH, room, "NotedownTitle", name, files, nil, nil, "center")
+      end
+      -- (with its math as typed, if that can't be typeset)
+      drawn = draw(require("notedown.pieces").math(part)) or draw({})
+      -- (its style again: a subtitle before it leaves its own)
+      drawn = drawn and vim.list_extend(vim.list_extend({ "(" }, style), vim.list_extend(drawn, { ")" }))
+    end
+    if not drawn then return nil end
+    vim.list_extend(out, drawn)
+  end
+  vim.list_extend(out, { "-gravity", "center", "-append" })
+  if source.boxed then
+    -- (Copy: a border is otherwise put behind what's transparent too)
+    vim.list_extend(out, { "-compose", "Copy", "-bordercolor", "none", "-border", beside .. "x" .. over,
+      "-bordercolor", color, "-border", tostring(line), "-compose", "Over" })
+  end
+  out[#out + 1] = ")"
+  return out
+end
+
+function kinds.banner(source, columns)
+  local cell = terminal.cell()
+  local color = "#" .. hex("NotedownTitle")
+  local key = table.concat({ source.id, color, columns, cell.width, cell.height, cell.scale, HEADING_FONT, STRUT }, "\n")
+  return key, function(out, base)
+    local font = font_file(HEADING_FONT)
+    if not font then return false end
+    local files = {}
+    local drawn = banner(source, font, color, columns * cell.width, base, files)
+    local ok = drawn and magick({ "-background", "none" }, drawn, "-gravity", "center", "-extent",
+      ("%%[fx:ceil(ceil(w/%f)*%f)]x%%[fx:floor(ceil(h/%f)*%f)]"):format(cell.width, cell.width, cell.height, cell.height),
+      "-units", "PixelsPerCentimeter", "-density", tostring(96 * cell.scale), out)
+    for _, file in ipairs(files) do M.clean(file) end
+    return ok or false
   end
 end
 

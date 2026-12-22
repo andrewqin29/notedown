@@ -45,6 +45,11 @@ t.test("after >> video come its words, once each", function()
   end
   t.eq(labels(">> video |"), { "auto", "loop", "mute" })
   t.eq(labels(">> video auto l|"), { "loop", "mute" })
+  t.eq(labels(">> title |"), { "boxed" })
+  t.eq(labels(">> boxed t|"), { "title", "subtitle" })
+  t.eq(labels(">> boxed title |"), {})
+  t.eq(labels(">> subtitle |"), { "boxed" })
+  t.eq(labels(">> title boxed |"), {})
 end)
 
 t.test("every tag offered is a block", function()

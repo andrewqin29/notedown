@@ -63,6 +63,9 @@ M.CODE_SHADE = { light = 0.1, dark = 0.6 }
 -- softer than white.
 local TAG = 0xd0d0d0
 
+-- A >> title's color on a light page and a dark one, unless the colorscheme sets it.
+local TITLE = { light = 0x5b21b6, dark = 0x9d5cff }
+
 local WHITE, BLACK, YELLOW, DARK_YELLOW = 0xffffff, 0x000000, 0xffd700, 0x7a5c00
 
 -- That much of one color in another.
@@ -114,7 +117,7 @@ function M.page()
   return is_light(colorscheme("Normal").bg or BLACK) and WHITE or BLACK
 end
 
--- The groups worked out from a few colors: bg, fg, strong, dim, highlight, code (the
+-- The groups worked out from a few colors: bg, fg, title, strong, dim, highlight, code (the
 -- text of `code`), and callout (what gives a kind's color).
 local function shared(c, set)
   local light = is_light(c.bg)
@@ -137,6 +140,9 @@ local function shared(c, set)
       set(kind.shade, { fg = c.code, bg = blend(BLACK, tint, is_light(tint) and M.CODE_SHADE.light or M.CODE_SHADE.dark) })
     end
   end
+
+  -- A >> title.
+  set("NotedownTitle", { fg = c.title, bold = true, default = true })
 
   -- Theorem blocks: their text, and their title where it isn't an image.
   set("NotedownTheoremText", { fg = c.strong })
@@ -195,6 +201,7 @@ local function from_colorscheme()
   shared({
     bg = bg,
     fg = normal.fg or plain,
+    title = is_light(bg) and TITLE.light or TITLE.dark,
     strong = plain,
     dim = colorscheme("Comment").fg,
     highlight = YELLOW,
@@ -236,6 +243,7 @@ function M.fill(given)
     local color = given.headings and given.headings[i]
     t.headings[i] = color and number(color) or t.headings[i - 1] or t.link
   end
+  t.title = t.title or t.headings[1]
   for _, name in ipairs({ "note", "tip", "important", "warning", "caution" }) do t[name] = t[name] or t.link end
   t.highlight = t.highlight or YELLOW
   t.code = t.code or blend(t.fg, t.bg, 0.1)
@@ -302,7 +310,7 @@ local function from_theme(t)
   for level = 3, 6 do set("NotedownH" .. level .. "Bg", { bg = blend(t.headings[level], t.bg, 0.2) }) end
   set("NotedownCode", { fg = t.fg, bg = t.code })
   set("@markup.raw.notedown_inline", { fg = t.fg, bg = t.code })
-  shared({ bg = t.bg, fg = t.fg, strong = t.strong, dim = t.dim, highlight = t.highlight, code = t.fg,
+  shared({ bg = t.bg, fg = t.fg, title = t.title, strong = t.strong, dim = t.dim, highlight = t.highlight, code = t.fg,
     callout = function(name) return t[name] end }, set)
 end
 

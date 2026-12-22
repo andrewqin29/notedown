@@ -22,6 +22,8 @@ local SECTIONS = {
     { ">> tikz … <<", "a TikZ drawing" },
     { ">> video auto loop mute … <<", "a video file; <Space> on it plays and pauses" },
     { ">> boxed … <<", "its lines in a box" },
+    { ">> title … <<", "the note's title, larger still and centered (>> title boxed: in a box)" },
+    { ">> subtitle … <<", "the same, smaller, on its own or in a title" },
     { "# ##", "large headings, drawn as images" },
     { "### to ######", "headings on a colored bar" },
     { "- 1. > ---", "bullets, numbers, quote bars, a line" },

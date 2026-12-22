@@ -22,6 +22,7 @@ follows from the others:
 | Color | What it's for | Without it |
 |--|--|--|
 | `bg` `fg` | the page, and its text | (needed) |
+| `title` | `>> title` and `>> subtitle` blocks | the first of `headings` |
 | `strong` | math, drawings, diagrams, theorem blocks, `>> boxed` | `fg` |
 | `dim` | line numbers, table lines, captions, quotes | halfway from `fg` to `bg` |
 | `link` | links and references, footnote numbers | `fg` |

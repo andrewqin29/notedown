@@ -6,6 +6,7 @@
 --   >> tikz      the drawing
 --   >> video     the video, played by <Space> on it
 --   # and ##     larger headings
+--   >> title     the title, larger than those, centered
 --   ![alt](...)  the picture, centered, with its alt text as a caption
 --   $x$          inline math, typeset in the line
 --

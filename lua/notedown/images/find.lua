@@ -89,10 +89,49 @@ local function video(buf, scan, block, add)
   }, address)
 end
 
+-- A >> title or >> subtitle block, or nil if it's blank: its lines as they show, and
+-- the subtitles in it, the same, in order (parts); all its text; and what tells it
+-- from others (id).
+local function banner(scan, block)
+  local plain = require("notedown.headings").plain
+  local inner = {}
+  for _, subtitle in ipairs(block.inner or {}) do inner[subtitle.first] = subtitle end
+  local parts, text, ids = {}, {}, {}
+  local row = block.first + 1
+  while row < block.last do
+    local line, subtitle = scan.lines[row + 1], inner[row]
+    if subtitle then
+      local part = banner(scan, subtitle)
+      if part then parts[#parts + 1], text[#text + 1], ids[#ids + 1] = part, part.text, part.id end
+      row = subtitle.last
+    elseif line:find("%S") then
+      local shown = plain(vim.trim(line))
+      parts[#parts + 1], text[#text + 1], ids[#ids + 1] = shown, shown, shown
+    end
+    row = row + 1
+  end
+  if #parts == 0 then return nil end
+  local kind = block.kind
+  return { kind = "banner", scale = kind.banner, boxed = kind.boxed, parts = parts, text = table.concat(text, "\n"),
+    id = ("%s%s\n%s\n<<"):format(kind.banner, kind.boxed and " boxed" or "", table.concat(ids, "\n")) }
+end
+
 local function blocks(buf, scan, add)
   for _, block in ipairs(scan.blocks) do
     local kind = block.kind
     if kind.video then video(buf, scan, block, add) end
+    local source = kind.banner and not block.within and banner(scan, block)
+    if source then
+      add({
+        source = source,
+        type = "math",
+        first = block.first,
+        last = block.last,
+        col = 0,
+        end_col = #scan.lines[block.last + 1],
+        block = true,
+      }, source.id)
+    end
     if kind.math or kind.chart then
       local lines = vim.list_slice(scan.lines, block.first + 2, block.last)
       local text

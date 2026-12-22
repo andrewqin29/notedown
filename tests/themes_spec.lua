@@ -44,7 +44,7 @@ t.test("every theme can be read: text, headings, links and callouts on its page"
   for _, entry in ipairs(themes.list()) do
     if entry.theme then
       local c = highlights.fill(entry.theme)
-      for _, name in ipairs({ "fg", "strong", "link", "note", "tip", "important", "warning", "caution" }) do
+      for _, name in ipairs({ "fg", "title", "strong", "link", "note", "tip", "important", "warning", "caution" }) do
         t.ok(contrast(c[name], c.bg) >= 4, entry.id .. " " .. name)
       end
       for i = 1, 6 do t.ok(contrast(c.headings[i], c.bg) >= 4, entry.id .. " heading " .. i) end
