@@ -168,8 +168,8 @@ Polish:
       block, which now just shows as typed
 - [ ] Math in `#` and `##` headings, typeset
 - [ ] Inline code in callouts keeps its background
-- [ ] No blank rows under an image whose text is wider than the window
-- [ ] Paragraphs with inline math fill their lines, instead of wrapping early
+- [x] No blank rows under an image whose text is wider than the window
+- [x] Paragraphs with inline math fill their lines, instead of wrapping early
 
 Missing, from render-markdown.nvim:
 

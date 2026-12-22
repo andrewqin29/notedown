@@ -92,7 +92,7 @@ local function hex(group)
 end
 
 local LATEX = [[
-\documentclass[preview,border=0pt,varwidth,12pt]{standalone}
+\documentclass[preview,border=0pt,varwidth%s,12pt]{standalone}
 \usepackage{amscd, amsfonts, amsmath, amssymb, mathtools, xcolor}
 %s\begin{document}
 { \normalsize \selectfont
@@ -100,6 +100,9 @@ local LATEX = [[
 %s}
 \end{document}
 ]]
+
+-- How wide LaTeX's page is, and the most to widen it by, in points.
+local PAGE, MOST_OVER = 390, 5000
 
 -- Loaded for drawings only: it takes about as long as typesetting a formula.
 local TIKZ = [[
@@ -114,17 +117,30 @@ local TIKZ = [[
 local function crop(pdf, out) return magick("-density", "192", pdf, "-trim", KEEP_DENSITY, out) end
 
 local function typeset(packages, text, partial, draw)
-  local document = LATEX:format(packages, hex("NotedownMath"), text)
-  return document, function(out, base)
-    write(base .. ".tex", document)
+  local function document(width) return LATEX:format(width, packages, hex("NotedownMath"), text) end
+  return document(""), function(out, base)
     local command = { "pdflatex", "-interaction=nonstopmode", "-no-shell-escape", base .. ".tex" }
+    write(base .. ".tex", document(""))
     local ok = run(command, M.CACHE)
+    -- What's wider than the page is cut off at its edge: again, on one that wide.
+    local over = 0
+    for _, line in ipairs(vim.fn.filereadable(base .. ".log") == 1 and vim.fn.readfile(base .. ".log") or {}) do
+      over = math.max(over, tonumber(line:match("^Overfull \\hbox %(([%d.]+)pt too wide%)")) or 0)
+    end
+    if over > 1 then
+      write(base .. ".tex", document(("=%dpt"):format(PAGE + math.min(over, MOST_OVER) + 10)))
+      ok = run(command, M.CACHE)
+    end
     if not (ok or partial) or vim.fn.getfsize(base .. ".pdf") <= 0 then return false end
     return (draw or crop)(base .. ".pdf[0]", out)
   end
 end
 
-function kinds.latex(source) return typeset("", source.text, true) end
+function kinds.latex(source)
+  local document, make = typeset("", source.text, true)
+  -- (made anew: before, one wider than the page was cut off)
+  return document .. "\n2", make
+end
 
 -- Math in a line of text, as large as the text and on its baseline. A row of the
 -- terminal is LINE points of LaTeX's 12pt type, DEPTH of them below the baseline:
@@ -162,7 +178,7 @@ function kinds.mermaid(source)
 end
 
 -- Words of text in lines of at most width characters.
-local function wrap(text, width)
+function M.wrap(text, width)
   local lines, line = {}, ""
   for word in text:gmatch("%S+") do
     if line ~= "" and vim.fn.strchars(line .. " " .. word) > width then
@@ -173,7 +189,7 @@ local function wrap(text, width)
     end
   end
   lines[#lines + 1] = line
-  return table.concat(lines, "\n")
+  return lines
 end
 
 local font_file
@@ -184,7 +200,8 @@ function kinds.heading(source, columns)
   local cell = terminal.cell()
   local scale = HEADING_SCALE[source.level]
   local size = math.floor(cell.width / GLYPH_WIDTH * scale + 0.5)
-  local text = wrap(source.text, math.max(1, math.floor((columns - 1) * cell.width / (size * GLYPH_WIDTH))))
+  local width = math.max(1, math.floor((columns - 1) * cell.width / (size * GLYPH_WIDTH)))
+  local text = table.concat(M.wrap(source.text, width), "\n")
   local color = "#" .. hex("NotedownH" .. source.level)
   local key = table.concat({ text, size, color, cell.width, cell.height, HEADING_FONT }, "\n")
   return key, function(out)

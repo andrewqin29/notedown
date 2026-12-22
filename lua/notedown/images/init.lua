@@ -43,9 +43,10 @@ local M = {}
 local ns = vim.api.nvim_create_namespace("notedown.images")
 
 -- Largest size of a picture or diagram: rows tall, and share of the window's
--- width; and of math, columns by rows. Each keeps its shape.
+-- width; and rows of anything else, which can be as wide as the text. Each keeps
+-- its shape.
 local PICTURE_ROWS, PICTURE_WIDTH = convert.VIDEO_ROWS, 0.8
-local MATH_COLUMNS, MAX_ROWS = 80, 40
+local MAX_ROWS = 40
 
 -- By buffer: { drawn, redraw }. drawn has the images drawn, by key (find.lua):
 -- its marks' ids and rows, from the item's first, and what they were drawn for
@@ -70,29 +71,27 @@ local function room(buf, win)
   return size
 end
 
-local function limits(item, size)
+local function limits(item, size, bars)
   local width, height = size.width, math.min(size.height, MAX_ROWS)
-  if item.type == "math" then
-    width = math.min(width, MATH_COLUMNS)
-  elseif item.type == "heading" then
-    width = math.min(width, size.columns)
+  if item.type == "math" or item.type == "heading" then
+    width = math.min(width, size.columns - bars)
   else
     width, height = math.min(width, math.floor(size.columns * PICTURE_WIDTH)), math.min(height, PICTURE_ROWS)
   end
   return math.max(1, math.min(width, layout.MAX)), math.max(1, height)
 end
 
--- The rows (from 0) drawn: those in the buffer's windows, and as many again
--- either side.
-local function near(buf)
+-- What says whether a row (from 0), or any from it to another, is one to draw:
+-- those in the buffer's windows, and as many again either side.
+function M.near(buf)
   local ranges = {}
   for _, win in ipairs(vim.fn.win_findbuf(buf)) do
     local info = vim.fn.getwininfo(win)[1]
     ranges[#ranges + 1] = { info.topline - 1 - info.height, info.botline - 1 + info.height }
   end
-  return function(item)
+  return function(first, last)
     for _, range in ipairs(ranges) do
-      if item.last >= range[1] and item.first <= range[2] then return true end
+      if (last or first) >= range[1] and first <= range[2] then return true end
     end
     return false
   end
@@ -157,14 +156,33 @@ local function sync_videos(buf, state, items)
   video.sync(buf, list)
 end
 
+-- Whether the rows before and after the item are ones that always show, and have
+-- no lines of their own added: blank, or before it a callout's first.
+local function beside(scan, item)
+  local function blank(row) return row >= 0 and scan.lines[row + 1] ~= nil and not scan.lines[row + 1]:find("%S") end
+  local before = blank(item.first - 1)
+  for _, block in ipairs(before and {} or scan.blocks) do
+    before = before or block.first == item.first - 1 and block.kind.icon ~= nil
+  end
+  return before, blank(item.last + 1)
+end
+
 -- Put the item's marks in the buffer, in place of the ones drawn before.
-local function put(buf, item, drawn, lines, callouts, size)
-  local widest = 0
-  for _, line in ipairs(lines) do widest = math.max(widest, vim.api.nvim_strwidth(line)) end
+local function put(buf, item, drawn, lines, callouts, size, before_shows, after_shows)
+  local bars = blocks.BAR_WIDTH * #callouts
+  -- The widest line's width, how many lines from the first fit in the window, and
+  -- the rows they all take.
+  local widest, fitting, rows_typed = 0, 0, 0
+  for i, line in ipairs(lines) do
+    local width = vim.api.nvim_strwidth(line) + bars
+    widest = math.max(widest, width)
+    if width <= size.wrap and fitting == i - 1 then fitting = i end
+    rows_typed = rows_typed + (size.wrap == math.huge and 1 or math.max(1, math.ceil(width / size.wrap)))
+  end
   local before, after = layout.around(item, lines)
-  local max_width, max_height = limits(item, size)
+  local max_width, max_height = limits(item, size, bars)
   local width, height = store.size(drawn.image, max_width, max_height, #lines == 1 and (before or after))
-  local marks = layout.marks(item, {
+  local marks, hides = layout.marks(item, {
     lines = lines,
     width = width,
     height = height,
@@ -172,7 +190,11 @@ local function put(buf, item, drawn, lines, callouts, size)
     columns = size.columns,
     wraps = widest > size.wrap,
     -- (a list's indent and a checkbox add up to 4 columns)
-    fits = widest + blocks.BAR_WIDTH * #callouts + 4 < size.wrap and not lines[1]:sub(item.col + 1, item.end_col):find("[\128-\255\t]"),
+    fitting = fitting,
+    typed = rows_typed,
+    before = before_shows,
+    after = after_shows,
+    fits = widest + 4 < size.wrap and not lines[1]:sub(item.col + 1, item.end_col):find("[\128-\255\t]"),
     callouts = callouts,
     hidden = drawn.hidden,
   })
@@ -183,7 +205,7 @@ local function put(buf, item, drawn, lines, callouts, size)
     rows[i] = mark[1] - item.first
   end
   for i = #marks + 1, #drawn.ids do vim.api.nvim_buf_del_extmark(buf, ns, drawn.ids[i]) end
-  drawn.ids, drawn.rows = ids, rows
+  drawn.ids, drawn.rows, drawn.hides = ids, rows, hides
 end
 
 -- Draw the buffer's images, shown in win: the ones not drawn yet, or drawn for
@@ -198,7 +220,7 @@ function M.draw(buf, win)
   local size = room(buf, win)
   local window = table.concat({ size.columns, size.width, size.height, size.wrap, generation }, " ")
   local first, last = typed_rows(buf)
-  local is_near = near(buf)
+  local is_near = M.near(buf)
   local changed = false
 
   local function draw_item(item, drawn, hidden)
@@ -219,7 +241,8 @@ function M.draw(buf, win)
     local callouts = blocks.callouts(scan, item.first)
     -- All that its image and marks depend on, but for which rows it's on. (And
     -- a picture's file, looked at again when the cursor goes on or off it.)
-    local around = { window, item.col, item.end_col, table.concat(lines, "\n") }
+    local before, after = beside(scan, item)
+    local around = { window, item.col, item.end_col, tostring(before), tostring(after), table.concat(lines, "\n") }
     for _, callout in ipairs(callouts) do around[#around + 1] = callout.kind.bg end
     local text = table.concat(around, "\n")
     if drawn and drawn.text == text and drawn.hidden == hidden and drawn.image.sent and in_place(buf, item, drawn) then
@@ -232,14 +255,14 @@ function M.draw(buf, win)
     drawn.tick, drawn.window, drawn.text, drawn.hidden, drawn.image = tick, window, text, hidden, image
     drawn.version, drawn.caption = version, item.caption
     state.drawn[item.key] = drawn
-    put(buf, item, drawn, lines, callouts, size)
+    put(buf, item, drawn, lines, callouts, size, before, after)
     changed = true
   end
 
   local present = {}
   for _, item in ipairs(items) do
     present[item.key] = true
-    if is_near(item) then draw_item(item, state.drawn[item.key], item.last >= first and item.first <= last) end
+    if is_near(item.first, item.last) then draw_item(item, state.drawn[item.key], item.last >= first and item.first <= last) end
   end
   for key, drawn in pairs(state.drawn) do
     if not present[key] then
@@ -269,6 +292,12 @@ end
 function M.shown_at(buf, row)
   local item, drawn = drawn_at(buf, row)
   return item ~= nil and item.type ~= "video" and not drawn.hidden
+end
+
+-- Whether an image shows on the row with its lines hidden.
+function M.hidden_at(buf, row)
+  local item, drawn = drawn_at(buf, row)
+  return item ~= nil and drawn.hides and not drawn.hidden
 end
 
 -- The image of the video whose text the row is in.

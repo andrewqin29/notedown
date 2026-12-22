@@ -14,40 +14,21 @@
 -- Columns are as wide as what shows in them. A table wider than the window has
 -- its widest ones cut short, with a …. The row under the cursor shows as typed.
 --
--- Nvim wraps a line by what's typed, hidden or not, so a row is drawn over its
--- line only if that fits in the window. The line of a longer one is hidden, and
--- the row is a virtual line by one that isn't.
+-- A row is drawn over its line if that fits in the window, and otherwise in place
+-- of it (hidden.lua).
 
 local blocks = require("notedown.blocks")
-local layout = require("notedown.images.layout")
-local store = require("notedown.images.store")
+local hidden = require("notedown.hidden")
+local pieces = require("notedown.pieces")
 local terminal = require("notedown.images.terminal")
 
 local M = {}
 
 local BORDER, HEAD = "NotedownTableBorder", "NotedownTableHead"
-local PICTURE = "\u{f03e} "
-
--- The $math$ in a line, as { from, to } bytes, from 1: no space inside the $s,
--- and no digit after them ("$5 or $6" isn't math).
-local function math_in(line)
-  local list, start = {}, 1
-  while true do
-    local from = line:find("$", start, true)
-    if not from then return list end
-    local to = line:sub(from - 1, from - 1) ~= "\\" and line:find("^[^%s$]", from + 1) and line:find("$", from + 1, true)
-    if to and not line:sub(to - 1, to - 1):find("%s") and not line:find("^%d", to + 1) then
-      list[#list + 1] = { from, to }
-      start = to + 1
-    else
-      start = from + 1
-    end
-  end
-end
 
 -- A row's cells, as { from, to } bytes, from 1, without the space around them.
 local function split(line)
-  local bars, math, at = {}, math_in(line), 1
+  local bars, math, at = {}, pieces.math(line), 1
   local pos = 1
   while pos <= #line do
     if math[at] and pos == math[at][1] then
@@ -124,94 +105,15 @@ function M.find(scan)
   return list, rows
 end
 
--- What markdown's parser finds in a cell's text: { from, to, group, conceal }
--- each, bytes from 1.
-local parsed = require("notedown.memo")(function(text)
-  local out = {}
-  local ok, query = pcall(vim.treesitter.query.get, "notedown_inline", "highlights")
-  if not ok or not query then return out end
-  local root = vim.treesitter.get_string_parser(text, "notedown_inline"):parse()[1]:root()
-  for id, node, metadata in query:iter_captures(root, text) do
-    local name = query.captures[id]
-    local _, _, from, _, _, to = node:range(true)
-    local conceal = metadata.conceal or metadata[id] and metadata[id].conceal
-    local colors = not name:find("^_") and name ~= "spell" and name ~= "nospell" and name ~= "conceal"
-    out[#out + 1] = { from + 1, to, colors and "@" .. name .. ".notedown_inline" or nil, conceal }
-  end
-  return out
-end)
-
--- A cell as it shows: pieces { text, groups, width }, and their width. marks are
--- the ones other parts of notedown have for the row; picture gives what shows
--- the math, or nil to leave it as typed.
-local function render(line, cell, head, marks, picture)
-  local from, to = cell[1], cell[2]
-  local text = line:sub(from, to)
-  if text == "" then return {}, 0 end
-  local groups, hidden, instead = {}, {}, {}
-  for i = 1, #text do groups[i] = head and { HEAD } or {} end
-  local function color(a, b, group)
-    for i = math.max(a, 1), math.min(b, #text) do groups[i][#groups[i] + 1] = group end
-  end
-  local function replace(a, b, piece)
-    if a < 1 or b > #text then return end
-    for i = a, b do hidden[i], instead[i] = true, nil end
-    instead[a] = piece
-  end
-
-  for _, found in ipairs(parsed(text)) do
-    if found[3] then color(found[1], found[2], found[3]) end
-    if found[4] then replace(found[1], found[2], found[4] ~= "" and { found[4] } or nil) end
-  end
-  for _, mark in ipairs(marks) do
-    local a, b = mark.col + 2 - from, (mark.opts.end_col or 0) + 1 - from
-    if mark.opts.hl_group then color(a, b, mark.opts.hl_group) end
-    local shown = mark.opts.virt_text and mark.opts.virt_text[1]
-    if mark.typed and b >= a then replace(a, b, shown and { shown[1], shown[2] } or nil) end
-  end
-  for at in text:gmatch("()\\|") do replace(at, at, nil) end
-  for at in text:gmatch("()!%[[^%]]*%]%b()") do replace(at, at, { PICTURE, "NotedownImageAnchor" }) end
-  for _, span in ipairs(math_in(text)) do
-    for i = span[1], span[2] do hidden[i], instead[i] = nil, nil end
-    local shown = picture(text:sub(span[1] + 1, span[2] - 1))
-    if shown then replace(span[1], span[2], shown) end
-  end
-
-  local pieces, width = {}, 0
-  local function put(piece_text, piece_groups, piece_width)
-    local last = pieces[#pieces]
-    if last and not last[3] and not piece_width and vim.deep_equal(last[2], piece_groups) then
-      last[1] = last[1] .. piece_text
-    else
-      pieces[#pieces + 1] = { piece_text, piece_groups, piece_width }
-    end
-  end
-  for i = 1, #text do
-    local piece = instead[i]
-    if piece then
-      local all = piece[3] and {} or vim.list_slice(groups[i])
-      if piece[2] then all[#all + 1] = piece[2] end
-      put(piece[1], all, piece[3])
-    elseif not hidden[i] then
-      put(text:sub(i, i), groups[i])
-    end
-  end
-  for _, piece in ipairs(pieces) do
-    piece[3] = piece[3] or vim.api.nvim_strwidth(piece[1])
-    width = width + piece[3]
-  end
-  return pieces, width
-end
-
 -- The pieces cut to a width, the last column of it a ….
-local function cut(pieces, width)
+local function cut(list, width)
   local out, left = {}, width - 1
-  for _, piece in ipairs(pieces) do
+  for _, piece in ipairs(list) do
     if piece[3] <= left then
       out[#out + 1] = piece
       left = left - piece[3]
     else
-      if #piece[1] == vim.fn.strchars(piece[1]) or not piece[1]:find("\u{10EEEE}", 1, true) then
+      if not piece.image then
         local text = ""
         for _, char in ipairs(vim.fn.split(piece[1], [[\zs]])) do
           local w = vim.api.nvim_strwidth(char)
@@ -252,7 +154,7 @@ end
 
 -- The table's lines as they show, each a list of virtual text: top, bottom, and
 -- by row.
-local function draw(scan, found, room, marks, picture)
+local function draw(scan, found, room, marks, pictures)
   local cells, widths = {}, {}
   for i in ipairs(found.align) do widths[i] = 1 end
   for row = found.first, found.last do
@@ -260,11 +162,13 @@ local function draw(scan, found, room, marks, picture)
       cells[row] = {}
       for i in ipairs(found.align) do
         local cell = found.cells[row][i]
-        local pieces, width = {}, 0
+        local list, width = {}, 0
         if cell then
-          pieces, width = render(scan.lines[row + 1], cell, row == found.first, marks[row] or {}, picture)
+          local line = scan.lines[row + 1]
+          list, width = pieces.render(line, cell[1], cell[2], marks[row] or {}, pieces.math(line), pictures(row),
+            row == found.first and HEAD or nil)
         end
-        cells[row][i] = { pieces, width }
+        cells[row][i] = { list, width }
         widths[i] = math.max(widths[i], width)
       end
     end
@@ -276,12 +180,12 @@ local function draw(scan, found, room, marks, picture)
   for row, list in pairs(cells) do
     local line = { { "│ ", BORDER } }
     for i, cell in ipairs(list) do
-      local pieces, width = cell[1], cell[2]
-      if width > widths[i] then pieces, width = cut(pieces, widths[i]) end
+      local shows, width = cell[1], cell[2]
+      if width > widths[i] then shows, width = cut(shows, widths[i]) end
       local space, align = widths[i] - width, found.align[i]
       local before = align == "right" and space or align == "center" and math.floor(space / 2) or 0
       if before > 0 then line[#line + 1] = { (" "):rep(before) } end
-      for _, piece in ipairs(pieces) do line[#line + 1] = { piece[1], #piece[2] > 0 and piece[2] or nil } end
+      for _, piece in ipairs(shows) do line[#line + 1] = pieces.chunk(piece) end
       if space > before then line[#line + 1] = { (" "):rep(space - before) } end
       line[#line + 1] = { i < #list and " │ " or " │", BORDER }
     end
@@ -290,93 +194,44 @@ local function draw(scan, found, room, marks, picture)
   return shown
 end
 
--- The images of math in each buffer's tables, for M.keep.
-local used = {}
-
 -- Called by render.lua on every render, after the other parts. columns is the
 -- window's, for text; by_row, the other parts' marks on tables' rows, which
 -- aren't drawn if they'd replace text; editing, the row being typed on in insert
--- mode, whose table's math isn't made into images yet; again draws the note again.
--- Whether there's math left for when that ends.
-function M.marks(buf, scan, add, columns, by_row, editing, again)
-  local images, unfinished = {}, false
-  used[buf] = images
+-- mode, whose table's math isn't made into images yet; near says whether a row is
+-- near the window; again draws the note again. The table being typed in, if there
+-- is one, to draw again when that ends.
+function M.marks(buf, scan, add, columns, by_row, editing, near, again)
+  local unfinished
   for _, found in ipairs(M.find(scan)) do
     local typing = editing and editing >= found.first and editing <= found.last
+    if typing then unfinished = found end
     local indent = scan.indent[found.first] or 0
-
-    local function picture(tex)
-      if not terminal.supported(again) then return nil end
-      if typing then
-        unfinished = true
-        return nil
-      end
-      local image = store.get({ kind = "inline", text = vim.trim(tex) }, columns, again)
-      if image.state ~= "ready" then return nil end
-      local width, height = store.size(image, layout.MAX, 1, true)
-      images[#images + 1] = { image, width, height }
-      return { layout.placeholders(width, height)[1], store.show(image, width, height), width }
-    end
-
-    local shown = draw(scan, found, columns - indent, by_row, picture)
+    local shows = not typing and terminal.supported(again)
+    local shown = draw(scan, found, columns - indent, by_row, function(row)
+      return shows and pieces.pictures(buf, row, columns, near, again) or function() end
+    end)
     local callouts = blocks.callouts(scan, found.first)
-    local function virtual(line)
-      if #callouts == 0 then return line end
-      return layout.in_callouts(callouts, vim.list_extend({ { (" "):rep(indent) } }, line))
-    end
+    local function virtual(line) return pieces.in_callouts(callouts, indent, { line }) end
 
-    local wide, any_wide, all_wide = {}, false, true
-    for row = found.first, found.last do
-      wide[row] = vim.api.nvim_strwidth(scan.lines[row + 1]) > columns - indent
-      any_wide, all_wide = any_wide or wide[row], all_wide and wide[row]
-    end
-    -- With every line hidden, the rows go by a blank line before or after; with
-    -- neither, the first stays, and the lines it wraps onto are blank.
-    local before = found.first > 0 and not scan.lines[found.first]:find("%S")
-    local after = scan.lines[found.last + 2] and not scan.lines[found.last + 2]:find("%S")
-    if all_wide and not before and not after or found.first == 0 then wide[found.first] = false end
-
-    -- The virtual lines, with the cursor on the row, if it is: each by the line
-    -- before it in the table that shows, or else the one after it.
-    local function virtual_lines(cursor)
-      local out, lines, anchor = {}, { virtual(shown.top) }, nil
-      local function put(row, above)
-        if #lines > 0 then
-          out[#out + 1] = { row = row, col = 0, opts = { virt_lines = lines, virt_lines_above = above } }
-        end
-        lines = {}
-      end
-      for row = found.first, found.last do
-        if wide[row] and row ~= cursor then
-          lines[#lines + 1] = virtual(shown[row])
-        else
-          put(anchor or row, not anchor)
-          anchor = row
-        end
-      end
-      lines[#lines + 1] = virtual(shown.bottom)
-      if anchor then
-        put(anchor, false)
-      elseif before then
-        put(found.first - 1, false)
-      else
-        put(found.last + 1, true)
-      end
-      return out
-    end
-
-    for _, mark in ipairs(virtual_lines()) do
-      -- (with hidden lines, which line they're by depends on the cursor's)
-      add(mark.row, 0, any_wide and { found.first, found.last } or false, mark.opts)
-    end
-    if any_wide then add(found.first, 0, { found.first, found.last }, {}, virtual_lines) end
+    local at = { first = found.first, last = found.last, top = virtual(shown.top)[1], bottom = virtual(shown.bottom)[1],
+      hidden = {}, lines = {}, ends = {} }
+    local all = true
     for row = found.first, found.last do
       local line = scan.lines[row + 1]
-      if wide[row] then
-        add(row, 0, true, { end_row = row, end_col = #line, conceal_lines = "" })
-      else
+      at.hidden[row] = vim.api.nvim_strwidth(line) > columns - indent
+      at.lines[row], at.ends[row] = virtual(shown[row]), #line
+      all = all and at.hidden[row]
+    end
+    -- With every line hidden and nothing beside them to go by, the first stays,
+    -- and the lines it wraps onto are blank.
+    if all then at.before, at.after = hidden.beside(buf, scan, found.first, found.last) end
+    if all and not at.before and not at.after or found.first == 0 then at.hidden[found.first] = false end
+
+    hidden.add(at, add)
+    for row = found.first, found.last do
+      if not at.hidden[row] then
         add(row, 0, true, {
-          end_col = #line,
+          end_col = at.ends[row],
           conceal = "",
           virt_text = shown[row],
           virt_text_win_col = indent,
@@ -387,18 +242,5 @@ function M.marks(buf, scan, add, columns, by_row, editing, again)
   end
   return unfinished
 end
-
--- The terminal may have dropped the math's images: send those again. Called on
--- every draw.
-function M.keep(buf)
-  for _, image in ipairs(used[buf] or {}) do
-    if not image[1].sent and image[1].state == "ready" then store.show(image[1], image[2], image[3]) end
-  end
-end
-
-vim.api.nvim_create_autocmd("BufWipeout", {
-  group = vim.api.nvim_create_augroup("notedown.tables", { clear = true }),
-  callback = function(ev) used[ev.buf] = nil end,
-})
 
 return M

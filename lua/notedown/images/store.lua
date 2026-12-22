@@ -87,6 +87,12 @@ function M.get(source, columns, made)
   return image
 end
 
+-- The same, only if it's been made before.
+function M.made(source, columns)
+  local _, key, make = convert.png(source, columns)
+  if images[key] or not make then return M.get(source, columns) end
+end
+
 -- The image's size in cells: its own if that's within max_width by
 -- max_height, else the largest of its shape that is. In a line of text (inline)
 -- a small one is made one row tall. Inline math is made for one row, and as wide

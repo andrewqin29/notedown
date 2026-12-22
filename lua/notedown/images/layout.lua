@@ -2,8 +2,11 @@
 --
 --   * over its lines, the text hidden, with more lines below for what doesn't
 --     fit, or lines hidden when it's shorter than its text
+--   * over those of its lines that fit in the window, when others are wider, or by
+--     the line before or after: the others are hidden, as nvim would leave the rows
+--     they wrap onto blank
 --   * below them, when it can't be over them: text after it on the line, or
---     lines that wrap
+--     lines that wrap with none beside them to go by
 --   * in the line, when it's one row tall
 --
 -- Math, pictures and diagrams on lines of their own are centered in the
@@ -16,11 +19,15 @@
 -- can be watched with the cursor on it.
 
 local blocks = require("notedown.blocks")
+local convert = require("notedown.images.convert")
 
 local M = {}
 
 -- Above notedown's own marks on the same lines.
 local PRIORITY = 10001
+
+-- The widest a caption is, of the window.
+local CAPTION_WIDTH = 0.8
 
 -- In place of an image in a line of text that shows below it.
 local ICONS = { math = "\u{f0a9a} ", chart = "\u{f0127} ", video = "\u{f03d} ", picture = "\u{f03e} " }
@@ -88,7 +95,8 @@ function M.in_callouts(callouts, line)
   return out
 end
 
--- The marks for an item (find.lua), each { row, col, opts }. at is where and
+-- The marks for an item (find.lua), each { row, col, opts }, and whether they hide
+-- lines wider than the window. at is where and
 -- how it's shown:
 --
 --   lines          the text of its lines
@@ -96,6 +104,9 @@ end
 --   group          its placeholders' highlight group (store.lua)
 --   columns        the window's, for text
 --   wraps          whether its lines are wider than a window
+--   fitting        how many from the first aren't
+--   typed          the rows they take, as typed
+--   before, after  whether the row before and after it can have lines added
 --   fits           whether its line, with what notedown adds, surely fits in one
 --   callouts       the ones it's in
 --   hidden         whether its text shows instead, the cursor being on it
@@ -116,18 +127,25 @@ function M.marks(item, at)
   local rows = M.placeholders(at.width, at.height)
   local one_line = #at.lines == 1
   local in_line = #rows == 1 and one_line
-  local over = not in_line and not at.wraps and (not after or not one_line)
+  local stays = item.type == "picture" or item.type == "video"
+  -- Its lines that don't fit hidden, with it over the ones before them, or by the
+  -- row beside it.
+  local hides = alone and at.wraps and item.type ~= "video" and ((at.fitting or 0) > 0 or at.before or at.after) and true or false
+  if hides then in_line = false end
+  local over = not in_line and (hides and at.fitting > 0 or not at.wraps and (not after or not one_line))
   local offset = centered and center(at.width) or over and item.col or 0
   -- How many of its rows are over its lines, and the rest, below them.
-  local covering = over and math.min(#rows, #at.lines) or in_line and 1 or 0
-  local stays = item.type == "picture" or item.type == "video"
+  local covering = over and math.min(#rows, hides and at.fitting or #at.lines) or in_line and 1 or 0
+  if hides and at.hidden and not stays then covering = math.min(#rows, at.typed) end
   if item.type == "video" or item.type == "picture" and at.hidden then covering = 0 end
   local below = {}
   for r = covering + 1, #rows do
     below[#below + 1] = { { spaces(offset) }, { rows[r], at.group } }
   end
   if item.caption and #below > 0 then
-    below[#below + 1] = { { spaces(center(vim.api.nvim_strwidth(item.caption))) }, { item.caption, "NotedownImageCaption" } }
+    for _, line in ipairs(convert.wrap(item.caption, math.max(1, math.floor(at.columns * CAPTION_WIDTH)))) do
+      below[#below + 1] = { { spaces(center(vim.api.nvim_strwidth(line))) }, { line, "NotedownImageCaption" } }
+    end
   end
   if at.hidden and not stays then below = vim.tbl_map(function() return { { "" } } end, below) end
   if #at.callouts > 0 then
@@ -137,7 +155,13 @@ function M.marks(item, at)
 
   if at.hidden then
     if below then add(item.last, 0, { virt_lines = below }) end
-    return marks
+    return marks, hides
+  end
+
+  if hides and covering == 0 then
+    add(item.first, 0, { end_row = item.last, end_col = item.end_col, conceal_lines = "" })
+    add(at.before and item.first - 1 or item.last + 1, 0, { virt_lines = below, virt_lines_above = not at.before })
+    return marks, hides
   end
 
   if item.type == "video" then
@@ -177,7 +201,7 @@ function M.marks(item, at)
     if covering < #at.lines then
       add(item.first + covering, 0, { end_row = item.last, conceal_lines = "" })
     end
-    if below then add(item.last, 0, { virt_lines = below }) end
+    if below then add(item.first + covering - 1, 0, { virt_lines = below }) end
   else
     whole.virt_text = not alone and { { ICONS[item.type], "NotedownImageAnchor" } } or nil
     whole.virt_text_pos = "inline"
@@ -189,7 +213,7 @@ function M.marks(item, at)
     add(item.first, 0, { virt_text = { { "  " } }, virt_text_pos = "overlay", hl_mode = "combine",
       priority = PRIORITY + 1 })
   end
-  return marks
+  return marks, hides
 end
 
 return M

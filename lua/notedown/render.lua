@@ -1,6 +1,6 @@
 -- Drawing notes. Each note gets marks (extmarks) from every part of
 -- the format: markdown.lua, blocks.lua, justify.lua, typography.lua,
--- footnotes.lua, links.lua and tables.lua. They are worked out again after a change, or when the window's width changes,
+-- footnotes.lua, links.lua, tables.lua and paragraphs.lua. They are worked out again after a change, or when the window's width changes,
 -- and kept while the cursor moves.
 --
 -- A mark is { row, col, typed, opts }: opts is what nvim_buf_set_extmark
@@ -98,9 +98,9 @@ local function hide(buf, mark)
   mark.id = nil
 end
 
--- Every part's marks for the buffer, and the typed ones by row; and whether
--- there are more to make once insert mode ends.
-local function marks(buf, state, columns, typing)
+-- Every part's marks for the buffer, and the typed ones by row; and the rows
+-- { first, last } to draw again once they're not being typed on, if there are any.
+local function marks(buf, state, columns, editing)
   local list, rows = {}, {}
   local function add(row, col, typed, opts, instead)
     local mark = { row = row, col = col, typed = typed, opts = opts, instead = instead }
@@ -115,12 +115,13 @@ local function marks(buf, state, columns, typing)
     end
   end
   local scan = require("notedown.blocks").scan(buf)
-  -- A table draws its rows whole, with what these have for them.
-  local tables = require("notedown.tables")
+  -- Tables, and paragraphs with math, are drawn whole, with what these have for them.
+  local tables, paragraphs, pieces = require("notedown.tables"), require("notedown.paragraphs"), require("notedown.pieces")
   local _, in_table = tables.find(scan)
+  local groups, in_group = paragraphs.find(buf, scan, columns, state.again)
   local by_row = {}
   local function add_text(row, col, typed, opts)
-    if in_table[row] then
+    if in_table[row] or in_group[row] then
       by_row[row] = by_row[row] or {}
       table.insert(by_row[row], { col = col, typed = typed, opts = opts })
       if typed then return end
@@ -133,9 +134,11 @@ local function marks(buf, state, columns, typing)
   require("notedown.typography").marks(scan, add_text)
   require("notedown.footnotes").marks(scan, add_text)
   require("notedown.links").marks(buf, scan, add_text)
-  local editing = typing and buf == vim.api.nvim_get_current_buf() and vim.api.nvim_win_get_cursor(0)[1] - 1 or nil
-  local unfinished = tables.marks(buf, scan, add, columns, by_row, editing, state.again)
-  return list, rows, unfinished
+  local near = images.near(buf)
+  pieces.start(buf)
+  local table_typed = tables.marks(buf, scan, add, columns, by_row, editing, near, state.again)
+  local group_typed = paragraphs.marks(buf, scan, add, columns, groups, in_group, by_row, editing, near, state.again)
+  return list, rows, table_typed or group_typed
 end
 
 -- The rows of the block the row is in: its >> block or fence, else the lines
@@ -224,7 +227,7 @@ local function hold(buf, state)
 end
 
 -- gj and gk (which j and k often are) go down a long line a window's width at a
--- time. On one that's hidden, a table's row (tables.lua), nothing would seem to
+-- time. On one that's hidden (hidden.lua, images/layout.lua), nothing would seem to
 -- happen: go on to the line after it, or before. Those two are told by the column
 -- the cursor keeps to, which they change by just that width.
 local function step_over(buf, state)
@@ -237,17 +240,16 @@ local function step_over(buf, state)
   if not last or last[1] ~= view.lnum or not (state.everywhere or state.held) then return end
   local moved = view.curswant - last[2]
   if math.abs(moved) ~= state.width then return end
+  local hidden = images.hidden_at(buf, view.lnum - 1)
   for _, mark in ipairs(state.rows[view.lnum - 1] or {}) do
-    if mark.id and mark.opts.conceal_lines then
-      local line = view.lnum + (moved > 0 and 1 or -1)
-      if line < 1 or line > vim.api.nvim_buf_line_count(buf) then return end
-      local column = view.curswant % state.width
-      vim.api.nvim_win_set_cursor(0, { line, math.max(0, vim.fn.virtcol2col(0, line, column + 1) - 1) })
-      vim.fn.winrestview({ curswant = column })
-      state.step = { line, column }
-      return
-    end
+    hidden = hidden or mark.id and mark.opts.conceal_lines
   end
+  local line = view.lnum + (moved > 0 and 1 or -1)
+  if not hidden or line < 1 or line > vim.api.nvim_buf_line_count(buf) then return end
+  local column = view.curswant % state.width
+  vim.api.nvim_win_set_cursor(0, { line, math.max(0, vim.fn.virtcol2col(0, line, column + 1) - 1) })
+  vim.fn.winrestview({ curswant = column })
+  state.step = { line, column }
 end
 
 -- Draw the marks, for the buffer shown in win.
@@ -285,9 +287,13 @@ local function draw_marks(buf, win, state)
   local tick = vim.api.nvim_buf_get_changedtick(buf)
   local info = vim.fn.getwininfo(win)[1]
   local width = info.width - info.textoff
-  if tick ~= state.tick or width ~= state.width or state.unfinished and not typing then
+  local editing = typing and buf == vim.api.nvim_get_current_buf() and vim.api.nvim_win_get_cursor(win)[1] - 1 or nil
+  local typed = state.unfinished
+  local finished = typed and not (editing and editing >= typed.first and editing <= typed.last)
+  local nearer = require("notedown.pieces").keep(buf, images.near(buf))
+  if tick ~= state.tick or width ~= state.width or finished or nearer then
     vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
-    state.marks, state.rows, state.unfinished = marks(buf, state, width, typing)
+    state.marks, state.rows, state.unfinished = marks(buf, state, width, editing)
     state.tick, state.width, state.shown, state.instead = tick, width, false, nil
   end
 
@@ -335,7 +341,6 @@ local function draw(buf)
   local win = require("notedown.window")(buf)
   if not win then return end
   draw_marks(buf, win, state)
-  require("notedown.tables").keep(buf)
   images.draw(buf, win)
 end
 
@@ -394,7 +399,7 @@ function M.attach(buf)
     return false
   end
   buffers[buf] = { marks = {}, rows = {}, timer = assert(vim.uv.new_timer()), rest = assert(vim.uv.new_timer()) }
-  -- (math in a table is ready)
+  -- (math in a table or a paragraph is ready)
   buffers[buf].again = function()
     if not buffers[buf] then return end
     buffers[buf].tick = nil

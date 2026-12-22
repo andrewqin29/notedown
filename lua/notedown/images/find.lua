@@ -179,7 +179,7 @@ local function pictures_and_math(buf, scan, add)
   end
 end
 
-local cache = {} -- by buffer: { tick, items }
+local cache = {} -- by buffer: { tick, items, rows }
 
 function M.items(buf)
   local tick = vim.api.nvim_buf_get_changedtick(buf)
@@ -205,8 +205,20 @@ function M.items(buf)
     seen[item.key] = nth
     item.key = nth .. "\n" .. item.key
   end
-  cache[buf] = { tick = tick, items = items }
+  local rows = {}
+  for _, item in ipairs(items) do
+    if item.source.kind ~= "inline" then
+      for row = item.first, item.last do rows[row] = true end
+    end
+  end
+  cache[buf] = { tick = tick, items = items, rows = rows }
   return items
+end
+
+-- The rows with an image that isn't math in a line of text.
+function M.rows(buf)
+  M.items(buf)
+  return cache[buf].rows
 end
 
 vim.api.nvim_create_autocmd("BufWipeout", {

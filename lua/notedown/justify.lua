@@ -18,7 +18,8 @@
 -- Only plain paragraphs, in >> note blocks too: not lists, quotes, headings,
 -- tables, indented lines, >> code, latex, tikz or mermaid blocks, and not lines with
 -- markup whose rendered width differs from its text (emphasis, code, links,
--- math, ==highlights==, --strikethroughs--, HTML). The line under the cursor shows as typed.
+-- math, ==highlights==, --strikethroughs--, HTML); those with math that wrap are in
+-- paragraphs.lua. The line under the cursor shows as typed.
 -- Called by render.lua on every render.
 
 local memo = require("notedown.memo")
@@ -84,8 +85,20 @@ end
 
 -- The paragraph's tokens split into lines: the plan with the lowest total cost
 -- among all whose lines fit in fit columns.
-local function break_lines(list, fit)
+-- With greedy, each line just takes the words that fit, as nvim's do.
+function M.break_lines(list, fit, greedy)
   local n = #list
+  if greedy then
+    local lines, used = {}, math.huge
+    for _, token in ipairs(list) do
+      if used + token.w > fit then
+        lines[#lines + 1], used = {}, 0
+      end
+      table.insert(lines[#lines], token)
+      used = used + token.w + token.gap
+    end
+    return lines
+  end
   local best, from = { [0] = 0 }, {}
   for j = 1, n do
     best[j] = math.huge
@@ -112,41 +125,49 @@ local function break_lines(list, fit)
   return lines
 end
 
+-- The spaces to add after each token of a line, by its place in it, for the line to
+-- be fit columns wide: nil if it's too short to stretch. And how many it's short.
+function M.stretch(list, fit)
+  local used, gaps = 0, {}
+  for k, token in ipairs(list) do
+    used = used + token.w
+    if k < #list then
+      used = used + token.gap
+      if token.gap > 0 then gaps[#gaps + 1] = k end
+    end
+  end
+  local missing = fit - used
+  if missing <= 0 then return {}, 0 end
+  if #gaps == 0 or used / fit < M.THRESHOLD then return nil, missing end
+  -- Spread evenly along the line, not bunched at its start.
+  local extra = {}
+  for i, k in ipairs(gaps) do
+    extra[k] = math.floor(i * missing / #gaps + 0.5) - math.floor((i - 1) * missing / #gaps + 0.5)
+  end
+  return extra, missing
+end
+
 -- Extra spaces for one line: { byte, count } pairs, none for a line that isn't
 -- a paragraph wider than width.
 local function plan(line, width)
   local fit = width - 1
   if #line <= fit or not eligible(line) or vim.api.nvim_strwidth(line) <= fit then return {} end
-  local lines = break_lines(tokens(line), fit)
+  local lines = M.break_lines(tokens(line), fit)
   if #lines < 2 then return {} end
 
   local extra = {}
   for n, toks in ipairs(lines) do
-    local last_line = n == #lines
-    local used, gaps = 0, {}
-    for k, token in ipairs(toks) do
-      used = used + token.w
-      if k < #toks then
-        used = used + token.gap
-        if token.gap > 0 then gaps[#gaps + 1] = token end
-      end
-    end
-    local tail = toks[#toks]
     -- Every line ends a column short of the window, the same column even when
     -- it breaks inside a word (after a "-"), with no space after it.
-    local missing = fit - used
-    if missing > 0 then
-      if #gaps > 0 and used / fit >= M.THRESHOLD then
-        -- Spread evenly along the line, not bunched at its start.
-        for k, token in ipairs(gaps) do
-          local count = math.floor(k * missing / #gaps + 0.5) - math.floor((k - 1) * missing / #gaps + 0.5)
-          if count > 0 then extra[#extra + 1] = { token.gap_byte, count } end
-        end
-      elseif not last_line then
-        -- Too short to stretch: fill the end with spaces, so the line still
-        -- breaks where planned.
-        extra[#extra + 1] = { tail.gap_byte, missing }
+    local spaces, missing = M.stretch(toks, fit)
+    if spaces then
+      for k, token in ipairs(toks) do
+        if (spaces[k] or 0) > 0 then extra[#extra + 1] = { token.gap_byte, spaces[k] } end
       end
+    elseif n < #lines then
+      -- Too short to stretch: fill the end with spaces, so the line still
+      -- breaks where planned.
+      extra[#extra + 1] = { toks[#toks].gap_byte, missing }
     end
   end
   return extra
