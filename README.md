@@ -128,6 +128,35 @@ They need only Neovim. Rendering tests compare the screen and marks with
 before committing it. Images can't be checked headless: open
 `tests/manual/images.md` in Ghostty or kitty and go through it.
 
+## To do
+
+Polish:
+
+- [ ] Errors: when a formula, drawing, diagram or video fails, say why under its
+      block, which now just shows as typed
+- [ ] Math in `#` and `##` headings, typeset
+- [ ] Inline code in callouts keeps its background
+- [ ] No blank rows under an image whose text is wider than the window
+- [ ] Paragraphs with inline math fill their lines, instead of wrapping early
+
+Missing, from render-markdown.nvim:
+
+- [ ] Tables: borders and aligned columns
+- [ ] Links: icons, and `[[wiki links]]`
+- [ ] Completion of `>>` tags
+- [ ] `>>` code in any language, not only six
+
+New:
+
+- [ ] Theorem blocks: `>> theorem Lagrange`, also `definition`, `lemma`, `proof`
+      (ending in ∎) and `example`, numbered, with references (`@lagrange`) that
+      show as "Theorem 3.2" and jump there
+- [ ] Linked notes: `Enter` on `[[Rings]]` opens or creates that note, and a list
+      of the notes that link to this one
+- [ ] Folding of proofs and sections
+- [ ] Running code blocks, with the output under them
+- [ ] `:export` to PDF
+
 ## License
 
 MIT. notedown began as a fork of
