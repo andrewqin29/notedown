@@ -136,3 +136,32 @@ t.test("links to web pages and other notes are underlined, not references or hea
   table.sort(found)
   t.eq(found, { "https://y.org", "note", "other", "web" })
 end)
+
+t.test("a link to a heading in one note, then to one in another", function()
+  local dir = vim.fn.tempname()
+  vim.fn.mkdir(dir, "p")
+  vim.fn.writefile({ "[b](b.nd#There)", "", "[c](c.nd#There)" }, dir .. "/a.nd")
+  vim.fn.writefile({ "1", "2", "3", "4", "5", "# There" }, dir .. "/b.nd")
+  vim.fn.writefile({ "1", "# There" }, dir .. "/c.nd")
+  for _, step in ipairs({ { 1, "b.nd", 6 }, { 3, "c.nd", 2 } }) do
+    vim.cmd.edit(dir .. "/a.nd")
+    t.settle()
+    vim.api.nvim_win_set_cursor(0, { step[1], 1 })
+    t.keys("<CR>")
+    t.eq({ vim.fn.expand("%:t"), vim.fn.line(".") }, { step[2], step[3] })
+  end
+end)
+
+t.test("a web address ends at a bracket that isn't its own", function()
+  local function address(line)
+    local buf = t.scratch({ line })
+    return links.list(buf, require("notedown.blocks").scan(buf))[1].address
+  end
+  t.eq(address("(see https://x.org/Group_(math))."), "https://x.org/Group_(math)")
+  t.eq(address("(https://x.org/a), b"), "https://x.org/a")
+end)
+
+t.test("a link's title doesn't show", function()
+  t.open({ 'A [link](https://x.org "its title") and more.' })
+  t.eq(t.body()[1], "A link and more.")
+end)

@@ -26,6 +26,7 @@ end)
 local cache = {} -- by buffer: { tick, list }
 
 function M.list(buf)
+  if buf == 0 then buf = vim.api.nvim_get_current_buf() end
   local tick = vim.api.nvim_buf_get_changedtick(buf)
   if cache[buf] and cache[buf].tick == tick then return cache[buf].list end
 

@@ -26,7 +26,7 @@ local OPAQUE = { code_span = true, latex_block = true, image = true, inline_link
 -- Every link in the note, in no order: { row, col, end_row, end_col, address },
 -- rows and bytes from 0, the end after its last. text is the bytes of its text
 -- if it's all on row; spaces, whether markdown's parser doesn't take it for a
--- link, since its path has spaces; bare, a web address on its own; theorem, the block a reference is to, which has
+-- link, since its path has spaces; titled, whether it has a "title", which is hidden; bare, a web address on its own; theorem, the block a reference is to, which has
 -- no address.
 function M.list(buf, scan)
   if cache[scan] then return cache[scan] end
@@ -54,6 +54,8 @@ function M.list(buf, scan)
         for child in node:iter_children() do
           if child:type() == "link_destination" then
             link.address = vim.treesitter.get_node_text(child, buf):gsub("^<(.*)>$", "%1")
+          elseif child:type() == "link_title" then
+            link.titled = true
           elseif child:type() == "link_text" then
             local first, from, last, to = child:range()
             if first == row and last == row then link.text = { from, to } end
@@ -80,8 +82,16 @@ function M.list(buf, scan)
         end
       end
       for from, address in line:gmatch("()(https?://[^%s<>]+)") do
+        -- Up to a ) with no ( before it: "(see https://en.wikipedia.org/wiki/Group_(mathematics))".
+        local depth = 0
+        for at, bracket in address:gmatch("()([()])") do
+          depth = depth + (bracket == "(" and 1 or -1)
+          if depth < 0 then
+            address = address:sub(1, at - 1)
+            break
+          end
+        end
         address = address:gsub("[.,;:!?'\"*_]+$", "")
-        if not address:find("(", 1, true) then address = address:gsub("%).*$", "") end
         if not taken(root, row, from - 1) then
           list[#list + 1] = { row = row, col = from - 1, end_row = row, end_col = from - 1 + #address, address = address,
             bare = true }
@@ -166,6 +176,10 @@ function M.marks(buf, scan, add)
       add(link.row, link.text[2], true, { end_col = link.end_col, conceal = "" })
       add(link.row, link.text[1], false, { end_col = link.text[2], hl_group = "@markup.link.label.notedown_inline" })
     end
+    if link.titled and link.text and link.row == link.end_row then
+      -- (the space before its title too)
+      add(link.row, link.text[2], true, { end_col = link.end_col, conceal = "" })
+    end
     local from, to = link.col, link.end_col
     if link.text then
       from, to = link.text[1], link.text[2]
@@ -211,7 +225,7 @@ end
 -- Ctrl-o comes back from it, unless the note was just opened: then it goes back
 -- to the note before.
 local function go_to_heading(name, opened)
-  local row = find_heading(0, name)
+  local row = find_heading(vim.api.nvim_get_current_buf(), name)
   if not row then return warn("no heading " .. name) end
   go_to(row, opened)
 end

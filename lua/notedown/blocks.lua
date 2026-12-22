@@ -286,6 +286,7 @@ local function block_start(line)
 end
 
 function M.scan(buf)
+  if buf == 0 then buf = vim.api.nvim_get_current_buf() end
   local tick = vim.api.nvim_buf_get_changedtick(buf)
   if scans[buf] and scans[buf].tick == tick then return scans[buf] end
 
