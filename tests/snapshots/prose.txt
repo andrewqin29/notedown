@@ -1,4 +1,4 @@
-He said “it’s done” and ‘that’s that.’ Add ¹⁄₂ cup——or ¹⁵⁄₁₆. Copyright  ©
+He said “it’s done” and ‘that’s that.’ Add ¹⁄₂ cup——or 15/16. Copyright  ©
 2026, Acme™    and Brand®  . Not 11/08/2026, --help or <!-- html -->.
 
 The  program  starts off  as  a  high-level C  program  that  can be  read  and
@@ -20,7 +20,6 @@ Short line.
 0:37  to 0:38  overlay "’"
 0:43  to 0:46  overlay "¹⁄₂"
 0:50  to 0:52  overlay "——"
-0:55  to 0:60  overlay "¹⁵⁄₁₆"
 0:72  to 0:75  overlay " © "
 0:86  to 0:90  overlay "™   "
 0:100  to 0:103  overlay "®  "

@@ -41,7 +41,7 @@ t.test("not the marks of a --strikethrough--", function()
 end)
 
 t.test("fractions, not dates, paths or decimals", function()
-  t.eq(typeset("add 1/2 cup or 15/16"), "add ¹⁄₂ cup or ¹⁵⁄₁₆")
+  t.eq(typeset("add 1/2 cup, 24/7 or 15/16"), "add ¹⁄₂ cup, 24/7 or 15/16")
   for _, line in ipairs({ "11/08/2026", "src/1/2", "1/2.5", "a1/2" }) do
     t.eq(typeset(line), line)
   end
@@ -92,4 +92,18 @@ end)
 
 t.test("smarten: the same for text drawn elsewhere, with a one-column dash", function()
   t.eq(typography.smarten([[Bits -- "context" (c) 2026]]), "Bits — “context” © 2026")
+end)
+
+t.test("names and years only: functions, lists and rings stay", function()
+  t.eq(typeset("(a) 1 (c) 3, f(r), log(r), Aut(R)"), "(a) 1 (c) 3, f(r), log(r), Aut(R)")
+  t.ok(typeset("(c) 2026 Acme(r)"):find("©.*®"))
+end)
+
+t.test("quotes around marks, and in quotes", function()
+  t.eq(typeset([[*"a"* _"b"_ =="c"== "*d*"]]), "*“a”* _“b”_ ==“c”== “*d*”")
+  t.eq(typeset([["'Hi,' she said"]]), "“‘Hi,’ she said”")
+end)
+
+t.test("not in links' addresses", function()
+  t.eq(typeset("[a--b](https://x.org/a--b) https://x.org/c--d e--f"), "[a——b](https://x.org/a--b) https://x.org/c--d e——f")
 end)

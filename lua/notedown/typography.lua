@@ -3,9 +3,9 @@
 --
 --   --            ——   a dash
 --   "x" 'x' it's  “x” ‘x’ it’s
---   1/2 15/16     ¹⁄₂ ¹⁵⁄₁₆
+--   1/2 3/4       ¹⁄₂ ³⁄₄  (only common ones: not 24/7 or 9/11)
 --   (c) 2026      ©    (only before a year, so lists of (a), (b), (c) stay)
---   Acme(r)       ®    (only right after a word)
+--   Acme(r)       ®    (only right after a name, so f(r) and log(r) stay)
 --   (tm)          ™
 --   ⟸ ⟹ ⟺ ⟼      ⇐ ⇒ ⇔ ↦  (the long arrows, as typed or pasted: few
 --                       monospace fonts have them, and the terminal's
@@ -20,7 +20,7 @@
 -- The line under the cursor shows what was typed.
 --
 -- Not in code (fenced, inline, or >> code blocks), math, "---" and longer runs,
--- table borders, HTML, the marks of a --strikethrough-- (markdown.lua), or
+-- table borders, HTML, links' addresses, the marks of a --strikethrough-- (markdown.lua), or
 -- what looks like an option ("--help": "--" after a
 -- space or the line start and right before a letter or digit). Called by
 -- render.lua on every render.
@@ -31,10 +31,17 @@ local SUPERSCRIPT = { "⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸"
 local SUBSCRIPT = { "₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉" }
 local ARROWS = { ["⟸"] = "⇐", ["⟹"] = "⇒", ["⟺"] = "⇔", ["⟼"] = "↦" }
 
--- Byte ranges of `code`, $math$ and <html> in a line, to leave alone.
+-- The fractions with a character of their own.
+local FRACTIONS = {}
+for fraction in ("1/2 1/3 2/3 1/4 3/4 1/5 2/5 3/5 4/5 1/6 5/6 1/7 1/8 3/8 5/8 7/8 1/9 1/10"):gmatch("%S+") do
+  FRACTIONS[fraction] = true
+end
+
+-- Byte ranges of `code`, $math$, <html> and links' addresses in a line, to leave alone.
 local function protected(line)
   local ranges = {}
-  for _, pattern in ipairs({ "()`+.-`+()", "()%$.-%$()", "()<[%a/!][^>]*>()" }) do
+  for _, span in ipairs(require("notedown.pieces").math(line)) do ranges[#ranges + 1] = span end
+  for _, pattern in ipairs({ "()`+.-`+()", "()<[%a/!][^>]*>()", "%]()%b()()", "()https?://[^%s<>]+()" }) do
     for from, to in line:gmatch(pattern) do ranges[#ranges + 1] = { from, to - 1 } end
   end
   return ranges
@@ -82,9 +89,14 @@ local replacements = require("notedown.memo")(function(line)
   -- Quotes: opening after the line start, a space, an opening bracket or a
   -- dash; an apostrophe between letters; closing otherwise. A ' right before a
   -- digit after a space ('90s) is an apostrophe too.
+  -- The marks of *bold* and the like before one don't count, and a quote right after one
+  -- that opens does too.
+  local opened
   for pos, char in line:gmatch("()([\"'])") do
-    local before, after = line:sub(pos - 1, pos - 1), line:sub(pos + 1, pos + 1)
-    local opens = pos == 1 or before:match("[%s%(%[{—%-]") ~= nil
+    local start = #line:sub(1, pos - 1):gsub("[*_=]+$", "") + 1
+    local before, after = line:sub(start - 1, start - 1), line:sub(pos + 1, pos + 1)
+    local opens = start == 1 or before:match("[%s%(%[{—%-]") ~= nil or opened == start - 1
+    opened = opens and pos or nil
     local text
     if char == '"' then
       text = opens and "“" or "”"
@@ -103,17 +115,19 @@ local replacements = require("notedown.memo")(function(line)
     local before = line:sub(pos - 1, pos - 1)
     local after = line:sub(pos + #num + 1 + #den, pos + #num + 1 + #den)
     if not before:match("[%w/.]") and not after:match("[%w/]") and not (after == "." and
-        line:sub(pos + #num + #den + 2, pos + #num + #den + 2):match("%d")) then
+        line:sub(pos + #num + #den + 2, pos + #num + #den + 2):match("%d")) and FRACTIONS[num .. "/" .. den] then
       put(pos, #num + 1 + #den, digits(num, SUPERSCRIPT) .. "⁄" .. digits(den, SUBSCRIPT))
     end
   end
 
   -- Symbols: © centered in the room its letters took; ® and ™ against the word.
   for pos in line:gmatch("()%([cC]%)") do
-    if line:sub(pos + 3):match("^%s*%d") then put(pos, 3, " © ") end
+    if line:sub(pos + 3):match("^%s*%d%d%d%d%f[%D]") then put(pos, 3, " © ") end
   end
-  for pos in line:gmatch("()%([rR]%)") do
-    if line:sub(pos - 1, pos - 1):match("%w") then put(pos, 3, "®  ") end
+  for pos in line:gmatch("()%(r%)") do
+    -- (two letters or more, one a capital)
+    local name = line:sub(1, pos - 1):match("[%w\128-\255]+$") or ""
+    if name:match("%a[%w\128-\255]") and name:match("%u") then put(pos, 3, "®  ") end
   end
   for pos in line:gmatch("()%([tT][mM]%)") do put(pos, 4, "™   ") end
 
