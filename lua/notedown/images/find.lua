@@ -14,9 +14,11 @@
 --
 -- >> latex, >> tikz, >> mermaid and >> video blocks (blocks.lua), # and ## headings
 -- (headings.lua), and, by markdown's parser, ![pictures](...) and inline
--- $math$: not in code or on a block's >> and << lines. ```math, $$...$$ and
+-- $math$ (pieces.lua says what is): not in code or on a block's >> and << lines. ```math, $$...$$ and
 -- ```mermaid aren't part of the format (queries.lua). Worked out again only
 -- after a change.
+
+local pieces = require("notedown.pieces")
 
 local M = {}
 
@@ -30,7 +32,7 @@ local function resolve(buf, address)
   address = address:gsub("|.*", ""):gsub("^<", ""):gsub(">$", "")
   if address:find("^file://") then return vim.uri_to_fname(address) end
   if address:find("^%w%w+://") then return address end
-  address = vim.uri_decode((address:gsub("%+", " ")))
+  address = vim.uri_decode(address)
   if address:find("^[/~]") then return vim.fs.normalize(address) end
   for _, root in ipairs({ vim.fs.dirname(vim.api.nvim_buf_get_name(buf)), vim.uv.cwd() }) do
     for _, dir in ipairs({ root, unpack(vim.tbl_map(function(d) return root .. "/" .. d end, PICTURE_DIRS)) }) do
@@ -49,26 +51,45 @@ for name in ("equation align gather multline flalign alignat eqnarray displaymat
 end
 
 -- A >> latex block's lines as one display: each line its own centered formula, but for
--- those from a \begin to its \end, which are one. A block that starts with a display of
--- its own (align, gather, ...) is typeset as it is.
+-- those from a \begin to its \end, which are one. A display of its own among them (align,
+-- gather, ...) is typeset as it is, between them. A \\ at the end of a formula is the
+-- line break there is anyway, and a % comment ends with its line, not with the next one's.
 local function display(lines)
-  local body = {}
-  for _, line in ipairs(lines) do
-    local tex = vim.trim(line)
-    if tex ~= "" then body[#body + 1] = tex end
-  end
-  if #body == 0 then return nil end
-  if DISPLAYS[body[1]:match("^\\begin%s*{(%a+)%*?}")] then return table.concat(body, "\n") end
   local formulas, depth = {}, 0
-  for _, tex in ipairs(body) do
-    if depth > 0 then
-      formulas[#formulas] = formulas[#formulas] .. "\n" .. tex
-    else
-      formulas[#formulas + 1] = tex
+  for _, line in ipairs(lines) do
+    local tex = line:gsub("\\\\", "\1"):gsub("\\%%", "\2"):gsub("%%.*$", ""):gsub("\2", "\\%%"):gsub("\1", "\\\\")
+    tex = vim.trim(tex)
+    if tex ~= "" then
+      if depth > 0 then
+        formulas[#formulas] = formulas[#formulas] .. "\n" .. tex
+      else
+        formulas[#formulas + 1] = tex
+      end
+      depth = math.max(0, depth + select(2, tex:gsub("\\begin%s*{", "")) - select(2, tex:gsub("\\end%s*{", "")))
     end
-    depth = math.max(0, depth + select(2, tex:gsub("\\begin%s*{", "")) - select(2, tex:gsub("\\end%s*{", "")))
   end
-  return "\\begin{gather*}\n" .. table.concat(formulas, " \\\\\n") .. "\n\\end{gather*}"
+  local out, group = {}, {}
+  local function finish()
+    if #group == 0 then return end
+    -- (\\[2pt] stays, but for the last)
+    for i, tex in ipairs(group) do
+      local start, space = tex:match("^(.-)%s*\\\\(%[[^%]]*%])$")
+      if not start then start = tex:match("^(.-)%s*\\\\%*?$") end
+      group[i] = (start or tex) .. (i < #group and " \\\\" .. (space or "") or "")
+    end
+    out[#out + 1] = "\\begin{gather*}\n" .. table.concat(group, "\n") .. "\n\\end{gather*}"
+    group = {}
+  end
+  for _, tex in ipairs(formulas) do
+    if DISPLAYS[tex:match("^\\begin%s*{(%a+)%*?}")] then
+      finish()
+      out[#out + 1] = tex
+    elseif not tex:find("^\\\\%*?$") then
+      group[#group + 1] = tex
+    end
+  end
+  finish()
+  return #out > 0 and table.concat(out, "\n") or nil
 end
 
 -- A >> tikz block's lines as a drawing: the commands of a tikzpicture, or as it
@@ -213,46 +234,75 @@ local INLINE_QUERY = [[
     (link_destination) @address
     (image_description (shortcut_link (link_text) @address))
   ]) @picture
-  (latex_block) @math
 ]]
 
-local function pictures_and_math(buf, scan, add)
-  local _, in_table = require("notedown.tables").find(scan)
-  for _, root in ipairs(require("notedown.inline").with(buf, scan, { "![", "$" })) do
+-- What $s are only text in, and brackets.
+local OPAQUE = { code_span = true, image = true, link_destination = true, link_title = true, uri_autolink = true,
+  html_tag = true }
+
+local function pictures(buf, scan, add, in_table)
+  local function picture(row, col, last, end_col, address)
+    -- (code; and tables.lua draws what's in cells)
+    if scan.verbatim[row] or scan.fenced[row] or in_table[row] then return end
+    local alt = vim.trim(scan.lines[row + 1]:sub(col + 1):match("^!%[(.-)%]") or "")
+    add({ first = row, last = last, col = col, end_col = end_col, type = "picture",
+      source = { kind = "picture", path = resolve(buf, address) }, caption = alt ~= "" and alt or nil }, address)
+  end
+  for _, root in ipairs(require("notedown.inline").with(buf, scan, { "![" })) do
     inline_query = inline_query or vim.treesitter.query.parse("notedown_inline", INLINE_QUERY)
+    local starts = {}
     for _, match in inline_query:iter_matches(root, buf) do
       local found = {}
       for id, nodes in pairs(match) do found[inline_query.captures[id]] = nodes[1] end
-      local first, col, last, end_col = (found.picture or found.math):range()
-      local item = { first = first, last = last, col = col, end_col = end_col }
-      if scan.verbatim[first] or scan.fenced[first] then
-        -- (code)
-      elseif in_table[first] and found.picture then
-        -- (tables.lua draws what's in cells)
-      elseif found.math and not scan.block[first] and scan.lines[first + 1]:find("^ ? ? ?##?%s") then
-        -- (a heading is an image itself, its math in it)
-      elseif found.picture then
-        local address = vim.treesitter.get_node_text(found.address, buf)
-        local alt = vim.trim(scan.lines[first + 1]:sub(col + 1):match("^!%[(.-)%]") or "")
-        item.type = "picture"
-        item.source = { kind = "picture", path = resolve(buf, address) }
-        item.caption = alt ~= "" and alt or nil
-        add(item, address)
-      else
-        local text = vim.treesitter.get_node_text(found.math, buf)
-        -- (no space inside the $s, so "$5 or $6" isn't math)
-        local tex = text:match("^%$([^$%s].*)%$$") or text:match("^%$([^$%s])%$$")
-        if tex and not tex:find("%s$") then
-          tex = vim.trim(tex:gsub("^`", ""):gsub("`$", ""))
-          local line = scan.lines[first + 1]
-          local in_text = first == last and (line:sub(1, col) .. line:sub(end_col + 1)):find("%S")
-          item.type = "math"
-          local level = line:match("^ ? ? ?(####?#?#?)%s")
-          local color = level and "NotedownH" .. #level or nil
-          item.cell = in_table[first] ~= nil
-          item.source = (in_text or item.cell) and { kind = "inline", text = tex, color = color } or { kind = "latex", text = "\\[" .. tex .. "\\]" }
-          add(item, text)
+      local first, col, last, end_col = found.picture:range()
+      starts[first .. " " .. col] = true
+      picture(first, col, last, end_col, vim.treesitter.get_node_text(found.address, buf))
+    end
+    -- One whose path has spaces isn't a picture to the parser, as with links (links.lua).
+    local first, _, last = root:range()
+    for row = first, last do
+      for from, address, to in (scan.lines[row + 1] or ""):gmatch("()!%[[^%[%]]*%]%(([^()]*)%)()") do
+        local node = root:named_descendant_for_range(row, from, row, from + 1)
+        while node and node:type() ~= "code_span" do node = node:parent() end
+        if not node and address:find("%S%s+%S") and address:find("%.%w+$") and not starts[row .. " " .. from - 1] then
+          picture(row, from - 1, row, to - 1, vim.trim(address))
         end
+      end
+    end
+  end
+end
+
+local function math_in_text(buf, scan, add, in_table)
+  for _, root in ipairs(require("notedown.inline").with(buf, scan, { "$" })) do
+    local top, left, bottom, right = root:range()
+    local lines = vim.list_slice(scan.lines, top + 1, math.min(bottom + 1, #scan.lines))
+    if bottom - top + 1 == #lines then lines[#lines] = lines[#lines]:sub(1, right) end
+    lines[1] = lines[1]:sub(left + 1)
+    local text = table.concat(lines, "\n")
+    local function place(offset)
+      local before = text:sub(1, offset)
+      local _, rows = before:gsub("\n", "")
+      return top + rows, rows == 0 and left + offset or #before:match("[^\n]*$")
+    end
+    local function opaque(row, col)
+      local node = root:named_descendant_for_range(row, col, row, col + 1)
+      while node and not OPAQUE[node:type()] do node = node:parent() end
+      return node ~= nil
+    end
+    for _, span in ipairs(pieces.math(text)) do
+      local first, col = place(span[1] - 1)
+      local last, end_col = place(span[2])
+      local line = scan.lines[first + 1]
+      -- (a heading is an image itself, its math in it)
+      if not (scan.verbatim[first] or scan.fenced[first] or opaque(first, col)
+        or not scan.block[first] and line:find("^ ? ? ?##?%s")) then
+        local tex = vim.trim(span[3]:gsub("^`", ""):gsub("`$", ""))
+        local in_text = first == last and (line:sub(1, col) .. line:sub(end_col + 1)):find("%S")
+        local level = line:match("^ ? ? ?(####?#?#?)%s")
+        local cell = in_table[first] ~= nil
+        add({ first = first, last = last, col = col, end_col = end_col, type = "math", cell = cell,
+          source = (in_text or cell) and { kind = "inline", text = tex, color = level and "NotedownH" .. #level or nil }
+            or { kind = "latex", text = "\\[" .. tex .. "\\]" } }, text:sub(span[1], span[2]))
       end
     end
   end
@@ -273,7 +323,9 @@ function M.items(buf)
   blocks(buf, scan, add)
   headings(buf, scan, add)
   titles(buf, scan, add)
-  pictures_and_math(buf, scan, add)
+  local _, in_table = require("notedown.tables").find(scan)
+  pictures(buf, scan, add, in_table)
+  math_in_text(buf, scan, add, in_table)
   table.sort(items, function(a, b)
     if a.first ~= b.first then return a.first < b.first end
     return a.col < b.col

@@ -12,18 +12,28 @@ local PICTURE = "\u{f03e} "
 local CODE = "@markup.raw.notedown_inline"
 
 -- The $math$ in a text, as { from, to, tex }, bytes from 1: no space inside the
--- $s, and no digit after them ("$5 or $6" isn't math).
+-- $s, and no digit after them, so "$5 or $6" and "$5-$10" are prices. A $ that can't
+-- start math is only a $, and so is one after a \\, in `code`, or next to another.
 function M.math(text)
   local list, start = {}, 1
+  if not text:find("$", 1, true) then return list end
+  -- (but $`x`$ is math)
+  local masked = text:gsub("()(`+)(.-)%2()", function(from, ticks, inside, to)
+    if text:sub(from - 1, from - 1) == "$" and text:sub(to, to) == "$" then return nil end
+    return ticks .. ("`"):rep(#inside) .. ticks
+  end)
+  masked = masked:gsub("\\[\\$]", "``"):gsub("%$%$+", function(all) return ("`"):rep(#all) end)
   while true do
-    local from = text:find("$", start, true)
+    local from = masked:find("$", start, true)
     if not from then return list end
-    local to = text:sub(from - 1, from - 1) ~= "\\" and text:find("^[^%s$]", from + 1) and text:find("$", from + 1, true)
-    if to and not text:sub(to - 1, to - 1):find("%s") and not text:find("^%d", to + 1) then
+    local to = masked:find("^%S", from + 1) and masked:find("$", from + 1, true)
+    if not to or masked:find("^%s", to - 1) then
+      start = from + 1
+    elseif masked:find("^%d", to + 1) then
+      start = to + 1 -- (a price too)
+    else
       list[#list + 1] = { from, to, vim.trim(text:sub(from + 1, to - 1)) }
       start = to + 1
-    else
-      start = from + 1
     end
   end
 end

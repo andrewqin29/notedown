@@ -426,3 +426,28 @@ t.test("a formula is typeset once for any size, and one that's wrong tried once"
   cache.DIR, terminal.cell, vim.system = dir, cell, system
   if not ok then error(err, 0) end
 end)
+
+-- What find.lua finds in lines, as "kind text".
+local function sources(lines)
+  return vim.tbl_map(function(item) return item.source.kind .. " " .. (item.source.text or vim.fs.basename(item.source.path)) end,
+    require("notedown.images.find").items(t.scratch(lines)))
+end
+
+t.test("prices aren't math, and don't stop the math after them", function()
+  t.eq(sources({ "It costs $5-$10 for US$ 5." }), {})
+  t.eq(sources({ "It's $5 and $x^2$ here, 5$ or `$a$`." }), { "inline x^2" })
+  t.eq(sources({ "a $x", "= y$ b" }), { "latex \\[x\n= y\\]" })
+end)
+
+t.test("latex: comments, line breaks and displays among formulas", function()
+  local function tex(lines) return sources(vim.iter({ ">> latex", lines, "<<" }):flatten():totable())[1] end
+  local plain = "latex \\begin{gather*}\na = 5\\% \\\\\nc = d\n\\end{gather*}"
+  t.eq(tex({ "a = 5\\% % half", "% only this", "c = d" }), plain)
+  t.eq(tex({ "a = 5\\% \\\\", "c = d \\\\" }), plain)
+  t.eq(tex({ "x", "\\begin{align*}", "a &= b", "\\end{align*}", "y" }), "latex \\begin{gather*}\nx\n\\end{gather*}\n"
+    .. "\\begin{align*}\na &= b\n\\end{align*}\n\\begin{gather*}\ny\n\\end{gather*}")
+end)
+
+t.test("pictures: names with + and spaces, and no math from their captions", function()
+  t.eq(sources({ "![a](c++.png)", "", "![b $x$](my pic.png)", "", "`![c](a b.png)`" }), { "picture c++.png", "picture my pic.png" })
+end)
