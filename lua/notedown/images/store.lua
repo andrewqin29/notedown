@@ -2,6 +2,7 @@
 -- whether the terminal has it. An image shown in several places is one image,
 -- sent once.
 
+local cache = require("notedown.images.cache")
 local convert = require("notedown.images.convert")
 local terminal = require("notedown.images.terminal")
 
@@ -63,12 +64,16 @@ local function measure(image)
   image.bytes = width * height * 4
 end
 
+-- Whether the image's file was deleted (cache.lua) and the terminal doesn't have it
+-- either: it has to be made again.
+function M.gone(image) return image.state == "ready" and not image.sent and not vim.uv.fs_stat(image.file) end
+
 -- The image for what find.lua found, in a window with that many columns for
 -- text. If it's still to be made, that starts, and made is called after.
 function M.get(source, columns, made)
   local file, key, make = convert.png(source, columns)
   local image = images[key]
-  if not image then
+  if not image or M.gone(image) then
     count = count + 1
     image = { id = BASE + count % 8192, file = file, kind = source.kind, state = "making", used = 0, waiting = {} }
     images[key] = image
@@ -144,6 +149,7 @@ local groups = {} -- highlight groups by name
 function M.show(image, width, height)
   clock = clock + 1
   image.used = clock
+  cache.used(image.file)
   if not image.sent then
     terminal.send(image.id, image.file)
     image.sent = {}

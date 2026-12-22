@@ -182,7 +182,9 @@ function M.remembered(buf, key, fn)
   local cell = terminal.cell()
   key = table.concat({ cell.width, cell.height, key }, " ")
   local images = used[buf]
-  if results[key] then
+  local kept = results[key] ~= nil
+  for _, image in ipairs(kept and results[key].images or {}) do kept = kept and not store.gone(image[1]) end
+  if kept then
     vim.list_extend(images, results[key].images)
     return results[key].value
   end
@@ -196,9 +198,11 @@ function M.remembered(buf, key, fn)
 end
 
 -- Called on every draw: send the images the terminal dropped again. Whether
--- math that wasn't made is near now.
+-- the marks are to be made again: math that wasn't made is near now, or its file is
+-- gone.
 function M.keep(buf, near)
   for _, image in ipairs(used[buf] or {}) do
+    if store.gone(image[1]) then return true end
     if not image[1].sent and image[1].state == "ready" then store.show(image[1], image[2], image[3]) end
   end
   for row in pairs(far[buf] or {}) do

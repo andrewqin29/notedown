@@ -10,16 +10,15 @@
 --   video    a video file's first frame, with ffmpeg (video.lua plays it)
 --   picture  a file or URL: a PNG as it is, others with ImageMagick
 --
--- Each is made once and kept in CACHE, named by a hash of all that it depends
+-- Each is made once and kept (cache.lua), named by a hash of all that it depends
 -- on. A PNG's density (pixels per centimetre) says how large to show it
 -- (store.lua).
 
+local cache = require("notedown.images.cache")
 local problems = require("notedown.images.problems")
 local terminal = require("notedown.images.terminal")
 
 local M = {}
-
-M.CACHE = vim.fn.stdpath("cache") .. "/notedown"
 
 -- The most rows a video is tall.
 M.VIDEO_ROWS = 20
@@ -133,7 +132,7 @@ local function typeset(packages, text, source, draw, color)
   return document(""), function(out, base)
     local command = { "pdflatex", "-interaction=nonstopmode", "-no-shell-escape", base .. ".tex" }
     write(base .. ".tex", document(""))
-    local ok = run(command, M.CACHE)
+    local ok = run(command, cache.DIR)
     -- What's wider than the page is cut off at its edge: again, on one that wide.
     local log = vim.fn.filereadable(base .. ".log") == 1 and vim.fn.readfile(base .. ".log") or {}
     if not ok then return false, problems.latex(table.concat(log, "\n"), source) end
@@ -143,7 +142,7 @@ local function typeset(packages, text, source, draw, color)
     end
     if over > 1 then
       write(base .. ".tex", document(("=%dpt"):format(PAGE + math.min(over, MOST_OVER) + 10)))
-      ok = run(command, M.CACHE)
+      ok = run(command, cache.DIR)
     end
     if not ok or vim.fn.getfsize(base .. ".pdf") <= 0 then return false, "there's nothing in it to show" end
     return (draw or crop)(base .. ".pdf[0]", out)
@@ -408,12 +407,12 @@ function M.png(source, columns)
   local depends, make = kinds[source.kind](source, columns)
   if source.kind == "picture" and is_png(source.path) then return source.path, depends end
 
-  local base = M.CACHE .. "/" .. source.kind .. "-" .. vim.fn.sha256(depends):sub(1, 24)
+  local base = cache.DIR .. "/" .. source.kind .. "-" .. vim.fn.sha256(depends):sub(1, 24)
   local path = base .. ".png"
   if vim.uv.fs_stat(path) then return path, path end
   return path, path, function(done)
     coroutine.wrap(function()
-      vim.fn.mkdir(M.CACHE, "p")
+      vim.fn.mkdir(cache.DIR, "p")
       -- Moved into place once whole, so one cut short is never shown. Named
       -- for this nvim, as another may be making the same one.
       local work = base .. "-" .. vim.fn.getpid()
@@ -421,6 +420,7 @@ function M.png(source, columns)
       local ok, problem = make(out, work)
       ok = ok and is_png(out) and vim.uv.fs_rename(out, path)
       M.clean(work)
+      if ok then cache.clean_soon() end
       done(ok == true, stopped[coroutine.running()] or problem)
     end)()
   end

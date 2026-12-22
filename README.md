@@ -148,8 +148,9 @@ highlight groups (`lua/notedown/highlights.lua`) that a colorscheme can set.
 `lua/notedown/init.lua` lists the parts. `render.lua` draws each note: every
 part returns marks (extmarks) for the whole buffer after a change, and the
 marks on the cursor's line give way so it shows as typed. `images/` finds the
-note's images, makes each into a PNG (kept in `stdpath("cache")/notedown`) and
-has the terminal show it.
+note's images, makes each into a PNG and has the terminal show it. The PNGs are
+kept in `stdpath("cache")/notedown`, up to 20 MB: past that, the ones shown
+longest ago are deleted.
 
 ## Tests
 

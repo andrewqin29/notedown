@@ -23,6 +23,7 @@
 --   find      the images in a note
 --   convert   making each one's PNG
 --   problems  why one couldn't be made
+--   cache     their files, and deleting old ones
 --   store     the ones made, their sizes, and which the terminal has
 --   layout    the marks that show one in place of its text
 --   video     playing videos
@@ -33,6 +34,7 @@
 -- in place.
 
 local blocks = require("notedown.blocks")
+local cache = require("notedown.images.cache")
 local convert = require("notedown.images.convert")
 local find = require("notedown.images.find")
 local layout = require("notedown.images.layout")
@@ -342,8 +344,14 @@ function M.video_at(buf, row)
   return item and item.type == "video" and drawn.image or nil
 end
 
+local cleaned = false
+
 -- Show images in the buffer; redraw is called when there are more to draw.
 function M.attach(buf, redraw)
+  if not cleaned then
+    cleaned = true
+    cache.clean_soon()
+  end
   buffers[buf] = { drawn = {}, redraw = redraw }
 end
 

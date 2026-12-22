@@ -39,7 +39,8 @@ function M.check()
       health.warn(name .. " isn't installed: needed for " .. use)
     end
   end
-  health.info("made images are kept in " .. require("notedown.images.convert").CACHE)
+  local cache = require("notedown.images.cache")
+  health.info(("made images are kept in %s, up to %d MB"):format(cache.DIR, cache.LIMIT / 1024 / 1024))
 end
 
 return M

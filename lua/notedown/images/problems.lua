@@ -17,6 +17,7 @@ local LATEX = {
   { "^LaTeX Error: \\begin{(.-)} on input line %d+ ended by", "\\begin{%1} has no \\end{%1}" },
   { "^LaTeX Error: File `(.-)' not found", "LaTeX has no file %1" },
   { "^Missing \\right", "a \\left has no \\right" },
+  { "^Extra }, or forgotten \\right", "a \\left has no \\right" },
   { "^Extra \\right", "a \\right has no \\left" },
   { "^Double superscript", "two ^ in a row: group them with { }" },
   { "^Double subscript", "two _ in a row: group them with { }" },
