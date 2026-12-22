@@ -181,6 +181,23 @@ t.test("leaving a line with an image shows the next one as typed at once", funct
   t.eq(vim.wo.concealcursor, "")
 end)
 
+t.test("on a video <Space> plays it, elsewhere it's what it was", function()
+  local images, video = require("notedown.images"), require("notedown.images.video")
+  local video_at, toggle, toggled = images.video_at, video.toggle, {}
+  images.video_at = function(_, row) return row == 1 and "a video" or nil end
+  video.toggle = function(image) toggled[#toggled + 1] = image end
+  t.open({ "a -- b", "c -- d", "e -- f" })
+  vim.keymap.set("n", "<Space>", "<Cmd>let g:spaced = 1<CR>", { buffer = true })
+  t.rest(2)
+  t.keys(" ")
+  t.eq(toggled, { "a video" })
+  t.eq(vim.g.spaced, nil)
+  t.cursor(3)
+  t.keys(" ")
+  t.eq({ #toggled, vim.g.spaced }, { 1, 1 }, "off it")
+  images.video_at, video.toggle, vim.g.spaced = video_at, toggle, nil
+end)
+
 t.test("insert mode shows a line with an image as typed at once", function()
   on_image()
   t.keys("i")

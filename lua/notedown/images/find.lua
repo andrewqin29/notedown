@@ -1,7 +1,7 @@
 -- The images in a note, in order, each:
 --
 --   source        what to make it from (convert.lua)
---   type          "math", "chart", "picture" or "heading"
+--   type          "math", "chart", "video", "picture" or "heading"
 --   first, last   its rows, from 0
 --   col, end_col  the byte its text starts at in the first, and ends at in
 --                 the last
@@ -9,7 +9,7 @@
 --   caption       a picture's
 --   key           the same for the same image after a change to the note
 --
--- >> latex, >> tikz and >> mermaid blocks (blocks.lua), # and ## headings
+-- >> latex, >> tikz, >> mermaid and >> video blocks (blocks.lua), # and ## headings
 -- (headings.lua), and, by markdown's parser, ![pictures](...) and inline
 -- $math$: not in code or on a block's >> and << lines. ```math, $$...$$ and
 -- ```mermaid aren't part of the format (queries.lua). Worked out again only
@@ -19,6 +19,24 @@ local M = {}
 
 -- Directories a picture is looked for in, beside the note's own and nvim's.
 local PICTURE_DIRS = { "img", "images", "assets", "static", "public", "media", "attachments" }
+
+-- The file or URL a picture's or video's address means: a file is looked for from nvim's
+-- directory and the note's, and in PICTURE_DIRS in each.
+local function resolve(buf, address)
+  if address:find("^data:") then return address end
+  address = address:gsub("|.*", ""):gsub("^<", ""):gsub(">$", "")
+  if address:find("^file://") then return vim.uri_to_fname(address) end
+  if address:find("^%w%w+://") then return address end
+  address = vim.uri_decode((address:gsub("%+", " ")))
+  if address:find("^[/~]") then return vim.fs.normalize(address) end
+  for _, root in ipairs({ vim.fs.dirname(vim.api.nvim_buf_get_name(buf)), vim.uv.cwd() }) do
+    for _, dir in ipairs({ root, unpack(vim.tbl_map(function(d) return root .. "/" .. d end, PICTURE_DIRS)) }) do
+      local path = dir .. "/" .. address
+      if vim.fn.filereadable(path) == 1 then return vim.fs.normalize(path) end
+    end
+  end
+  return vim.fs.normalize(address)
+end
 
 -- A >> latex block's lines as one display: each line its own centered
 -- formula. A block that already starts with \begin (aligned, cases, ...) is
@@ -45,9 +63,33 @@ local function drawing(lines)
   return "\\begin{tikzpicture}\n" .. text .. "\n\\end{tikzpicture}"
 end
 
-local function blocks(scan, add)
+-- A >> video block: the file on its first line that isn't blank, and after the
+-- tag, whether it plays by itself, again when it ends, and without its sound
+-- (">> video auto loop mute").
+local function video(buf, scan, block, add)
+  local address
+  for row = block.first + 1, block.last - 1 do
+    address = address or vim.trim(scan.lines[row + 1]):match("^.+$")
+  end
+  if not address or address:find("^%w%w+://") then return end
+  local words = {}
+  for word in block.title:lower():gmatch("%S+") do words[word] = true end
+  add({
+    source = { kind = "video", path = resolve(buf, address), auto = words.auto == true,
+      loop = words.loop == true, sound = not words.mute },
+    type = "video",
+    first = block.first,
+    last = block.last,
+    col = 0,
+    end_col = #scan.lines[block.last + 1],
+    block = true,
+  }, address)
+end
+
+local function blocks(buf, scan, add)
   for _, block in ipairs(scan.blocks) do
     local kind = block.kind
+    if kind.video then video(buf, scan, block, add) end
     if kind.math or kind.chart then
       local lines = vim.list_slice(scan.lines, block.first + 2, block.last)
       local text
@@ -86,24 +128,6 @@ local function headings(buf, scan, add)
       }, heading.level .. heading.text)
     end
   end
-end
-
--- The file or URL a picture's address means: a file is looked for from nvim's
--- directory and the note's, and in PICTURE_DIRS in each.
-local function resolve(buf, address)
-  if address:find("^data:") then return address end
-  address = address:gsub("|.*", ""):gsub("^<", ""):gsub(">$", "")
-  if address:find("^file://") then return vim.uri_to_fname(address) end
-  if address:find("^%w%w+://") then return address end
-  address = vim.uri_decode((address:gsub("%+", " ")))
-  if address:find("^[/~]") then return vim.fs.normalize(address) end
-  for _, root in ipairs({ vim.fs.dirname(vim.api.nvim_buf_get_name(buf)), vim.uv.cwd() }) do
-    for _, dir in ipairs({ root, unpack(vim.tbl_map(function(d) return root .. "/" .. d end, PICTURE_DIRS)) }) do
-      local path = dir .. "/" .. address
-      if vim.fn.filereadable(path) == 1 then return vim.fs.normalize(path) end
-    end
-  end
-  return vim.fs.normalize(address)
 end
 
 -- An Obsidian link, ![[picture.png]], too.
@@ -164,7 +188,7 @@ function M.items(buf)
     item.key = item.type .. "\n" .. text
     items[#items + 1] = item
   end
-  blocks(scan, add)
+  blocks(buf, scan, add)
   headings(buf, scan, add)
   pictures_and_math(buf, scan, add)
   table.sort(items, function(a, b)

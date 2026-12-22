@@ -12,7 +12,8 @@
 --
 -- While the cursor is on it its text shows as typed: a picture then shows
 -- below its line, and the others leave the lines they added blank, so nothing
--- around them moves.
+-- around them moves. A video is always below its lines, blank until then, so it
+-- can be watched with the cursor on it.
 
 local blocks = require("notedown.blocks")
 
@@ -22,7 +23,7 @@ local M = {}
 local PRIORITY = 10001
 
 -- In place of an image in a line of text that shows below it.
-local ICONS = { math = "\u{f0a9a} ", chart = "\u{f0127} ", picture = "\u{f03e} " }
+local ICONS = { math = "\u{f0a9a} ", chart = "\u{f0127} ", video = "\u{f03d} ", picture = "\u{f03e} " }
 
 -- A cell of an image: this character, then a mark for its row and one for its
 -- column, from the list the protocol gives.
@@ -119,7 +120,8 @@ function M.marks(item, at)
   local offset = centered and center(at.width) or over and item.col or 0
   -- How many of its rows are over its lines, and the rest, below them.
   local covering = over and math.min(#rows, #at.lines) or in_line and 1 or 0
-  if item.type == "picture" and at.hidden then covering = 0 end
+  local stays = item.type == "picture" or item.type == "video"
+  if item.type == "video" or item.type == "picture" and at.hidden then covering = 0 end
   local below = {}
   for r = covering + 1, #rows do
     below[#below + 1] = { { spaces(offset) }, { rows[r], at.group } }
@@ -127,7 +129,7 @@ function M.marks(item, at)
   if item.caption and #below > 0 then
     below[#below + 1] = { { spaces(center(vim.api.nvim_strwidth(item.caption))) }, { item.caption, "NotedownImageCaption" } }
   end
-  if at.hidden and item.type ~= "picture" then below = vim.tbl_map(function() return { { "" } } end, below) end
+  if at.hidden and not stays then below = vim.tbl_map(function() return { { "" } } end, below) end
   if #at.callouts > 0 then
     below = vim.tbl_map(function(line) return in_callouts(at.callouts, line) end, below)
   end
@@ -135,6 +137,13 @@ function M.marks(item, at)
 
   if at.hidden then
     if below then add(item.last, 0, { virt_lines = below }) end
+    return marks
+  end
+
+  if item.type == "video" then
+    add(item.last, 0, { virt_lines = below })
+    add(item.first, 0, { end_row = item.last, end_col = item.end_col, conceal = "" })
+    add(item.first, 0, { virt_text = { { "  " } }, virt_text_pos = "overlay", hl_mode = "combine" })
     return marks
   end
 

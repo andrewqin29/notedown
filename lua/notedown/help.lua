@@ -17,6 +17,7 @@ local SECTIONS = {
     { ">> latex … <<", "typeset formulas, one per line" },
     { ">> mermaid … <<", "a diagram" },
     { ">> tikz … <<", "a TikZ drawing" },
+    { ">> video auto loop mute … <<", "a video file; <Space> on it plays and pauses" },
     { ">> boxed … <<", "its lines in a box" },
     { "# ##", "large headings, drawn as images" },
     { "### to ######", "headings on a colored bar" },

@@ -50,6 +50,24 @@ The diagram above is centered, in white on black, at most 20 rows tall and 80% o
 Of the two drawings above, the first shows as an image in white. The second has an error, so it shows as typed.
 <<
 
+## Videos
+
+>> video loop
+clip.mp4
+<<
+
+>> note
+The video above shows its first frame. With the cursor on it, `<Space>` plays it and pauses it, and its text shows above it at once, without anything moving. It repeats without a gap, and waits while it's scrolled off the screen.
+<<
+
+>> video loop
+sound.mp4
+<<
+
+>> note
+This one flashes and beeps once a second, together: also after pausing, when it repeats after 10 seconds, and with Bluetooth headphones. Pausing, or scrolling it off the screen, silences it at once. With `mute` after `loop` it's silent.
+<<
+
 ## Pictures
 
 ![a test picture](picture.png)

@@ -40,6 +40,14 @@
 -- formulas. A block with its own \begin{tikzpicture} or \begin{tikzcd} is drawn
 -- as it is.
 --
+--   >> video auto loop
+--   clips/orbit.mp4
+--   <<
+--
+-- shows the video, looked for like a picture. <Space> on it plays and pauses.
+-- With auto it plays by itself, with loop again when it ends, and with mute
+-- without its sound.
+--
 --   >> boxed
 --   Chapter 1: A Tour of Computer Systems
 --   <<
@@ -81,6 +89,7 @@ M.kinds = {
   latex     = { math = true },
   tikz      = { chart = "tikz" },
   mermaid   = { chart = "mermaid" },
+  video     = { video = true },
   boxed     = { box = true },
 }
 
@@ -155,7 +164,7 @@ end
 --             the callouts around it, outermost first
 --   block     rows of a block, its >> and << lines included
 --   verbatim  rows that aren't markdown: a block's >> and << lines, and the
---             lines of code, latex, tikz and mermaid blocks
+--             lines of code, latex, tikz, mermaid and video blocks
 --   code      rows of a code block's lines
 --   note      rows inside a callout, to the innermost one's kind
 --   indent    rows inside a callout, to the columns of bars before their text
@@ -364,8 +373,8 @@ function M.marks(buf, scan, add)
         virt_text_pos = "overlay",
         hl_mode = "combine",
       })
-    elseif kind.chart or kind.math then
-      -- The diagram or the typeset formulas go over the block (images/);
+    elseif kind.chart or kind.math or kind.video then
+      -- The diagram, video or typeset formulas go over the block (images/);
       -- without images the source just shows.
     else
       local title = block.title ~= "" and block.title or kind.title

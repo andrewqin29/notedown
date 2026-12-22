@@ -18,9 +18,9 @@ M.LIMIT = 200 * 1024 * 1024
 local pid = vim.fn.getpid()
 local BASE = bit.lshift(bit.band(bit.bxor(pid, bit.rshift(pid, 5), bit.rshift(pid, 10)), 0x3ff), 14) + 8192
 
--- By key (convert.lua): { id, file, kind, state, width, height, bytes, sent, used,
+-- By key (convert.lua): { id, file, kind, state, width, height, pixels, bytes, sent, used,
 -- waiting }. state is "making", "ready" or "failed"; width and height are in
--- the screen's pixels; sent, once the terminal has it, its placements by
+-- the screen's pixels, and pixels its own; sent, once the terminal has it, its placements by
 -- number; used, when it was last shown; waiting, what to call once it's made.
 local images = {}
 local count, clock, sent_bytes = 0, 0, 0
@@ -59,6 +59,7 @@ local function measure(image)
   local scale = 96 / density * terminal.cell().scale
   image.state = "ready"
   image.width, image.height = width * scale, height * scale
+  image.pixels = { width, height }
   image.bytes = width * height * 4
 end
 

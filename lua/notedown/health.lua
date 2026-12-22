@@ -9,6 +9,7 @@ local PROGRAMS = {
   { "pdflatex", "formulas and TikZ drawings" },
   { "gs", "formulas and TikZ drawings (Ghostscript, for ImageMagick to read PDFs)" },
   { "mmdc", "diagrams (mermaid-cli)" },
+  { "ffmpeg", "videos" },
   { "curl", "pictures on the web" },
 }
 

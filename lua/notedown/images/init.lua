@@ -4,6 +4,7 @@
 --   >> latex     the formulas typeset, one per line, centered
 --   >> mermaid   the diagram
 --   >> tikz      the drawing
+--   >> video     the video, played by <Space> on it
 --   # and ##     larger headings
 --   ![alt](...)  the picture, centered, with its alt text as a caption
 --   $x$          inline math, typeset in the line
@@ -11,9 +12,10 @@
 -- Each hides the text under it, which shows while the cursor rests on it
 -- (render.lua): a picture then shows below its line, the others not at all. A
 -- heading being edited, or a formula or diagram in insert mode, isn't made into
--- an image until the cursor leaves it. Where images can't be shown, the text
--- shows as typed. None show while rendering is off (:Notedown) or in raw reading
--- mode.
+-- an image until the cursor leaves it. A video stays while the cursor
+-- is on it, below its text. Where images can't be
+-- shown, the text shows as typed. None show while rendering is off (:Notedown)
+-- or in raw reading mode.
 --
 -- Its parts:
 --
@@ -21,6 +23,7 @@
 --   convert   making each one's PNG
 --   store     the ones made, their sizes, and which the terminal has
 --   layout    the marks that show one in place of its text
+--   video     playing videos
 --   terminal  kitty's graphics protocol
 --
 -- Those in the window, and a window's height above and below it, are drawn
@@ -28,10 +31,12 @@
 -- in place.
 
 local blocks = require("notedown.blocks")
+local convert = require("notedown.images.convert")
 local find = require("notedown.images.find")
 local layout = require("notedown.images.layout")
 local store = require("notedown.images.store")
 local terminal = require("notedown.images.terminal")
+local video = require("notedown.images.video")
 
 local M = {}
 
@@ -39,7 +44,7 @@ local ns = vim.api.nvim_create_namespace("notedown.images")
 
 -- Largest size of a picture or diagram: rows tall, and share of the window's
 -- width; and of math, columns by rows. Each keeps its shape.
-local PICTURE_ROWS, PICTURE_WIDTH = 20, 0.8
+local PICTURE_ROWS, PICTURE_WIDTH = convert.VIDEO_ROWS, 0.8
 local MATH_COLUMNS, MAX_ROWS = 80, 40
 
 -- By buffer: { drawn, redraw }. drawn has the images drawn, by key (find.lua):
@@ -117,6 +122,41 @@ local function in_place(buf, item, drawn)
   return true
 end
 
+-- Whether a video drawn in the buffer is on the screen.
+local function on_screen(buf, drawn)
+  if not vim.api.nvim_buf_is_valid(buf) then return false end
+  local row = vim.api.nvim_buf_get_extmark_by_id(buf, ns, drawn.ids[1], {})[1]
+  if not row then return false end
+  for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+    local info = vim.fn.getwininfo(win)[1]
+    -- (it's below its last line, where that mark is, and can be seen above the next)
+    if info.tabnr == vim.fn.tabpagenr() and row + 1 <= info.botline and row + 2 >= info.topline then
+      return true
+    end
+  end
+  return false
+end
+
+-- Tell video.lua which videos are drawn in the buffer.
+local function sync_videos(buf, state, items)
+  local list = {}
+  for _, item in ipairs(items) do
+    local drawn = state.drawn[item.key]
+    if item.type == "video" and drawn then
+      list[#list + 1] = {
+        image = drawn.image,
+        source = item.source,
+        visible = function() return on_screen(buf, drawn) end,
+        changed = state.redraw,
+        check_file = function()
+          if convert.version(item.source.path) ~= drawn.version then state.redraw() end
+        end,
+      }
+    end
+  end
+  video.sync(buf, list)
+end
+
 -- Put the item's marks in the buffer, in place of the ones drawn before.
 local function put(buf, item, drawn, lines, callouts, size)
   local widest = 0
@@ -162,7 +202,16 @@ function M.draw(buf, win)
   local changed = false
 
   local function draw_item(item, drawn, hidden)
-    if drawn and drawn.tick == tick and drawn.window == window and drawn.hidden == hidden and drawn.image.sent then
+    -- A video's file, which may have been saved again, and whether it plays.
+    local version
+    if item.type == "video" then
+      version = convert.version(item.source.path)
+      local icon = drawn and video.playing(drawn.image) and "\u{f04c}" or "\u{f04b}"
+      item.caption = icon .. " " .. vim.fs.basename(item.source.path)
+      if drawn and (drawn.version ~= version or drawn.caption ~= item.caption) then drawn.text = nil end
+    end
+    if drawn and drawn.text and drawn.tick == tick and drawn.window == window and drawn.hidden == hidden
+      and drawn.image.sent then
       return
     end
     if not drawn and hidden and being_edited(item) then return end
@@ -181,6 +230,7 @@ function M.draw(buf, win)
     if image.state ~= "ready" then return end
     drawn = drawn or { ids = {} }
     drawn.tick, drawn.window, drawn.text, drawn.hidden, drawn.image = tick, window, text, hidden, image
+    drawn.version, drawn.caption = version, item.caption
     state.drawn[item.key] = drawn
     put(buf, item, drawn, lines, callouts, size)
     changed = true
@@ -198,21 +248,33 @@ function M.draw(buf, win)
       changed = true
     end
   end
+  sync_videos(buf, state, items)
   -- Nvim redraws only the lines whose marks changed, and gets the ones below
   -- wrong when several change height at once with hidden lines between them: have
   -- it redraw the window.
   if changed then vim.api.nvim__redraw({ buf = buf, valid = false }) end
 end
 
--- Whether an image shows on the row, in place of its text.
-function M.shown_at(buf, row)
+-- The item on the row whose image is drawn, and what's drawn.
+local function drawn_at(buf, row)
   local state = buffers[buf]
-  if not state or next(state.drawn) == nil then return false end
+  if not state or next(state.drawn) == nil then return nil end
   for _, item in ipairs(find.items(buf)) do
     local drawn = state.drawn[item.key]
-    if drawn and not drawn.hidden and row >= item.first and row <= item.last then return true end
+    if drawn and row >= item.first and row <= item.last then return item, drawn end
   end
-  return false
+end
+
+-- Whether an image shows on the row, in place of its text.
+function M.shown_at(buf, row)
+  local item, drawn = drawn_at(buf, row)
+  return item ~= nil and item.type ~= "video" and not drawn.hidden
+end
+
+-- The image of the video whose text the row is in.
+function M.video_at(buf, row)
+  local item, drawn = drawn_at(buf, row)
+  return item and item.type == "video" and drawn.image or nil
 end
 
 -- Show images in the buffer; redraw is called when there are more to draw.
@@ -220,7 +282,34 @@ function M.attach(buf, redraw)
   buffers[buf] = { drawn = {}, redraw = redraw }
 end
 
-function M.detach(buf) buffers[buf] = nil end
+function M.detach(buf)
+  buffers[buf] = nil
+  video.sync(buf, {})
+end
+
+-- <Space> plays and pauses the video the cursor is on, and is what it was
+-- anywhere else. Called as the cursor moves.
+function M.map_space(buf)
+  local state = buffers[buf]
+  if not state then return end
+  local function under_cursor()
+    if buf ~= vim.api.nvim_get_current_buf() then return nil end
+    return M.video_at(buf, vim.api.nvim_win_get_cursor(0)[1] - 1)
+  end
+  local on_video = under_cursor() ~= nil
+  if on_video and not state.space then
+    local before = vim.fn.maparg("<Space>", "n", false, true)
+    state.space = { before = before.buffer == 1 and before or nil }
+    vim.keymap.set("n", "<Space>", function()
+      local image = under_cursor()
+      if image then video.toggle(image) end
+    end, { buffer = buf, nowait = true, desc = "Play or pause the video" })
+  elseif not on_video and state.space then
+    pcall(vim.keymap.del, "n", "<Space>", { buffer = buf })
+    if state.space.before then vim.fn.mapset("n", false, state.space.before) end
+    state.space = nil
+  end
+end
 
 local function redraw_all()
   for _, state in pairs(buffers) do state.redraw() end
@@ -243,7 +332,10 @@ function M.setup()
       settle:start(300, 0, vim.schedule_wrap(resend))
     end,
   })
+  vim.api.nvim_create_autocmd("VimSuspend", { group = group, callback = video.wait_all })
   vim.api.nvim_create_autocmd("VimResume", { group = group, callback = resend })
+  -- (a video's file may have been saved again meanwhile)
+  vim.api.nvim_create_autocmd({ "FocusGained", "TabEnter" }, { group = group, callback = redraw_all })
   -- (scheduled, for highlights.lua to set the colors images are made in first)
   vim.api.nvim_create_autocmd("ColorScheme", {
     group = group,
@@ -253,7 +345,13 @@ function M.setup()
       redraw_all()
     end),
   })
-  vim.api.nvim_create_autocmd("VimLeavePre", { group = group, callback = store.clear })
+  vim.api.nvim_create_autocmd("VimLeavePre", {
+    group = group,
+    callback = function()
+      video.stop_all()
+      store.clear()
+    end,
+  })
 end
 
 return M

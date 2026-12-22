@@ -191,7 +191,8 @@ local function hold(buf, state)
   state.rest:stop()
   local moving = mode == "n" and buf == vim.api.nvim_get_current_buf()
     and vim.api.nvim_buf_get_changedtick(buf) == state.tick
-  local held = moving and state.shown == true and not state.everywhere and reflows(buf, state, vim.api.nvim_win_get_cursor(0)[1] - 1)
+  local row = moving and vim.api.nvim_win_get_cursor(0)[1] - 1
+  local held = moving and state.shown == true and not state.everywhere and reflows(buf, state, row)
   if held then
     state.rest:start(REST, 0, vim.schedule_wrap(function()
       if buffers[buf] ~= state then return end
@@ -351,6 +352,7 @@ function M.attach(buf)
     buffer = buf,
     callback = function()
       hold(buf, buffers[buf])
+      images.map_space(buf)
       M.request(buf)
     end,
   })

@@ -14,6 +14,7 @@ Early development: expect changes.
 | `$\phi: G \to H$`                                | math in a line of text                                      |
 | `>> mermaid` … `<<`                              | a mermaid diagram                                           |
 | `>> tikz` … `<<`                                 | a TikZ drawing, or a `tikzcd` diagram                       |
+| `>> video` … `<<`                                | a video file, played in the note                            |
 | `>> boxed` … `<<`                                | its lines in a box                                          |
 | `#` `##`                                         | larger headings, drawn as images                            |
 | `###` to `######`                                | headings on a colored bar                                   |
@@ -36,6 +37,14 @@ them for 0.3 seconds, so the page doesn't jump as you move past. In insert mode
 the whole block you're editing (paragraph, list, `>>` block) shows as typed, and
 the rest of the note stays rendered. Only markdown files are rendered: not other
 buffers holding markdown, such as LSP hover popups.
+
+A `>> video` block holds the path of a video file. `<Space>` with the cursor on
+it plays and pauses. After the tag, `auto` plays it by itself, `loop` plays it
+again when it ends, and `mute` plays it without its sound: `>> video auto loop`.
+It waits while it's off the screen, and is read again when its file changes, so a
+[manim](https://www.manim.community) scene can be rendered again beside the note.
+Over ssh only its first frame shows. The block's text shows above the video while
+the cursor is on it.
 
 Footnotes are numbered by first use, with any label: `[^bits]` shows as ¹.
 Their definitions, `[^bits]: text`, are kept at the end of the note: a stub
@@ -93,6 +102,7 @@ highlight groups (`lua/notedown/highlights.lua`) that a colorscheme can set.
   `tikz` and `tikz-cd`.
 - Diagrams: [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) (`mmdc`)
   and Google Chrome.
+- Videos: `ffmpeg`, on Linux or macOS.
 - Reading mode: [snacks.nvim](https://github.com/folke/snacks.nvim).
 
 `:checkhealth notedown` says what's missing.

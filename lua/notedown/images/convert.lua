@@ -7,6 +7,7 @@
 --   heading  # or ## text drawn larger with ImageMagick, in the terminal's
 --            font, bold, in the heading's color: a terminal draws all text at
 --            one size
+--   video    a video file's first frame, with ffmpeg (video.lua plays it)
 --   picture  a file or URL: a PNG as it is, others with ImageMagick
 --
 -- Each is made once and kept in CACHE, named by a hash of all that it depends
@@ -18,6 +19,9 @@ local terminal = require("notedown.images.terminal")
 local M = {}
 
 M.CACHE = vim.fn.stdpath("cache") .. "/notedown"
+
+-- The most rows a video is tall.
+M.VIDEO_ROWS = 20
 
 -- Programs run at once, and the longest one may take (ms).
 local AT_ONCE, TIMEOUT = 3, 30000
@@ -200,17 +204,29 @@ function kinds.heading(source, columns)
   end
 end
 
+-- What a file is known by: one saved again is a new image.
+local function version(path)
+  local stat = vim.uv.fs_stat(path)
+  return stat and table.concat({ path, stat.mtime.sec, stat.mtime.nsec, stat.size }, "\n") or path
+end
+M.version = version
+
+-- No taller than it can be shown, as every frame is then sent at this size.
+function kinds.video(source)
+  local height = math.floor(M.VIDEO_ROWS * terminal.cell().height + 0.5)
+  return version(source.path) .. "\n" .. height, function(out)
+    return (run({ "ffmpeg", "-v", "error", "-y", "-i", source.path, "-frames:v", "1",
+      "-vf", ("scale=-1:'min(ih,%d)'"):format(height), "-c:v", "png", out }))
+  end
+end
+
 local VECTOR = { svg = true, eps = true, ai = true }
 
 function kinds.picture(source)
   local path = source.path
   local url, data = path:find("^%w%w+://") ~= nil, path:match("^data:image/[%w+.-]+;base64,(.+)$")
   local key = path
-  if not url and not data then
-    local stat = vim.uv.fs_stat(path)
-    -- (a picture saved again is a new image)
-    key = stat and table.concat({ path, stat.mtime.sec, stat.mtime.nsec, stat.size }, "\n") or path
-  end
+  if not url and not data then key = version(path) end
   return key, function(out, base)
     local input = path
     if url then

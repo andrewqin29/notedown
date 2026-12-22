@@ -107,9 +107,12 @@ local function message(control, data)
   M.write("\27_Gq=2," .. control .. (data and ";" .. data or "") .. "\27\\")
 end
 
+-- Whether the terminal is on another computer, and can't read files here.
+function M.remote() return (vim.env.SSH_CONNECTION or vim.env.SSH_CLIENT) ~= nil end
+
 -- Send a PNG file's image, as number id.
 function M.send(id, file)
-  if not (vim.env.SSH_CONNECTION or vim.env.SSH_CLIENT) then
+  if not M.remote() then
     message(("a=t,t=f,f=100,i=%d"):format(id), vim.base64.encode(file))
     return
   end
@@ -126,6 +129,17 @@ end
 function M.place(id, number, width, height)
   message(("a=p,U=1,C=1,i=%d,p=%d,c=%d,r=%d"):format(id, number, width, height))
 end
+
+-- Put a frame of width by height pixels, 3 bytes each, in image id: over its
+-- frame number (from 1, the image as sent), or without one, after its last. The
+-- terminal deletes the file.
+function M.frame(id, file, width, height, number)
+  local over = number and (",r=%d,X=1"):format(number) or ""
+  message(("a=f,t=t,f=24,i=%d,s=%d,v=%d%s"):format(id, width, height, over), vim.base64.encode(file))
+end
+
+-- Show that frame of the image, and stay on it.
+function M.show_frame(id, number) message(("a=a,i=%d,s=1,c=%d"):format(id, number)) end
 
 -- Forget the image and its placements.
 function M.delete(id) message(("a=d,d=I,i=%d"):format(id)) end

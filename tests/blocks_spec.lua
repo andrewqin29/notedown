@@ -60,8 +60,8 @@ t.test("rows: a callout's lines are markdown, its >> and << lines aren't", funct
   t.eq(s.note[1], blocks.kinds.note)
 end)
 
-t.test("rows: code, latex, tikz and mermaid blocks aren't markdown", function()
-  for _, tag in ipairs({ "python", "latex", "tikz", "mermaid" }) do
+t.test("rows: code, latex, tikz, mermaid and video blocks aren't markdown", function()
+  for _, tag in ipairs({ "python", "latex", "tikz", "mermaid", "video" }) do
     local s = scan({ ">> " .. tag, "a", "<<" })
     t.eq(rows(s.verbatim), { 0, 1, 2 }, tag)
     t.eq(rows(s.note), {}, tag)

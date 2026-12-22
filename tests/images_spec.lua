@@ -44,6 +44,18 @@ t.test("a tikz block is a tikzpicture's commands, or its own environment", funct
     { "chart 0-4 \\begin{tikzcd}\nA \\rar & B\n\\end{tikzcd}" })
 end)
 
+t.test("a video block is a file, and how it plays", function()
+  local buf = t.open({ ">> video loop auto mute", "", "/tmp/a b.mp4", "<<", ">> video", "/tmp/c.mp4", "<<", ">> video", "<<",
+    ">> video", "https://example.com/d.mp4", "<<" })
+  t.eq(vim.tbl_map(function(item)
+    return { item.type, item.first, item.last, item.source.path, item.source.auto, item.source.loop,
+      item.source.sound }
+  end, find.items(buf)), {
+    { "video", 0, 3, "/tmp/a b.mp4", true, true, false },
+    { "video", 4, 6, "/tmp/c.mp4", false, false, true },
+  })
+end)
+
 t.test("finds nothing in code, or in $$math$$", function()
   t.eq(found({ ">> python", "# no", "a = '$x$'", "<<", "`$x$`", "", "$$y$$", "", "```", "# no", "$x$", "```" }), {})
 end)
@@ -108,6 +120,14 @@ t.test("with the cursor on it: a picture below its line, others blank", function
     { "0:0 / 8 <4> / 8 <4> / 8 cap" })
   t.eq(marks({}, { lines = { "a" }, width = 4, height = 2, hidden = true }), { "0:0 / 0" })
   t.eq(marks({}, { lines = { "a", "b", "c" }, width = 4, height = 1, hidden = true }), {})
+end)
+
+t.test("a video is below its lines, in the same place with the cursor on it", function()
+  local item = { type = "video", caption = "cap", block = true }
+  local at = { lines = { "a", "b", "c" }, width = 4, height = 2 }
+  t.eq(marks(item, at), { "2:0 / 8 <4> / 8 <4> / 8 cap", "0:0 hide", "0:0 overlay 2" })
+  at.hidden = true
+  t.eq(marks(item, at), { "2:0 / 8 <4> / 8 <4> / 8 cap" })
 end)
 
 t.test("in a callout, lines below have its bar", function()
