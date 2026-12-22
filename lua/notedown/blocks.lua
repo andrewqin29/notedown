@@ -289,6 +289,30 @@ function M.scan(buf)
   return scan
 end
 
+-- Whether a block starting on the row, whatever its tag, would have its << (and
+-- so would the callouts around it).
+function M.closed(buf, at)
+  local scan = M.scan(buf)
+  local stack = {} -- of the blocks open: whether others can be in them, and if it's this one or around it
+  for i, line in ipairs(scan.lines) do
+    local row = i - 1
+    local open = stack[#stack]
+    if row == at then
+      for _, block in ipairs(stack) do block.ours = true end
+      stack[#stack + 1] = { holds = true, ours = true }
+    elseif open and line:match("^<<%s*$") then
+      stack[#stack] = nil
+    elseif (not open or open.holds) and not scan.fenced[row] then
+      local kind = block_start(line)
+      if kind then stack[#stack + 1] = { holds = kind.icon ~= nil } end
+    end
+  end
+  for _, block in ipairs(stack) do
+    if block.ours then return false end
+  end
+  return true
+end
+
 -- Whether the row is code in a >> block, for the highlight queries
 -- (queries.lua): in a buffer that isn't rendered (never scanned), none is.
 function M.is_code(buf, row)

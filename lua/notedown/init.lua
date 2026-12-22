@@ -13,6 +13,7 @@
 --                   larger, in terminals that show images
 --   queries         markdown syntax the format replaces does nothing;
 --                   *bold* and _italic_
+--   complete        >> tags in blink.cmp's popup
 --   highlights      colors
 --   breadcrumb      the heading path at the top of markdown windows
 --   toc             gO or :toc, a table of contents popup
@@ -31,6 +32,7 @@ local function markdown_file(buf)
   -- The table of contents popup, in place of nvim's own gO (location list).
   vim.keymap.set("n", "gO", function() require("notedown.toc").open() end, { buffer = buf, desc = "Table of contents" })
   require("notedown.footnotes").attach(buf)
+  require("notedown.complete").setup()
   vim.keymap.set("n", "<F1>", function() require("notedown.help").open() end, { buffer = buf, desc = "notedown help" })
 end
 

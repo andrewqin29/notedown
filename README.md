@@ -30,6 +30,10 @@ Callouts can hold other blocks, callouts too: each `<<` closes the innermost
 block still open, so a formula in a note is `>> note`, its text, `>> latex`,
 the formula, `<<`, then `<<`.
 
+With [blink.cmp](https://github.com/saghen/blink.cmp), typing `>>` offers the
+tags, and accepting one adds the `<<` after it. After `>> video` it offers `auto`,
+`loop` and `mute`.
+
 Paragraphs are justified, a breadcrumb at the top of the window shows the
 headings above the cursor, and the line under the cursor shows as typed. Images,
 and the `<<` that ends a callout or code, wait until the cursor has rested on
@@ -104,6 +108,7 @@ highlight groups (`lua/notedown/highlights.lua`) that a colorscheme can set.
 - Diagrams: [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) (`mmdc`)
   and Google Chrome.
 - Videos: `ffmpeg`, on Linux or macOS.
+- Completion: [blink.cmp](https://github.com/saghen/blink.cmp) (optional).
 - Reading mode: [snacks.nvim](https://github.com/folke/snacks.nvim).
 
 `:checkhealth notedown` says what's missing.
@@ -144,7 +149,7 @@ Missing, from render-markdown.nvim:
 
 - [ ] Tables: borders and aligned columns
 - [ ] Links: icons, and `[[wiki links]]`
-- [ ] Completion of `>>` tags
+- [x] Completion of `>>` tags
 - [x] `>>` code in any language, not only six
 
 New:
