@@ -1,5 +1,5 @@
--- The note's headings in a small popup at the top left of its window (gO or
--- :toc): j/k to move, Enter to jump to a heading, q or Esc to close. It
+-- The note's headings in a small popup at the top left of its window
+-- (:toc): j/k to move, Enter to jump to a heading, q or Esc to close. It
 -- opens on the section the cursor is in.
 
 local M = {}

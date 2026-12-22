@@ -83,7 +83,7 @@ end
 t.test("table of contents: the headings, indented, on the current one", function()
   t.open({ "# One", "x", "## Two", "y", "# Three" })
   t.cursor(4)
-  t.keys("gO")
+  t.keys(":toc<CR>")
   local win = toc_window()
   t.ok(win, "opens")
   t.eq(vim.api.nvim_get_current_win(), win)

@@ -11,7 +11,7 @@ local function rows(set)
 end
 
 t.test("a callout, with the text after its tag as the title", function()
-  local s = scan({ ">> tip Keyboard shortcuts", "Press gO", "<<" })
+  local s = scan({ ">> tip Keyboard shortcuts", "Type :toc", "<<" })
   t.eq(#s.blocks, 1)
   t.eq({ s.blocks[1].first, s.blocks[1].last, s.blocks[1].title }, { 0, 2, "Keyboard shortcuts" })
   t.eq(s.blocks[1].kind, blocks.kinds.tip)

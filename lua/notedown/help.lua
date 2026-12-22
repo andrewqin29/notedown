@@ -39,7 +39,7 @@ local SECTIONS = {
   {
     title = "Commands",
     { "Enter", "opens the link under the cursor; Ctrl-o goes back" },
-    { ":toc  gO", "table of contents: Enter jumps, q closes" },
+    { ":toc", "table of contents: Enter jumps, q closes" },
     { ":read", "reading mode: Esc leaves" },
     { ":raw", "reading mode, nothing rendered" },
     { ":setwidth 100", "text 100 columns wide (96 at least), centered; 0 fills the window" },

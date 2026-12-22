@@ -19,7 +19,7 @@
 --   highlights      every color, from the colorscheme or a theme
 --   themes          :theme, colors for notes only; themes/ has them
 --   breadcrumb      the heading path at the top of notes' windows
---   toc             gO or :toc, a table of contents popup
+--   toc             :toc, a table of contents popup
 --   help            :help or F1, what to write and the commands
 --   reading         :read, reading mode, and :raw, raw reading mode
 --   width           :setwidth, a fixed width for notes
@@ -32,8 +32,6 @@ local done = false
 local function note(buf)
   -- How far in wrapped lines continue (blocks.lua, list_pattern).
   vim.bo[buf].formatlistpat = require("notedown.blocks").list_pattern
-  -- The table of contents popup, in place of nvim's own gO (location list).
-  vim.keymap.set("n", "gO", function() require("notedown.toc").open() end, { buffer = buf, desc = "Table of contents" })
   require("notedown.footnotes").attach(buf)
   require("notedown.links").attach(buf)
   require("notedown.complete").setup()

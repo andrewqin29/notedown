@@ -134,7 +134,7 @@ typed).
 | Command          | Does                                  |
 | ---------------- | ------------------------------------- |
 | `:help` or `F1`  | what to write and the commands, popup |
-| `:toc` or `gO`   | table of contents popup               |
+| `:toc`           | table of contents popup               |
 | `:read`          | toggle reading mode                   |
 | `:raw`           | toggle reading mode, nothing rendered |
 | `:setwidth 100`  | text 100 columns wide, centered       |
