@@ -2,7 +2,8 @@
 
 notedown renders notes (.nd files) in the buffer. Their format is its own,
 built on markdown; markdown files are left as they are.
-See the README (https://github.com/andrewqin29/notedown) for the format.
+See doc/guide.md (https://github.com/andrewqin29/notedown/blob/main/doc/guide.md)
+for the format.
 
 ==============================================================================
 COMMANDS                                                    *notedown-commands*

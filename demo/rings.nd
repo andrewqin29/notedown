@@ -1,0 +1,408 @@
+>> title boxed
+Rings
+>> subtitle
+Notes on Saracino, sections 16 to 18
+<<
+<<
+
+Up to this point the book studies sets with a single operation. The most familiar example of all, the integers, has two, and most of what is interesting about $\mathbb{Z}$ (primes, divisibility, remainders) comes from how addition and multiplication interact. A ring is a set with two such operations.
+
+Much of the theory runs parallel to the theory of groups: subgroups become subrings, normal subgroups become ideals, and the homomorphism theorem carries over almost word for word. These notes are brief where the two agree, and slower where multiplication calls for a new idea.
+
+---
+
+# 16. Rings
+
+## 16.1 Definition and examples
+
+>> definition Ring
+A set $R$ with two operations, $+$ and $\cdot$, such that
+1. $(R, +)$ is an abelian group
+2. multiplication is associative
+3. $a(b + c) = ab + ac$ and $(b + c)a = ba + ca$
+<<
+
+The distributive laws in 3 are the only link between the two operations. Without them, $R$ would just carry two unrelated structures.
+
+It's worth noting what the definition leaves out. Multiplication need not be commutative, there need not be an identity for it (called the _unity_, and written $1$, when it exists), and elements need not have multiplicative inverses. The examples below include a ring that lacks each of these.
+
+| Ring | Commutes? | Unity | Note |
+:|:--|:-:|:-:|:--|:
+| $\mathbb{Z}$ | yes | $1$ | the example the definition is modeled on |
+| $2\mathbb{Z}$ | yes | none | a ring without unity |
+| $\mathbb{Z}_6$ | yes | $1$ | $2 \cdot 3 = 0$, with neither factor zero |
+| $M_2(\mathbb{R})$ | no | $I$ | $AB = 0$ doesn't imply $BA = 0$ |
+| functions $\mathbb{R} \to \mathbb{R}$ | yes | $f(x) = 1$ | operations are pointwise |
+| $\mathbb{Z}[i]$ | yes | $1$ | the Gaussian integers $a + bi$, with $a, b \in \mathbb{Z}$ |
+
+The definition translates directly into OCaml: a ring is a module type, and $\mathbb{Z}_n$ is a functor that takes $n$.
+
+>> ocaml
+module type RING = sig
+  type t
+  val zero : t
+  val add : t -> t -> t
+  val neg : t -> t
+  val mul : t -> t -> t
+end
+
+module Z (N : sig val n : int end) : RING with type t = int = struct
+  type t = int
+  let zero = 0
+  let add a b = (a + b) mod N.n
+  let neg a = (N.n - a) mod N.n
+  let mul a b = a * b mod N.n
+end
+
+module Z6 = Z (struct let n = 6 end)
+let () = Printf.printf "2 * 3 = %d in Z_6\n" (Z6.mul 2 3)
+<<
+>> output
+2 * 3 = 0 in Z_6
+<<
+
+The compiler checks that the operations exist and have the right types. It can't check the axioms, so those still need a proof.
+
+>> theorem Signs
+For all $a$ and $b$ in a ring, $a0 = 0a = 0$, $a(-b) = (-a)b = -(ab)$, and $(-a)(-b) = ab$.
+<<
+>> proof
+We have $a0 + a0 = a(0 + 0) = a0$. Subtracting $a0$ from both sides gives $a0 = 0$, and $0a = 0$ is similar.
+Next, $a(-b) + ab = a(-b + b) = a0 = 0$. So $a(-b)$ is the additive inverse of $ab$, which is $-(ab)$. The proof for $(-a)b$ is similar.
+Finally, $(-a)(-b) = -(a(-b)) = -(-(ab)) = ab$.
+<<
+
+In particular, the rule that a negative times a negative is positive is not a convention. It follows from the distributive laws, in every ring.[^trivial]
+
+## 16.2 Zero-divisors and units
+
+In $\mathbb{Z}_6$ we have $2 \cdot 3 = 0$, although neither $2$ nor $3$ is zero. In $\mathbb{Z}_8$ even a power of a nonzero element can be zero, since $2^3 = 0$. Neither happens in $\mathbb{Z}$, so these elements deserve names.
+
+>> definition Zero-divisor
+An element $a$ is a _zero-divisor_ if $ab = 0$ or $ba = 0$ for some $b \neq 0$. It's _nilpotent_ if $a^n = 0$ for some $n \geq 1$.
+<<
+
+>> definition Unit
+In a ring with unity, $a$ is a _unit_ if it has an inverse: some $b$ with $ab = ba = 1$.
+<<
+
+>> warning Unit, unity
+These are different things. The _unity_ is the element $1$, while a _unit_ is any element with an inverse. $\mathbb{Z}_8$ has one unity and four units.
+<<
+
+A unit $u$ is never a zero-divisor: if $ub = 0$, then $b = u^{-1}ub = 0$, and similarly if $bu = 0$. In $\mathbb{Z}_n$ the units are the $a$ with $\gcd(a, n) = 1$. Computing the zero-divisors directly, for a few values of $n$, suggests that every other element is one:
+
+>> python
+from math import gcd
+
+for n in (7, 8, 12):
+    units = [a for a in range(n) if gcd(a, n) == 1]
+    zero = [a for a in range(n) if any(a * b % n == 0 for b in range(1, n))]
+    print(f"Z_{n}: units {units}, zero-divisors {zero}")
+<<
+>> output
+Z_7: units [1, 2, 3, 4, 5, 6], zero-divisors [0]
+Z_8: units [1, 3, 5, 7], zero-divisors [0, 2, 4, 6]
+Z_12: units [1, 5, 7, 11], zero-divisors [0, 2, 3, 4, 6, 8, 9, 10]
+<<
+
+To see why, fix $a$ and consider the map $x \mapsto ax$ on the whole ring:
+
+>> video auto loop mute
+clock.mp4
+<<
+
+Multiplication by $5$ permutes $\mathbb{Z}_{12}$, and so some element is sent to $1$. Multiplication by $4$ sends several elements to the same place, and in particular sends $3$ to $0$. These are the only two possibilities:
+
+>> theorem Units and zero-divisors @either
+Let $R$ be a finite commutative ring with unity $1 \neq 0$. Then every element of $R$ is either a unit or a zero-divisor, and not both.
+<<
+>> proof
+Let $a \in R$, and consider the map $x \mapsto ax$ from $R$ to itself. If it is one-to-one then it is also onto, because $R$ is finite. So $ab = 1$ for some $b$, and $a$ is a unit.
+Otherwise $ab = ac$ for some $b \neq c$. Then $a(b - c) = 0$ with $b - c \neq 0$, so $a$ is a zero-divisor. We saw above that no unit is a zero-divisor.
+<<
+
+Finiteness is needed here. In $\mathbb{Z}$, the map $x \mapsto 2x$ is one-to-one but not onto, and $2$ is neither a unit nor a zero-divisor.
+
+## 16.3 Domains and fields
+
+>> definition Integral domain @domain
+A commutative ring with unity $1 \neq 0$, where the only zero-divisor is $0$.
+<<
+
+>> definition Field
+A commutative ring with unity $1 \neq 0$, where everything except $0$ is a unit.
+<<
+
+The main property of a domain is cancellation: if $ab = ac$ and $a \neq 0$, then $b = c$. This isn't division by $a$, which may have no inverse. It holds because $a(b - c) = 0$ and $a$ is not a zero-divisor.
+
+>> theorem Finite domains @finite
+Every finite integral domain is a field.
+<<
+>> proof
+Let $a \neq 0$. Since $R$ is a domain, $a$ is not a zero-divisor, so by @either it is a unit.
+<<
+
+If $p$ is prime, then $ab \equiv 0 \pmod p$ implies that $p$ divides $a$ or $b$. So $\mathbb{Z}_p$ is a domain, and by @finite it is a field. The classes of rings so far are nested as follows, with some examples in each:
+
+>> tikz
+\begin{tikzpicture}[box/.style={draw, rounded corners=9pt, thick}, name/.style={anchor=north west, font=\bfseries}, ex/.style={anchor=west, gray}]
+  \draw[box] (0,0) rectangle (15,6);
+  \draw[box] (3.4,0.35) rectangle (14.65,5.2);
+  \draw[box] (7.9,0.7) rectangle (14.3,4.4);
+  \draw[box, fill=darkgray] (10.9,1.05) rectangle (13.95,3.6);
+  \node[name] at (0.2,5.85) {rings};
+  \node[name] at (3.6,5.05) {commutative, with $1$};
+  \node[name] at (8.1,4.25) {domains};
+  \node[name] at (11.1,3.45) {fields};
+  \node[ex] at (0.4,3.4) {$2\mathbb{Z}$};
+  \node[ex] at (0.4,2.4) {$M_2(\mathbb{R})$};
+  \node[ex] at (0.4,1.4) {$\mathbb{H}$};
+  \node[ex] at (3.8,2.9) {$\mathbb{Z}_6$};
+  \node[ex] at (3.8,1.9) {functions $\mathbb{R} \to \mathbb{R}$};
+  \node[ex] at (8.3,2.9) {$\mathbb{Z}$};
+  \node[ex] at (8.3,1.9) {$\mathbb{Z}[i]$};
+  \node[anchor=west] at (11.3,2.35) {$\mathbb{Q}, \; \mathbb{R}, \; \mathbb{C}$};
+  \node[anchor=west] at (11.3,1.6) {$\mathbb{Z}_p$};
+\end{tikzpicture}
+<<
+
+Here $\mathbb{H}$ is the ring of _quaternions_ $a + bi + cj + dk$, with $a, b, c, d \in \mathbb{R}$. Every nonzero quaternion is a unit, but $ij = k$ while $ji = -k$, so $\mathbb{H}$ is not a field. Such a ring is called a _division ring_.[^wedderburn] The product of two different elements of $\{i, j, k\}$ is the third, with a plus sign along the arrows and a minus sign against them. The square of each is $-1$.
+
+>> tikz
+\begin{tikzpicture}[every node/.style={draw, circle, thick, minimum size=10mm, inner sep=0pt}]
+  \node (i) at (90:1.7) {$i$};
+  \node (j) at (330:1.7) {$j$};
+  \node (k) at (210:1.7) {$k$};
+  \draw[-Stealth, thick] (i) to[bend left=32] (j);
+  \draw[-Stealth, thick] (j) to[bend left=32] (k);
+  \draw[-Stealth, thick] (k) to[bend left=32] (i);
+  \node[draw=none] at (0,0) {$-1$};
+\end{tikzpicture}
+<<
+
+Hamilton found the quaternions in 1843, after more than ten years of looking for a commutative system of this kind. The formula, found on a walk, was carved into [Broom Bridge](https://en.wikipedia.org/wiki/Broom_Bridge) in Dublin.
+
+---
+
+# 17. Subrings, Ideals, and Quotient Rings
+
+## 17.1 Subrings
+
+A _subring_ of $R$ is a subset $S$ that is itself a ring under the operations of $R$. It suffices to check that $S$ is nonempty, and that $a - b$ and $ab$ are in $S$ whenever $a$ and $b$ are. Associativity and the distributive laws hold in $S$ because they hold in $R$.
+
+The subgroups of $(\mathbb{Z}, +)$ are the sets $m\mathbb{Z}$. Each one is closed under multiplication, so these are also the subrings of $\mathbb{Z}$.
+
+A subring need not have the same unity as $R$. In $\mathbb{R} \oplus \mathbb{R}$, whose unity is $(1, 1)$, the pairs $(r, 0)$ form a subring with unity $(1, 0)$.
+
+## 17.2 Ideals and quotient rings
+
+Let $S$ be a subring of $R$. Since $(R, +)$ is abelian, $S$ is a normal subgroup, and the cosets $R/S$ already form a group under addition. To make $R/S$ into a ring, the natural definition of the product is
+
+>> latex
+\boxed{\;(S + a)(S + b) = S + ab\;}
+<<
+
+The question is whether this is well defined, since the same coset can be written as $S + a$ for many different $a$. Let $s \in S$. Then $S + s = S + 0$, so for every $b \in R$ we need
+
+>> latex
+S + sb = S + 0b = S
+<<
+
+That is, $sb \in S$ for every $s \in S$ and every $b \in R$, and by the same argument $bs \in S$. This is stronger than being closed under multiplication, because $b$ ranges over all of $R$. Subrings with this property are called ideals.
+
+>> definition Ideal
+An additive subgroup $I$ of $R$ is an _ideal_ if $ra \in I$ and $ar \in I$ for every $a \in I$ and every $r \in R$.
+<<
+
+Think of an ideal as sticky: ==a product with one factor in the ideal stays in the ideal==. Some examples:
+
+- $n\mathbb{Z}$ is an ideal of $\mathbb{Z}$, because any multiple of a multiple of $n$ is a multiple of $n$.
+- In the ring of functions $\mathbb{R} \to \mathbb{R}$, those with $f(0) = 0$ form an ideal, because $f(0)g(0) = 0$ for every $g$.
+- If $R$ is commutative with unity and $a \in R$, then $aR = \{ar : r \in R\}$ is an ideal, the _principal ideal_ generated by $a$.
+- $\mathbb{Z}$ is a subring of $\mathbb{Q}$ but *not* an ideal, because $1 \cdot \frac{1}{2}$ is not in $\mathbb{Z}$.
+
+>> tip Ideals and units
+If an ideal $I$ contains a unit $u$, then it contains $(ru^{-1})u = r$ for every $r \in R$, so $I = R$. It follows that the only ideals of a field are $\{0\}$ and the field itself.
+<<
+
+>> theorem Quotient ring
+If $I$ is an ideal of $R$, then $R/I$ is a ring under the operations $(I + a) + (I + b) = I + (a + b)$ and $(I + a)(I + b) = I + ab$.
+<<
+>> proof
+Suppose that $I + a = I + a'$ and $I + b = I + b'$. We must show that $ab - a'b' \in I$. Adding and subtracting $a'b$ gives
+
+>> latex
+ab - a'b' = (a - a')\,b + a'\,(b - b')
+<<
+
+Here $a - a'$ and $b - b'$ are in $I$, and $I$ is an ideal, so both terms are in $I$. The product is therefore well defined. Associativity and the distributive laws hold in $R/I$ because they hold for the representatives in $R$.
+<<
+
+An illustrative example is $\mathbb{Z}[i]/I$, where $I$ is the principal ideal generated by $2 + i$. Drawn in the plane, $I$ is a tilted square grid, and its cosets are the translates of that grid. There are five of them, and each has exactly one point in every tile:
+
+>> video auto loop mute
+gauss.mp4
+<<
+
+To prove it, note that $2 + i \in I$ gives $I + i = I - 2$, so $I + (a + bi) = I + (a - 2b)$ and every coset contains an integer. Since $5 = (2 + i)(2 - i)$ is in $I$, that integer can be taken from $0$ to $4$. These five are different, because every element of $I$ has $|z|^2$ divisible by $5$, and $1$, $4$, $9$ and $16$ are not. The arithmetic is that of $\mathbb{Z}_5$, where $i$ corresponds to $-2 = 3$. As expected, $3^2 = 9 = -1$ in $\mathbb{Z}_5$.
+
+## 17.3 Prime and maximal ideals
+
+Which properties of $I$ make $R/I$ an integral domain, or a field?
+
+>> definition Prime ideal
+An ideal $I$ is _prime_ if whenever $ab \in I$, at least one of $a$ and $b$ is in $I$.
+<<
+
+>> definition Maximal ideal
+An ideal $I \neq R$ is _maximal_ if there's no ideal strictly between $I$ and $R$.
+<<
+
+>> theorem Prime and maximal @prime-maximal
+Let $R$ be a commutative ring with unity and $I$ an ideal of $R$, with $I \neq R$.
+1. $R/I$ is an integral domain exactly when $I$ is prime.
+2. $R/I$ is a field exactly when $I$ is maximal.
+<<
+>> proof
+Since $I \neq R$, the quotient is a commutative ring with unity $I + 1 \neq I + 0$. We have $I + a = I + 0$ if and only if $a \in I$. So $R/I$ has no nonzero zero-divisors if and only if $ab \in I$ implies $a \in I$ or $b \in I$, which is the definition of prime.
+Suppose that $I$ is maximal, and let $a \notin I$. The set $J = \{ar + x : r \in R, \, x \in I\}$ is an ideal that contains $I$ and $a$, so $J = R$. Hence $1 = ar + x$ for some $r$ and $x$, and $I + r$ is the inverse of $I + a$.
+Conversely, suppose that $R/I$ is a field, and let $J$ be an ideal strictly larger than $I$. Take $a \in J$ with $a \notin I$. Then $I + a$ has an inverse $I + b$, so $ab - 1 \in I \subset J$. Since $ab \in J$ too, we get $1 \in J$, and so $J = R$.
+<<
+
+>> corollary
+In a commutative ring with unity, every maximal ideal is prime.
+<<
+>> proof
+If $I$ is maximal then $R/I$ is a field, hence a domain, so $I$ is prime.
+<<
+
+The ideals of $\mathbb{Z}$ that contain $12\mathbb{Z}$ are the $d\mathbb{Z}$ with $d$ a divisor of $12$. The maximal ones are filled in, and come from the primes that divide $12$:
+
+>> tikz
+\begin{tikzpicture}[every node/.style={draw, rounded corners=5pt, thick, minimum width=13mm, minimum height=8mm}, x=1.5cm, y=1.35cm]
+  \node (1) at (0,3) {$\mathbb{Z}$};
+  \node[fill=darkgray] (2) at (-1,2) {$2\mathbb{Z}$};
+  \node[fill=darkgray] (3) at (1,2) {$3\mathbb{Z}$};
+  \node (4) at (-2,1) {$4\mathbb{Z}$};
+  \node (6) at (0,1) {$6\mathbb{Z}$};
+  \node (12) at (-1,0) {$12\mathbb{Z}$};
+  \draw[thick] (1) -- (2) (1) -- (3) (2) -- (4) (2) -- (6) (3) -- (6) (4) -- (12) (6) -- (12);
+\end{tikzpicture}
+<<
+
+Note that the order is reversed: $12\mathbb{Z}$ is contained in $6\mathbb{Z}$, because every multiple of $12$ is a multiple of $6$.
+
+>> caution Prime doesn't mean maximal
+In $\mathbb{Z}$ the ideal $\{0\}$ is prime but not maximal. The quotient $\mathbb{Z}/\{0\}$ is isomorphic to $\mathbb{Z}$, which is a domain but not a field.
+<<
+
+---
+
+# 18. Ring Homomorphisms
+
+## 18.1 Maps that preserve both operations
+
+>> definition Homomorphism
+A map $\varphi : R \to S$ between rings with $\varphi(a + b) = \varphi(a) + \varphi(b)$ and $\varphi(ab) = \varphi(a)\,\varphi(b)$, for all $a$ and $b$ in $R$.
+<<
+
+Which of these are ring homomorphisms?
+
+- [x] $\mathbb{Z} \to \mathbb{Z}_n$, taking remainders
+- [-] $\mathbb{Z} \to \mathbb{Z}$, $n \mapsto 2n$. It preserves sums, but $\varphi(ab) = 2ab$ while $\varphi(a)\varphi(b) = 4ab$
+- [x] $a + b\sqrt{2} \mapsto a - b\sqrt{2}$, on the ring of all $a + b\sqrt{2}$ with $a, b \in \mathbb{Z}$
+- [-] the determinant, $M_2(\mathbb{R}) \to \mathbb{R}$. It preserves products, but not sums
+- [x] $\mathbb{R} \to \mathbb{R} \oplus \mathbb{R}$, $r \mapsto (r, 0)$
+
+The last example sends $1$ to $(1, 0)$, which is not the unity of $\mathbb{R} \oplus \mathbb{R}$. Many books add $\varphi(1) = 1$ to the definition to exclude such maps, but Saracino doesn't. If $\varphi$ is onto, it holds automatically, since $\varphi(1)\varphi(r) = \varphi(r) = \varphi(r)\varphi(1)$ for every $r$.
+
+## 18.2 The kernel
+
+The _kernel_ of $\varphi : R \to S$ is $\ker\varphi = \{r \in R : \varphi(r) = 0\}$. For groups it is a normal subgroup, and for rings it is an ideal: if $\varphi(a) = 0$, then $\varphi(ra) = \varphi(r) \cdot 0 = 0$ for every $r \in R$, and likewise $\varphi(ar) = 0$.
+
+>> theorem Fundamental theorem @fundamental
+If $\varphi : R \to T$ is an surjective homomorphism, then $R / \ker\varphi \cong T$, by the map $\overline{\varphi}(\ker\varphi + r) = \varphi(r)$.
+<<
+>> proof
+We have $\ker\varphi + r = \ker\varphi + s$ if and only if $\varphi(r - s) = 0$, that is, if and only if $\varphi(r) = \varphi(s)$. So $\overline{\varphi}$ is well defined and one-to-one. It is onto because $\varphi$ is, and it preserves sums as in the case of groups. For products,
+>> latex
+\overline{\varphi}\bigl((\ker\varphi + r)(\ker\varphi + s)\bigr) = \varphi(rs) = \varphi(r)\,\varphi(s)
+<<
+and the right side is the product of the images of the two cosets.
+<<
+
+In other words, the diagram below commutes, where $\rho(r) = \ker\varphi + r$:
+
+>> tikz
+\begin{tikzcd}[row sep=large, column sep=large]
+  R \arrow[r, "\varphi"] \arrow[d, "\rho"'] & T \\
+  R / \ker\varphi \arrow[ur, "\overline{\varphi}"', dashed] &
+\end{tikzcd}
+<<
+
+For example, let $R$ be the ring of functions $\mathbb{R} \to \mathbb{R}$, fix a number $r$, and let $\varphi(f) = f(r)$. This is a homomorphism onto $\mathbb{R}$. Two functions are in the same coset of the kernel exactly when they agree at $r$:
+
+>> video auto loop mute
+evaluate.mp4
+<<
+
+Each coset corresponds to one real number, so $R/\ker\varphi \cong \mathbb{R}$. Since $\mathbb{R}$ is a field, @prime-maximal shows that the kernel, the set of all functions with $f(r) = 0$, is a maximal ideal of $R$. Section 17 proves this directly, with more work.
+
+## 18.3 The field of quotients
+
+The rational numbers can be constructed from the integers. The construction uses only that $\mathbb{Z}$ is an integral domain, so it applies to every integral domain $D$.
+
+A fraction is given by a pair $(a, b)$ with $b \neq 0$, but different pairs, such as $(1, 2)$ and $(2, 4)$, can give the same fraction. The condition $a/b = c/d$ can be stated without division:
+
+>> latex
+(a, b) \sim (c, d) \quad \text{if and only if} \quad ad = bc
+<<
+
+For $D = \mathbb{Z}$, plot the pairs with $b$ across and $a$ up. Two pairs are equivalent exactly when they lie on the same line through the origin, and the fraction is the slope of that line:
+
+>> video auto loop mute
+fractions.mp4
+<<
+
+Write $\frac{a}{b}$ for the equivalence class of $(a, b)$, and define
+
+>> latex
+\frac{a}{b} + \frac{c}{d} = \frac{ad + bc}{bd} \qquad\qquad \frac{a}{b} \cdot \frac{c}{d} = \frac{ac}{bd}
+<<
+
+>> theorem Field of quotients @quotients
+Let $D$ be an integral domain. Under these operations, the classes $\frac{a}{b}$ with $a, b \in D$ and $b \neq 0$ form a field, and $d \mapsto \frac{d}{1}$ is an isomorphism from $D$ onto a subring of it.
+<<
+>> proof
+The relation $\sim$ is clearly reflexive and symmetric. For transitivity, let $ad = bc$ and $cf = de$. Then $d(af) = (bc)f = b(de) = d(be)$, and since $d \neq 0$ we can cancel it to get $af = be$.
+The operations make sense because $bd \neq 0$ when $b \neq 0$ and $d \neq 0$. That they are well defined, and satisfy the ring axioms, is a routine check. The zero is $\frac{0}{1}$ and the unity is $\frac{1}{1}$. If $\frac{a}{b} \neq \frac{0}{1}$ then $a \neq 0$, so $\frac{b}{a}$ is defined and is the inverse of $\frac{a}{b}$.
+The map $d \mapsto \frac{d}{1}$ preserves sums and products, and it is one-to-one because $\frac{c}{1} = \frac{d}{1}$ means $c = d$.
+<<
+
+The proof uses twice that $D$ has no nonzero zero-divisors: to cancel $d$, and to know that $bd \neq 0$. This can't be avoided, since a subring of a field never has nonzero zero-divisors.
+
+## 18.4 Exercise 17.18
+
+How many elements does $\mathbb{Z}[i]/I$ have, if $I$ is the principal ideal generated by $2 + 2i$? Since $(2 + 2i)(2 - 2i) = 8$ is in $I$, every coset contains some $a + bi$ with $0 \leq a, b \leq 7$. That leaves finitely many cases to check:
+
+>> python
+def same(z, w):
+    """Is z - w a multiple of 2 + 2i?"""
+    q = (z - w) * (2 - 2j) / 8
+    return q.real % 1 == 0 and q.imag % 1 == 0
+
+cosets = []
+for z in [complex(a, b) for a in range(8) for b in range(8)]:
+    if not any(same(z, w) for w in cosets):
+        cosets.append(z)
+print(len(cosets), "cosets")
+<<
+>> output
+8 cosets
+<<
+
+So there are eight, which is $2^2 + 2^2$, just as $2 + i$ gave $2^2 + 1^2 = 5$. This quotient is not a field. The product $2 \cdot (1 + i)$ is in $I$, but neither factor is, so $I$ is not prime, and by @prime-maximal it is not maximal either.
+
+[^trivial]: The ring with one element is a degenerate case, where $0$ is also the unity. It is the only ring with $1 = 0$: in such a ring, $a = a1 = a0 = 0$ for every $a$.
+[^wedderburn]: No finite example exists. By a theorem of Wedderburn, every finite division ring is commutative, and so is a field. Saracino states this without proof.
