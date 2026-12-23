@@ -60,8 +60,8 @@ run `:checkhealth notedown` for more info.
 
 ## Use
 
-Notedown files end in `.nd`. The tag `>>` is the fundamental building block for notedown format. `>>` and a
-name opens a tag, and `<<` closes it. 
+Notedown files end in `.nd`. The tag `>>` is used for various formatting options. `>>` and a
+specifier opens a tag, and `<<` closes it. 
 
 ### General tags
 
@@ -72,9 +72,6 @@ A note can hold math, such as $e^{i\pi} = -1$, and other tags.
 ```
 
 ![The tags note, tip, important, warning and caution, each in its own color](demo/images/use-tag.png)
-
-The name says what to make of the lines in between. The line the cursor is on shows as typed, so a note
-is edited where it's read.
 
 ### Math
 
@@ -92,8 +89,7 @@ x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
 
 ### Theorems
 
-Theorems, lemmas and definitions are numbered as they're written. `@` and a name refers to one, and the
-number stays right when others are added before it.
+Theorems, lemmas and definitions are automatically numbered as they're written. `@` can be used to refer to one.
 
 ```
 >> theorem Lagrange
@@ -110,7 +106,7 @@ By @lagrange, a group of order 7 has no subgroup of order 3.
 
 ### Code
 
-A language's name makes a block of code. `Shift-Enter` runs it, and what it prints is kept in the note.
+Language-specific blocks of code can be added and executed. `Shift-Enter` runs it, and what it prints is kept in the note.
 
 ```
 >> python
@@ -123,7 +119,7 @@ print([d for d in range(1, n + 1) if n % d == 0])
 
 ### Drawings
 
-`>> tikz` and `>> mermaid` draw what's in them.
+`>> tikz` and `>> mermaid` drawings are supported.
 
 ```
 Every homomorphism from $G$ factors through a quotient of $G$:
@@ -151,13 +147,6 @@ sphere.mp4
 ```
 
 ![A video of a small piece of a ball growing to fill it, beside the integral for its volume](demo/images/use-video.gif)
-
-### Reading
-
-`:read` hides the last of the markup and scrolls smoothly, for reading a finished note. `:export` saves it
-as a PDF.
-
-In a note, `:help` lists every tag and key. The [guide](doc/guide.md) explains them in full.
 
 ## License
 
