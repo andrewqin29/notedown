@@ -1,0 +1,482 @@
+-- Running a >> code block: Shift-Enter in it, or in its output, runs it, and stops it while
+-- it's running. Nothing runs otherwise. What it prints goes into the note, in a block right
+-- under it that the next run replaces:
+--
+--   >> python
+--   print(6 * 7)
+--   <<
+--   >> output
+--   42
+--   <<
+--
+-- A run that failed says how after the tag: ">> output exit 1". blocks.lua draws the
+-- output, and folds.lua folds it.
+--
+-- Each block is a program of its own, run in the note's folder. A language's program reads
+-- the code, or a file of it in a folder that's there for the run; a compiled one's is made
+-- there first. vim.g.notedown_run has other commands, by filetype: a list of words, or of
+-- commands to run in turn. In them $FILE is the code's file, $DIR its folder, $OUT where a
+-- compiler can put its program, and $CODE the code; without $FILE or $CODE a command gets
+-- the code as its input.
+--
+--   vim.g.notedown_run = {
+--     python = { "uv", "run", "$FILE" },
+--     c = { { "clang", "-O2", "$FILE", "-o", "$OUT" }, { "$OUT" } },
+--   }
+
+local M = {}
+
+local ns = vim.api.nvim_create_namespace("notedown.run")
+
+-- How long a run can take, in ms, and how much of what it prints is kept: lines, bytes of
+-- each; and after how many bytes in all it's stopped.
+M.TIMEOUT, M.LINES, M.WIDTH, M.MOST = 60000, 200, 1000, 20 * 1024 * 1024
+
+local function compiled(compiler, ...) return { { compiler, ... }, { "$OUT" } } end
+
+-- The commands for each filetype, the first whose program is installed used; and its files' ending,
+-- where the compiler minds.
+local COMMANDS = {
+  python = { { "python3", "-u", "-" }, { "python", "-u", "-" } },
+  javascript = { { "node", "-" }, { "deno", "run", "-A", "-" }, { "bun", "run", "-" } },
+  typescript = { { "deno", "run", "-A", "$FILE" }, { "bun", "run", "$FILE" }, { "tsx", "$FILE" }, { "node", "$FILE" } },
+  -- (not as its input, which a command in it could read)
+  sh = { { "bash", "-c", "$CODE" }, { "sh", "-c", "$CODE" } },
+  zsh = { { "zsh", "-c", "$CODE" } },
+  fish = { { "fish", "-c", "$CODE" } },
+  lua = { { "lua", "-" }, { "luajit", "-" }, { "nvim", "--clean", "-l", "$FILE" } },
+  ruby = { { "ruby", "-" } },
+  perl = { { "perl", "-" } },
+  php = { { "php" } },
+  r = { { "Rscript", "$FILE" } },
+  julia = { { "julia", "$FILE" } },
+  matlab = { { "octave", "--quiet", "--no-gui", "$FILE" } },
+  ocaml = { { "ocaml", "$FILE" } },
+  haskell = { { "runghc", "$FILE" } },
+  elixir = { { "elixir", "$FILE" } },
+  lisp = { { "sbcl", "--script", "$FILE" } },
+  scala = { { "scala", "$FILE" } },
+  dart = { { "dart", "run", "$FILE" } },
+  swift = { { "swift", "$FILE" } },
+  go = { { "go", "run", "$FILE" } },
+  java = { { "java", "$FILE" } },
+  c = { compiled("cc", "$FILE", "-I.", "-o", "$OUT", "-lm"), compiled("gcc", "$FILE", "-I.", "-o", "$OUT", "-lm"),
+    compiled("clang", "$FILE", "-I.", "-o", "$OUT", "-lm") },
+  cpp = { compiled("c++", "-std=c++20", "$FILE", "-I.", "-o", "$OUT"), compiled("g++", "-std=c++20", "$FILE", "-I.", "-o", "$OUT"),
+    compiled("clang++", "-std=c++20", "$FILE", "-I.", "-o", "$OUT") },
+  rust = { compiled("rustc", "--edition", "2021", "$FILE", "-o", "$OUT") },
+  zig = { { "zig", "run", "$FILE" } },
+  nim = { { "nim", "r", "--hints:off", "$FILE" } },
+}
+local ENDINGS = { python = "py", javascript = "js", typescript = "ts", sh = "sh", ruby = "rb", perl = "pl", r = "R", julia = "jl",
+  matlab = "m", ocaml = "ml", haskell = "hs", elixir = "exs", java = "java", rust = "rs", swift = "swift" }
+
+-- What a block needs besides its language: packages are looked for where the note is, and a
+-- block can name its own, as its language does (nothing else is ever installed):
+--
+--   - python: the .venv the note is under, if it's in one. A block with a "# /// script" header
+--     (what it depends on: PEP 723) runs with uv, which gets those.
+--   - javascript, typescript: node_modules by the note, or over it.
+--   - ocaml: #require "name";; as in its toplevel, which needs ocamlfind.
+local function above(cwd, names, kind) return vim.fs.find(names, { path = cwd, upward = true, type = kind, limit = 1 })[1] end
+
+-- The commands and the code for a block's language, changed for that.
+local function with_packages(filetype, steps, code, cwd)
+  if (vim.g.notedown_run or {})[filetype] then return steps, code end
+  if filetype == "python" then
+    if ("\n" .. code):find("\n# /// script%s*\n") then
+      if vim.fn.executable("uv") == 0 then return nil, "uv isn't installed, which gets what the block depends on" end
+      return { { "uv", "run", "--quiet", "--script", "-" } }, code
+    end
+    local own = above(cwd, { ".venv/bin/python", "venv/bin/python" })
+    if own then return { { own, "-u", "-" } }, code end
+  elseif filetype == "ocaml" and ("\n" .. code):find("\n%s*#require%f[%W]") and not code:find('#use%s+"topfind"') then
+    if vim.fn.executable("ocamlfind") == 0 then return nil, "ocamlfind isn't installed, which #require needs" end
+    -- (on the same line, for the lines in errors to be the block's)
+    return steps, '#use "topfind";; ' .. code
+  end
+  return steps, code
+end
+
+-- What to do about a package that's missing, going by what was printed; nil if none is.
+local function missing(filetype, lines, code)
+  local text = table.concat(lines, "\n")
+  if filetype == "python" then
+    local name = text:match("ModuleNotFoundError: No module named '([%w_]+)")
+    if not name then return end
+    if code:find("# /// script", 1, true) then return ("%s isn't among the block's dependencies"):format(name) end
+    return ("%s isn't installed: list it in a # /// script header"):format(name)
+  elseif filetype == "javascript" or filetype == "typescript" then
+    local name = text:match("Cannot find module '([^'./][^']*)'") or text:match("Cannot find package '([^'./][^']*)'")
+    return name and ("%s isn't in a node_modules by the note"):format(name)
+  elseif filetype == "ocaml" then
+    local name = text:match("Unbound module (%u[%w_]*)")
+    if not name or vim.fn.executable("ocamlfind") == 0 then return end
+    -- (a package is often named as its module, and only one that's there is suggested)
+    local ok, found = pcall(function() return vim.system({ "ocamlfind", "query", name:lower() }):wait(2000) end)
+    return ok and found.code == 0 and ('add #require "%s";; at the top'):format(name:lower()) or nil
+  end
+end
+
+-- Plain text, and no windows of plots waiting to be closed.
+local ENV = { NO_COLOR = "1", TERM = "dumb", MPLBACKEND = "Agg" }
+
+-- By buffer, by the extmark on a code block's >> line: { code, the code last run; job, while
+-- it's running; started; problem, why it couldn't be }.
+local buffers = {}
+
+-- The command for a filetype, as a list of commands, or nil and why there's none.
+local function command_for(filetype, name)
+  local own = (vim.g.notedown_run or {})[filetype]
+  local choices = own and { own } or COMMANDS[filetype]
+  if not choices then return nil, "can't be run" end
+  local missing
+  for _, choice in ipairs(choices) do
+    local steps = type(choice[1]) == "table" and choice or { choice }
+    if vim.fn.executable(steps[1][1]) == 1 then return steps end
+    missing = missing or steps[1][1]
+  end
+  return nil, missing .. " isn't installed"
+end
+
+-- Whether there's a command for a filetype, its program installed or not.
+function M.knows(filetype) return ((vim.g.notedown_run or {})[filetype] or COMMANDS[filetype]) ~= nil end
+
+-- For :checkhealth: the languages that can be run, and those that can't, each sorted.
+function M.languages()
+  local can, cannot = {}, {}
+  local all = vim.tbl_extend("force", COMMANDS, vim.g.notedown_run or {})
+  for filetype in vim.spairs(all) do
+    table.insert(command_for(filetype) and can or cannot, filetype)
+  end
+  return can, cannot
+end
+
+-- What was printed as lines for the note: no colors or other codes for a terminal, and of a
+-- line written over itself (a progress bar) what it ended as.
+function M.clean(text)
+  text = text:gsub("\27%][^\7\27]*[\7\27]\\?", ""):gsub("\27%[[%d;:?<=>]*[ -/]*[@-~]", ""):gsub("\27[ -/]*[0-~]", "")
+  text = text:gsub("\r+\n", "\n")
+  local lines = vim.split(text, "\n", { plain = true })
+  if lines[#lines] == "" then lines[#lines] = nil end
+  for i, line in ipairs(lines) do
+    line = line:gsub("\r+$", ""):match("[^\r]*$")
+    while line:find("[^\b]\b") do line = line:gsub("[^\b]\b", "") end
+    -- (a tab goes to the terminal's column, not the one after the bar)
+    local at = line:find("\t", 1, true)
+    while at do
+      local before = line:sub(1, at - 1)
+      line = before .. (" "):rep(8 - vim.api.nvim_strwidth((before:gsub("%c", ""))) % 8) .. line:sub(at + 1)
+      at = line:find("\t", 1, true)
+    end
+    line = line:gsub("%c", "")
+    if #line > M.WIDTH then line = line:sub(1, M.WIDTH + (vim.str_utf_start(line, M.WIDTH + 1))) .. "…" end
+    -- (it would end the block)
+    lines[i] = line:gsub("^(%s*)<<(%s*)$", "%1\\<<%2")
+  end
+  return lines
+end
+
+local function thousands(n)
+  local text = tostring(n)
+  repeat
+    local count
+    text, count = text:gsub("^(%d+)(%d%d%d)", "%1,%2")
+  until count == 0
+  return text
+end
+
+-- Run the commands in turn, each once the one before is done, and call done with
+-- { lines, how } : what the last printed, or the one that failed, and how it failed or nil.
+-- What stops it is returned.
+local function start(steps, filetype, code, cwd, done)
+  local dir = vim.fn.tempname()
+  vim.fn.mkdir(dir, "p")
+  local file = dir .. "/main." .. (ENDINGS[filetype] or filetype)
+  vim.fn.writefile(vim.split(code, "\n", { plain = true }), file)
+  if filetype == "javascript" or filetype == "typescript" then
+    -- (looked for by the file; deleting the folder deletes only the link)
+    local modules = above(cwd, "node_modules", "directory")
+    if modules then vim.uv.fs_symlink(modules, dir .. "/node_modules") end
+  end
+  local values = { FILE = file, DIR = dir, OUT = dir .. "/main", CODE = code }
+  local process, why, finished
+  local timer = assert(vim.uv.new_timer())
+
+  -- (all it started too: it leads a group of its own)
+  local function kill(reason)
+    if finished or why then return end
+    why = reason
+    if process then
+      local pid = process.pid
+      if reason == "quit" then
+        -- (nvim may be closing: nothing of it runs later)
+        pcall(vim.uv.kill, -pid, "sigkill")
+        vim.fn.delete(dir, "rf")
+        return
+      end
+      pcall(vim.uv.kill, -pid, "sigterm")
+      vim.defer_fn(function() if not finished then pcall(vim.uv.kill, -pid, "sigkill") end end, 500)
+    end
+  end
+
+  local function finish(text, more, how)
+    finished = true
+    timer:stop()
+    timer:close()
+    vim.fn.delete(dir, "rf")
+    -- (a compiler's messages name the file)
+    local lines = M.clean((text:gsub(vim.pesc(dir .. "/"), "")))
+    if more > 0 then lines[#lines + 1] = ("… %s more line%s"):format(thousands(more), more == 1 and "" or "s") end
+    done(lines, how)
+  end
+
+  local function step(n)
+    local input = code
+    local command = vim.tbl_map(function(word)
+      return (word:gsub("%$(%u+)", function(name)
+        if name == "FILE" or name == "CODE" then input = "" end
+        return values[name]
+      end))
+    end, steps[n])
+    if n > 1 then input = "" end
+    local parts, lines, size, more = {}, 0, 0, 0
+    local function read(_, data)
+      if not data then return end
+      size = size + #data
+      if lines < M.LINES then
+        local at = 0
+        while lines < M.LINES do
+          local to = data:find("\n", at + 1, true)
+          if not to then break end
+          at, lines = to, lines + 1
+        end
+        if lines < M.LINES then at = #data end
+        -- (a line without end is cut)
+        if size < M.MOST / 4 then parts[#parts + 1] = data:sub(1, at) end
+        data = data:sub(at + 1)
+      end
+      if #data > 0 and lines >= M.LINES then
+        local _, count = data:gsub("\n", "")
+        more = more + count
+      end
+      if size > M.MOST then vim.schedule(function() kill("stopped, it printed too much") end) end
+    end
+    -- (both of its outputs as one, for their lines to be in order)
+    local ok, result = pcall(vim.system, vim.list_extend({ "sh", "-c", 'exec "$@" 2>&1', "sh" }, command), {
+      cwd = cwd, env = ENV, stdin = input, stdout = read, stderr = false, detach = true,
+    }, vim.schedule_wrap(function(out)
+      local text = table.concat(parts)
+      if why then return finish(text, more, why) end
+      local failed
+      if out.signal ~= 0 then
+        local name = tostring(out.signal)
+        for key, value in pairs(vim.uv.constants) do
+          if value == out.signal and key:find("^SIG") then name = key end
+        end
+        failed = "crashed, " .. name
+      elseif out.code ~= 0 then
+        failed = n < #steps and "didn't compile" or "exit " .. out.code
+      end
+      if failed or n == #steps then return finish(text, more, failed) end
+      step(n + 1)
+    end))
+    if not ok then return finish(tostring(result), 0, "didn't start") end
+    process = result
+  end
+
+  timer:start(M.TIMEOUT, 0, vim.schedule_wrap(function()
+    kill(("stopped after %d s"):format(M.TIMEOUT / 1000))
+  end))
+  step(1)
+  return kill
+end
+
+-- The output block of a code block: the next one, with nothing but blank lines between them.
+function M.output(scan, block)
+  local row = block.last + 1
+  while scan.lines[row + 1] and not scan.lines[row + 1]:find("%S") do row = row + 1 end
+  for _, other in ipairs(scan.blocks) do
+    if other.first == row then return other.kind.output and other or nil end
+  end
+end
+
+-- The code block the row is in, or whose output it's in.
+local function block_at(scan, row)
+  for _, block in ipairs(scan.blocks) do
+    if block.kind.code and not block.kind.output then
+      local output = row > block.last and M.output(scan, block)
+      if row >= block.first and row <= (output and output.last or block.last) then return block end
+    end
+  end
+end
+
+local function code_of(scan, block) return table.concat(require("notedown.blocks").inside(scan, block), "\n") end
+
+-- What's known of each code block that was run, by its first row.
+local function by_row(buf)
+  local out = {}
+  for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, ns, 0, -1, { details = true })) do
+    local run = (buffers[buf] or {})[mark[1]]
+    if run and not mark[4].invalid then out[mark[2]] = run end
+  end
+  return out
+end
+
+-- Put the output in the note, under its block.
+local function put(buf, run, lines, how)
+  if not vim.api.nvim_buf_is_loaded(buf) then return end
+  local scan = require("notedown.blocks").scan(buf)
+  local block
+  for row, other in pairs(by_row(buf)) do
+    if other == run then block = block_at(scan, row) end
+  end
+  if not block then return end -- (deleted since)
+  local before = M.output(scan, block)
+  local space = (" "):rep(block.indent)
+  local text = { space .. ">> output" .. (how and " " .. how or "") }
+  for _, line in ipairs(lines) do text[#text + 1] = line == "" and "" or space .. line end
+  text[#text + 1] = space .. "<<"
+  local first, last = block.last + 1, block.last + 1
+  local folds = require("notedown.folds")
+  local open = before and before.last - before.first - 1 > folds.LONG and not folds.closed_at(buf, before.first)
+  if before then first, last = before.first, before.last + 1 end
+  if not vim.deep_equal(vim.list_slice(scan.lines, first + 1, last), text) then
+    local modifiable = vim.bo[buf].modifiable
+    vim.bo[buf].modifiable = true -- (reading mode may have started since)
+    vim.api.nvim_buf_set_lines(buf, first, last, false, text)
+    vim.bo[buf].modifiable = modifiable
+    require("notedown.locked").accept(buf)
+    folds.close(buf, first, #lines > folds.LONG and not open)
+  end
+end
+
+-- What shows after a block's first line, besides what's in the note: called by render.lua on every
+-- draw. By row, { text, group }.
+function M.notes(buf)
+  local out = {}
+  if buf == 0 then buf = vim.api.nvim_get_current_buf() end
+  if not buffers[buf] or not next(buffers[buf]) then return out end
+  local scan = require("notedown.blocks").scan(buf)
+  local runs = by_row(buf)
+  for _, block in ipairs(scan.blocks) do
+    local run = runs[block.first]
+    if run and run.stop then
+      out[block.first] = { (" · running %ds"):format((vim.uv.now() - run.started) / 1000), "NotedownRunning" }
+    elseif run and run.problem then
+      out[block.first] = { " · ✗ " .. run.problem, "NotedownError" }
+    elseif run then
+      local output = code_of(scan, block) ~= run.code and M.output(scan, block)
+      if output then out[output.first] = { " · code has changed", "NotedownOutputLabel" } end
+      if not output and run.missing then
+        output = M.output(scan, block)
+        if output then out[output.first] = { " · " .. run.missing, "NotedownOutputLabel" } end
+      end
+    end
+  end
+  return out
+end
+
+-- Whether the code block starting on the row can be run now, and M.notes has nothing to say of it.
+function M.ready(buf, row)
+  if not vim.bo[buf].modifiable then return false end
+  if not buffers[buf] or not next(buffers[buf]) then return true end
+  local run = by_row(buf)[row]
+  return not (run and (run.stop or run.problem))
+end
+
+local shown = vim.api.nvim_create_namespace("notedown.run.shown")
+
+function M.draw(buf)
+  vim.api.nvim_buf_clear_namespace(buf, shown, 0, -1)
+  if not require("notedown.render").enabled then return end
+  for row, note in pairs(M.notes(buf)) do
+    local line = vim.api.nvim_buf_get_lines(buf, row, row + 1, false)[1] or ""
+    -- (in the line, after how many are folded: nvim draws nothing after a folded one's end)
+    vim.api.nvim_buf_set_extmark(buf, shown, row, #line, { virt_text = { note }, virt_text_pos = "inline", priority = 5000 })
+  end
+end
+
+-- Run the code block the cursor is in, or stop it. Whether it's in one.
+function M.toggle()
+  local buf = vim.api.nvim_get_current_buf()
+  local scan = require("notedown.blocks").scan(buf)
+  local block = block_at(scan, vim.api.nvim_win_get_cursor(0)[1] - 1)
+  if not block then return false end
+  local run = by_row(buf)[block.first]
+  if run and run.stop then
+    run.stop("stopped")
+    return true
+  end
+  if not vim.bo[buf].modifiable then
+    vim.notify("notedown: the note is read-only, so code can't be run in it", vim.log.levels.WARN)
+    return true
+  end
+
+  buffers[buf] = buffers[buf] or {}
+  if not run then
+    local id = vim.api.nvim_buf_set_extmark(buf, ns, block.first, 0, {
+      end_row = block.first, end_col = #scan.lines[block.first + 1], invalidate = true,
+    })
+    run = {}
+    buffers[buf][id] = run
+  end
+  local folder = vim.fs.dirname(vim.api.nvim_buf_get_name(buf))
+  local cwd = folder and vim.fn.isdirectory(folder) == 1 and folder or vim.fn.getcwd()
+  local code = code_of(scan, block)
+  local steps, problem = command_for(block.kind.code, block.kind.name)
+  local program = code
+  if steps then
+    steps, program = with_packages(block.kind.code, steps, code, cwd)
+    if not steps then problem = program end
+  end
+  run.problem = problem
+  local draw = function() require("notedown.render").now(buf) end
+  if not steps then
+    draw()
+    return true
+  end
+  run.code, run.missing = code, nil
+  run.started = vim.uv.now()
+  local ticking = assert(vim.uv.new_timer())
+  run.stop = start(steps, block.kind.code, program, cwd, function(lines, how)
+    ticking:stop()
+    ticking:close()
+    run.stop = nil
+    if not vim.api.nvim_buf_is_loaded(buf) then return end
+    run.missing = how and missing(block.kind.code, lines, code) or nil
+    put(buf, run, lines, how)
+    require("notedown.render").now(buf)
+  end)
+  -- (not for one that's done at once)
+  ticking:start(200, 1000, vim.schedule_wrap(function()
+    if run.stop and vim.api.nvim_buf_is_loaded(buf) then draw() end
+  end))
+  return true
+end
+
+local function stop_all(buf)
+  for _, run in pairs(buffers[buf] or {}) do
+    if run.stop then run.stop("quit") end
+  end
+  buffers[buf] = nil
+end
+
+function M.attach(buf)
+  vim.keymap.set("n", "<S-CR>", function()
+    if not M.toggle() then require("notedown.links").otherwise("<S-CR>") end
+  end, { buffer = buf, desc = "Run the code block, or stop it" })
+end
+
+function M.setup()
+  local group = vim.api.nvim_create_augroup("notedown.run", { clear = true })
+  vim.api.nvim_create_autocmd("BufUnload", { group = group, callback = function(event) stop_all(event.buf) end })
+  vim.api.nvim_create_autocmd("VimLeavePre", {
+    group = group,
+    callback = function()
+      for buf in pairs(buffers) do stop_all(buf) end
+    end,
+  })
+end
+
+return M

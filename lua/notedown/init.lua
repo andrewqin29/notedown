@@ -19,7 +19,9 @@
 --   complete        >> tags in blink.cmp's popup
 --   highlights      every color, from the colorscheme or a theme
 --   themes          :theme, colors for notes only; themes/ has them
---   folds           proofs and examples folded with Enter
+--   run             Shift-Enter runs a code block, its output put under it
+--   locked          keeps outputs as the code printed them
+--   folds           proofs, examples and outputs folded with Enter
 --   breadcrumb      the heading path at the top of notes' windows
 --   toc             :toc, a table of contents popup
 --   help            :help or F1, what to write and the commands
@@ -39,6 +41,8 @@ local function note(buf)
   require("notedown.footnotes").attach(buf)
   require("notedown.links").attach(buf)
   require("notedown.lists").attach(buf)
+  require("notedown.run").attach(buf)
+  require("notedown.locked").attach(buf)
   require("notedown.complete").setup()
   vim.keymap.set("n", "<F1>", function() require("notedown.help").open() end, { buffer = buf, desc = "notedown help" })
 end
@@ -88,6 +92,7 @@ function M.setup()
   require("notedown.reading").setup()
   require("notedown.width").setup()
   require("notedown.folds").setup()
+  require("notedown.run").setup()
   require("notedown.themes").setup()
 
   vim.api.nvim_create_autocmd("FileType", {

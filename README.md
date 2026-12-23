@@ -13,6 +13,7 @@ Early development: expect changes.
 | `>> theorem Name` … `<<`                         | a numbered block (below); `>> proof` … `<<`, a proof        |
 | `@name`                                          | that theorem's number, and a link to it                     |
 | `>> python` … `<<`                               | highlighted code, in any language (`js`, `rust`, `haskell`) |
+| `>> output` … `<<`                               | what the code above it printed (below)                      |
 | `>> latex` … `<<`                                | typeset formulas, one per line                              |
 | `$\phi: G \to H$`                                | math in a line of text                                      |
 | `>> mermaid` … `<<`                              | a mermaid diagram                                           |
@@ -203,9 +204,57 @@ highlight groups (`lua/notedown/highlights.lua`) that a colorscheme can set.
 
 `:checkhealth notedown` says what's missing.
 
+## Running code
+
+`Shift-Enter` in a `>>` code block runs it, and again while it's running stops it. What it
+prints goes in the note right under it, in place of what the last run did. A block that can be
+run says so next to its language:
+
+```
+>> python
+print(6 * 7)
+<<
+>> output
+42
+<<
+```
+
+Each block is a whole program, run in the note's folder with your own permissions: there's
+no sandbox, so read code from others before running it. Nothing runs by itself. A run is stopped after 60 seconds, and the first 200 lines
+are kept. `Enter` folds the output, and one over 15 lines starts folded.
+
+Python, JavaScript, TypeScript, shell, Lua, Ruby, Perl, PHP, R, Julia, Octave, OCaml, Haskell, Elixir,
+Lisp, Scala, Dart, Swift, Go, Java, C, C++, Rust, Zig and Nim run if their own programs are installed
+(`:checkhealth notedown` lists which). To run one another way, or add one, by its filetype:
+
+```lua
+vim.g.notedown_run = {
+  python = { "uv", "run", "$FILE" },
+  c = { { "clang", "-O2", "$FILE", "-o", "$OUT" }, { "$OUT" } }, -- each once the one before is done
+}
+```
+
+An output can't be edited, only deleted whole: `dd` on its `output` line.
+
+Packages are the ones already installed for the language. A block can also say what it needs:
+
+- Python: the `.venv` in the note's folder or over it, if there is one. A block that starts with
+  the lines below runs with [uv](https://docs.astral.sh/uv/), which downloads what's listed:
+
+  ```
+  # /// script
+  # dependencies = ["numpy"]
+  # ///
+  ```
+
+- OCaml: `#require "stdio";;` at the top, for a package installed with opam (it needs `ocamlfind`).
+- JavaScript and TypeScript: the `node_modules` in the note's folder or over it.
+
+`Shift-Enter` needs a terminal that tells it from `Enter`, as Ghostty and kitty do.
+
 ## Folding
 
-`Enter` anywhere in a proof or an example folds it to its first line, and `Enter` on that
+`Enter` anywhere in a proof, an example or an output folds it to its first line, and `Enter` on that
 line unfolds it. A search or a link into a folded one opens it.
 
 ## Themes
@@ -230,7 +279,7 @@ from `/` or `~`: folders and PDFs that match show under it, and `Tab` completes.
 saves it, and `Esc` closes.
 
 The text can be selected and searched, links and references work, and the headings are the
-PDF's outline. Folded proofs are open in it, a video is one frame of it, and what can't be
+PDF's outline. Folded proofs and outputs are open in it, a video is one frame of it, and what can't be
 shown is as typed.
 
 ## How it's built
@@ -280,7 +329,7 @@ New:
       (ending in □) and `example`, numbered, with references (`@lagrange`) that
       show as "Theorem 3.2.1" and jump there
 - [x] Folding of proofs and examples
-- [ ] Running code blocks, with the output under them
+- [x] Running code blocks, with the output under them
 - [x] `:export` to PDF
 - [x] Themes for notes (`:theme`), each a file of colors, so anyone can add one
 - [x] `>> title` and `>> subtitle`, large and centered in a color of their own

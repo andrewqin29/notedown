@@ -170,6 +170,11 @@ function Page:code(block)
     parts[#parts + 1] = escape(line:sub(at + 1))
     out[i] = table.concat(parts)
   end
+  if block.kind.output then
+    local label = block.title ~= "" and "✗ output · " .. block.title or #lines == 0 and "output · nothing printed" or "output"
+    return ('<div class="output"><div class="label" style="%s">%s</div><pre style="%s">%s</pre></div>'):format(
+      css({ block.title ~= "" and "NotedownError" or "NotedownOutputLabel" }), escape(label), css({ "NotedownOutput" }), table.concat(out, "\n"))
+  end
   return ('<div class="codeblock"><div class="label" style="%s">%s</div><pre>%s</pre></div>'):format(css({ "NotedownCodeLabel" }),
     escape(block.kind.name), table.concat(out, "\n"))
 end
@@ -487,6 +492,8 @@ pre { font: inherit; font-size: 0.9rem; line-height: 1.45; white-space: pre-wrap
 .codeblock { margin: 0.9em 0; padding: 0.5em 0.9em 0.7em; background: CODE; break-inside: avoid;
   -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .codeblock .label { font-size: 0.8rem; margin-bottom: 0.3em; break-after: avoid; }
+.output { margin: -0.5em 0 0.9em; padding: 0 0.9em; border-left: 0.75pt solid; }
+.output .label { font-size: 0.8rem; margin-bottom: 0.2em; break-after: avoid; }
 .callout { display: flow-root; margin: 1em 0; padding: 0.6em 1em; border-left: 3pt solid; box-decoration-break: clone;
   -webkit-box-decoration-break: clone; }
 .callout > :last-child { margin-bottom: 0; }

@@ -30,6 +30,11 @@ local GROUPS = {
   -- `code`, and a >> code block's label
   NotedownCode = { "ColorColumn" },
   NotedownCodeLabel = { "@label", function(t) return t.link end },
+  -- a >> output block's text, its label and the line before it; and how long code has run
+  NotedownOutput = { "Comment", function(t) return t.dim end },
+  NotedownOutputLabel = { "LineNr", function(t) return t.dim end },
+  NotedownOutputBar = { "LineNr", function(t) return t.dim end },
+  NotedownRunning = { "LineNr", function(t) return t.dim end },
   NotedownUnchecked = { "@markup.list.unchecked", function(t) return t.dim end },
   NotedownChecked = { "@markup.list.checked", function(t) return t.tip end },
   NotedownQuote = { "@markup.quote", function(t) return t.dim end },

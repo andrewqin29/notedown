@@ -46,6 +46,11 @@ function M.check()
   else
     health.warn("no Google Chrome or Chromium: needed for :export")
   end
+  local can, cannot = require("notedown.run").languages()
+  health.start("notedown: running code")
+  health.ok("can be run: " .. table.concat(can, ", "))
+  if #cannot > 0 then health.info("need their programs installed: " .. table.concat(cannot, ", ")) end
+  health.start("notedown: files")
   local cache = require("notedown.images.cache")
   health.info(("made images are kept in %s, up to %d MB"):format(cache.DIR, cache.LIMIT / 1024 / 1024))
 end

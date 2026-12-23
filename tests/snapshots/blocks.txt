@@ -9,7 +9,7 @@
 ▋ 󰅾 Important
 ▋ Also warning and caution.
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  python
+  python · shift+enter to run
 # a comment, not a heading
 def f(x):
     return x * 2  # "quotes" -- stay
@@ -75,6 +75,7 @@ never closed, so not a block
 13:0  win_col "▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔":NotedownImportantEdge  win_col 0
 14:0  overlay "  ":NotedownCodeLabel
 14:2  to 14:9  inline "python":NotedownCodeLabel  conceal ""
+14:9  inline " · shift+enter to run":NotedownOutputLabel
 15:0  to 15:26  hl Comment
 16:0  to 16:3  hl Statement
 16:4  to 16:5  hl Function

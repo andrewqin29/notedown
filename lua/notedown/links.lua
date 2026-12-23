@@ -280,18 +280,18 @@ function M.follow()
   return true
 end
 
--- Enter, where there's no link or fold: what it is elsewhere.
-local function enter()
+-- Enter, or Shift-Enter, where it does nothing of notedown's: what it is elsewhere.
+function M.otherwise(key)
   local count = vim.v.count > 0 and vim.v.count or ""
   for _, map in ipairs(vim.api.nvim_get_keymap("n")) do
-    if map.lhs == "<CR>" then
+    if map.lhs == key then
       if map.callback and map.expr ~= 1 then return map.callback() end
       if map.rhs and map.expr ~= 1 then
         return vim.api.nvim_feedkeys(count .. vim.keycode(map.rhs), map.noremap == 1 and "n" or "m", false)
       end
     end
   end
-  vim.api.nvim_feedkeys(count .. vim.keycode("<CR>"), "n", false)
+  vim.api.nvim_feedkeys(count .. vim.keycode(key), "n", false)
 end
 
 function M.attach(buf)
@@ -299,8 +299,8 @@ function M.attach(buf)
     -- (a link in a folded line is hidden, or opens once it's unfolded)
     local folds = require("notedown.folds")
     if vim.fn.foldclosed(".") ~= -1 and folds.toggle() then return end
-    if not (M.follow() or folds.toggle()) then enter() end
-  end, { buffer = buf, desc = "Open the link under the cursor, or fold the proof or example" })
+    if not (M.follow() or folds.toggle()) then M.otherwise("<CR>") end
+  end, { buffer = buf, desc = "Open the link under the cursor, or fold the proof, example or output" })
 end
 
 return M

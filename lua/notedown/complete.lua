@@ -31,13 +31,14 @@ local TAGS = {
   { "mermaid", "diagram" },
   { "video", "video file" },
   { "boxed", "box" },
+  { "output", "what code printed" },
 }
 -- (any other language works too, typed out)
 local LANGUAGES = {
   "python", "c", "cpp", "java", "rust", "ocaml", "javascript", "typescript", "go", "haskell", "bash", "lua", "sql",
   "html", "css", "json", "yaml", "toml", "xml", "ruby", "php", "perl", "r", "julia", "matlab", "kotlin", "swift",
   "scala", "csharp", "zig", "clojure", "elixir", "erlang", "lisp", "scheme", "prolog", "coq", "lean", "agda", "asm",
-  "make", "cmake", "dockerfile", "diff", "vim", "tex", "text", "output",
+  "make", "cmake", "dockerfile", "diff", "vim", "tex", "text",
 }
 for _, language in ipairs(LANGUAGES) do TAGS[#TAGS + 1] = { language, "code" } end
 

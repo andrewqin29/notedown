@@ -52,7 +52,14 @@
 --   x = 1
 --   <<
 --
--- shows the code highlighted, with the language's icon and name over it.
+-- shows the code highlighted, with the language's icon and name over it. Shift-Enter
+-- runs it (run.lua), and what it prints goes under it:
+--
+--   >> output
+--   1
+--   <<
+--
+-- shows its lines in gray after a thin line. After the tag is how it failed, if it did.
 --
 --   >> boxed
 --   Chapter 1: A Tour of Computer Systems
@@ -139,6 +146,7 @@ M.kinds = {
   mermaid   = { chart = "mermaid" },
   video     = { video = true },
   boxed     = { box = true },
+  output    = { code = "text", name = "output", output = true, folds = true },
   title     = { banner = 2.25 }, -- its size, of the text's
   subtitle  = { banner = 1.5 },
 }
@@ -172,7 +180,7 @@ local LANGUAGES = {
   octave = "matlab",
   agda = "agda", coq = "coq", rocq = "coq", elixir = "elixir", ex = "elixir", lean = "lean", llvm = "llvm",
   nim = "nim", wgsl = "wgsl",
-  text = "text", txt = "text", plain = "text", output = "text",
+  text = "text", txt = "text", plain = "text",
 }
 
 -- What highlights a filetype: its tree-sitter parser, if it's installed with
@@ -245,7 +253,10 @@ local function set_list_pattern(buf, scan)
   for _, block in ipairs(scan.blocks) do
     for row = block.first + 1, block.last - 1 do
       local line = scan.lines[row + 1]
-      if scan.note[row] and line:find("%S") then
+      if block.kind.output and line:find("%S") then
+        local start = vim.fn.escape(vim.fn.strcharpart(line, 0, 40), [[\]])
+        extra[#extra + 1] = [[^\%(\V]] .. start .. [[\m\)\@=]] .. ("."):rep(block.at + M.BAR_WIDTH)
+      elseif scan.note[row] and line:find("%S") then
         local match = vim.fn.matchstrpos(line, M.list_pattern)
         local width = scan.indent[row] + (match[2] >= 0 and math.max(0, match[3] - match[2] - (scan.skip[row] or 0)) or 0)
         local start = vim.fn.escape(vim.fn.strcharpart(line, 0, 40), [[\]])
@@ -580,7 +591,43 @@ function M.marks(buf, scan, add, pictures)
       end
     end
 
-    if kind.code then
+    if kind.output then
+      -- "output" and how it failed in place of the >> line, and a thin line before it and
+      -- before each line of the block, wrapped ones too. Folded, a ▸ is in the line's place.
+      local bar = { "│ ", "NotedownOutputBar" }
+      local label = { { "output", "NotedownOutputLabel" } }
+      if block.title ~= "" then
+        label = { { "✗ ", "NotedownError" }, { "output · " .. block.title, "NotedownError" } }
+      elseif block.last == block.first + 1 then
+        label = { { "output · nothing printed", "NotedownOutputLabel" } }
+      end
+      for _, folded in ipairs({ false, true }) do
+        add(block.first, start, true, {
+          end_col = #lines[block.first + 1],
+          conceal = "",
+          virt_text = vim.list_extend({ folded and { "▸ ", "NotedownOutputBar" } or bar }, label),
+          virt_text_pos = "inline",
+        }, nil, function(closed_at)
+          local closed = closed_at(block.first)
+          return (closed ~= nil and closed.first == block.first) == folded
+        end)
+      end
+      for row = block.first + 1, block.last - 1 do
+        local line = lines[row + 1]
+        local from = math.min(start, #line:match("^ *"))
+        add(row, from, false, {
+          virt_text = { { (" "):rep(start - from) .. bar[1], bar[2] } },
+          virt_text_pos = "inline",
+          right_gravity = false,
+        })
+        if #line > 0 then
+          add(row, 0, false, { end_col = #line, hl_group = "NotedownOutput", priority = 200 })
+          add(row, 0, false, { virt_text = { bar }, virt_text_win_col = block.at,
+            virt_text_repeat_linebreak = true, hl_mode = "combine" })
+        end
+      end
+      add(block.last, 0, true, { end_col = #lines[block.last + 1], conceal_lines = "" })
+    elseif kind.code then
       -- The >> line becomes a label (the language's icon and name), the code is
       -- highlighted, and the << line hidden. The code's lines stay as typed, so
       -- the cursor moves through them as through any text.
@@ -598,6 +645,13 @@ function M.marks(buf, scan, add, pictures)
         virt_text = { { kind.name, "NotedownCodeLabel" } },
         virt_text_pos = "inline",
       })
+      local run = require("notedown.run")
+      if run.knows(kind.code) then
+        add(block.first, #lines[block.first + 1], true, {
+          virt_text = { { " · shift+enter to run", "NotedownOutputLabel" } },
+          virt_text_pos = "inline",
+        }, nil, function() return run.ready(buf, block.first) end)
+      end
       local code = M.inside(scan, block)
       for _, hl in ipairs(M.highlights(kind, code)) do
         local cut = #lines[block.first + 2 + hl[1]] - #code[hl[1] + 1]

@@ -44,12 +44,12 @@ end)
 
 t.test("code is the note's own text, its << shown while the cursor rests on it", function()
   t.open({ ">> python", "x = 1", "<<", "text" })
-  local rendered = { "  python", "x = 1", "text" }
+  local rendered = { "  python · shift+enter to run", "x = 1", "text" }
   t.eq(t.body(), rendered)
   t.rest(2)
   t.eq(t.body(), rendered, "in the code")
   t.rest(3)
-  t.eq(t.body(), { "  python", "x = 1", "<<", "text" }, "on the <<")
+  t.eq(t.body(), { "  python · shift+enter to run", "x = 1", "<<", "text" }, "on the <<")
 end)
 
 t.test("code is highlighted as its language, and none of it as markdown", function()

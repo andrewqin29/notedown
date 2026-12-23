@@ -362,6 +362,7 @@ local function draw(buf)
   end
   draw_marks(buf, win, state)
   folds.draw(buf, state.shown == true)
+  require("notedown.run").draw(buf)
   images.draw(buf, win)
   -- (some marks aren't there while an image is)
   if #(state.whens or {}) > 0 then draw_marks(buf, win, state) end
