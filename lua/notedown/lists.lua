@@ -3,6 +3,9 @@
 -- moves it out, or at the outermost level ends the list. Items are lines with a bullet,
 -- a number or a box ("[-] to do"), not those in code or a formula.
 --
+-- And blocks: Enter after a >> tag (and o on it) adds its <<, with a line in between to
+-- write on, unless it has one.
+--
 -- Markdown has no levels, only indents: an item is in the one above it if it starts at
 -- or after that one's text ("1. " needs three spaces, "- " two). So a change moves the
 -- lines after it too when they need it, and numbers that counted on from the one before
@@ -285,7 +288,38 @@ local function here()
   return item, items, cursor[2], not lines[row + 1]:find("%S", item.start + 1)
 end
 
+-- Whether the cursor's line is a >> tag with no <<, and the cursor's after it (or anywhere).
+local function at_tag(anywhere)
+  local row, col = unpack(vim.api.nvim_win_get_cursor(0))
+  local line = vim.api.nvim_get_current_line()
+  return line:find("^%s*>>") and (anywhere or not line:find("%S", col + 1))
+    and require("notedown.blocks").unclosed(0, row - 1)
+end
+
+-- Close the tag on the cursor's line, with the cursor on a line in between.
+local function close_tag()
+  local row = vim.api.nvim_win_get_cursor(0)[1]
+  local indent = vim.api.nvim_get_current_line():match("^%s*")
+  vim.api.nvim_buf_set_lines(0, row, row, false, { indent, indent .. "<<" })
+  vim.api.nvim_win_set_cursor(0, { row + 1, #indent })
+end
+
+-- A << typed by hand on the cursor's line, over the one that was added under it: take that away.
+local function typed_close()
+  local row = vim.api.nvim_win_get_cursor(0)[1]
+  local lines = vim.api.nvim_buf_get_lines(0, row - 1, row + 1, false)
+  if not (lines[1]:find("^%s*<<%s*$") and lines[2] and lines[2]:find("^%s*<<%s*$")) then return end
+  local ours = false
+  for _, block in ipairs(require("notedown.blocks").scan(0).blocks) do
+    if block.last == row then return end -- (another block's)
+    ours = ours or block.last == row - 1
+  end
+  if ours then vim.api.nvim_buf_set_lines(0, row, row + 1, false, {}) end
+end
+
 function M.enter()
+  if vim.fn.pumvisible() == 0 then typed_close() end
+  if vim.fn.pumvisible() == 0 and at_tag() then return close_tag() end
   local item, items, col, empty = here()
   if not item or col < item.start or vim.fn.pumvisible() == 1 then return otherwise("<CR>") end
   if not empty then
@@ -309,6 +343,7 @@ function M.tab(by)
 end
 
 local function open_below()
+  if at_tag(true) then return "A" .. codes(CALLS["<CR>"]) end
   local item, items, _, empty = here()
   if not item or empty then return "o" end
   return "o" .. next_item(item, items)

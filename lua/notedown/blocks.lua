@@ -277,6 +277,7 @@ end
 --             the callouts around it, outermost first. A title has inner, the
 --             subtitles in it, and they have within, the title. indent is the
 --             spaces before its >>, in a list item; at, the column it's drawn from
+--   open      the blocks with no <<, outermost first
 --   block     rows of a block, its >> and << lines included
 --   verbatim  rows that aren't markdown: a block's >> and << lines, and the
 --             lines of code, latex, tikz, mermaid and video blocks
@@ -322,13 +323,8 @@ local function in_items(items, line, after_blank)
   if item then items[#items + 1] = { content = item.content, shift = item.box and 0 or M.LIST_SHIFT } end
 end
 
-function M.scan(buf)
-  if buf == 0 then buf = vim.api.nvim_get_current_buf() end
-  local tick = vim.api.nvim_buf_get_changedtick(buf)
-  if scans[buf] and scans[buf].tick == tick then return scans[buf] end
-
-  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-  local scan = { tick = tick, lines = lines, blocks = {}, block = {}, verbatim = {}, code = {}, note = {}, indent = {},
+local function read(lines)
+  local scan = { lines = lines, blocks = {}, block = {}, verbatim = {}, code = {}, note = {}, indent = {},
     skip = {}, inset = {}, box = {}, fenced = {} }
   local stack, fence = {}, nil -- the blocks open, innermost last
   -- The list items the line is in, by the block it's in (0 for none), and whether the one
@@ -400,6 +396,7 @@ function M.scan(buf)
     end
     blank = not line:find("%S")
   end
+  scan.open = stack
   -- Outer blocks first, so a row's innermost callout is the one kept.
   local outer_first = vim.list_slice(scan.blocks)
   table.sort(outer_first, function(a, b) return #a.parents < #b.parents end)
@@ -421,8 +418,36 @@ function M.scan(buf)
       end
     end
   end
+  return scan
+end
+
+function M.scan(buf)
+  if buf == 0 then buf = vim.api.nvim_get_current_buf() end
+  local tick = vim.api.nvim_buf_get_changedtick(buf)
+  if scans[buf] and scans[buf].tick == tick then return scans[buf] end
+  local scan = read(vim.api.nvim_buf_get_lines(buf, 0, -1, false))
+  scan.tick = tick
   scans[buf] = scan
   return scan
+end
+
+-- Whether the row is a block's >> line and there's no << for it: none after it, or only
+-- one that is another block's if this line isn't there.
+function M.unclosed(buf, row)
+  local scan = M.scan(buf)
+  for _, block in ipairs(scan.open) do
+    if block.first == row then return true end
+  end
+  for _, block in ipairs(scan.blocks) do
+    if block.first == row then
+      local lines = vim.list_slice(scan.lines)
+      table.remove(lines, row + 1)
+      for _, other in ipairs(read(lines).blocks) do
+        if other.last == block.last - 1 then return true end
+      end
+    end
+  end
+  return false
 end
 
 -- Whether a block starting on the row, whatever its tag, would have its << (and

@@ -90,6 +90,9 @@ them for 0.3 seconds, so the page doesn't jump as you move past. In insert mode
 the whole block you're editing (paragraph, list, `>>` block) shows as typed, and
 the rest of the note stays rendered.
 
+`Enter` after a tag, as `>> note`, adds its `<<` and puts you on a line in between (`o` in
+normal mode does too), unless the block is closed already.
+
 In a list, `Enter` starts the next item: the same bullet, the next number, or an
 unchecked box (`o` in normal mode does too). `Tab` moves the item a level in and
 `Shift-Tab` a level out, with the items under it, and the numbers follow. `Enter` in an
