@@ -3,8 +3,9 @@
 -- how far through it you are). Line numbers stay as they are. Moving around works as usual;
 -- Esc or :Read again goes back.
 --
--- Raw reading mode (:Raw, or :raw) is the same, with nothing rendered: the
--- note's text as typed, images hidden. :Read and :Raw switch between the two.
+-- Raw mode (:Raw, or :raw) looks the same with nothing rendered: the note's text as typed,
+-- images hidden. It can be edited, so the keys are as usual there: Esc doesn't leave it, but
+-- :Raw again does. :Read and :Raw switch between the two.
 --
 -- It's the note's own window, not one over the others: a file tree, a list of diagnostics
 -- or any other split stays, can be used, opened and closed, and doesn't end it.
@@ -34,14 +35,19 @@ local function set_options(win, options)
   end
 end
 
--- Make the note as it was.
-local function release(s)
-  if not vim.api.nvim_buf_is_valid(s.buf) then return end
+-- Let the note be changed, with its own keys.
+local function writable(s)
   vim.bo[s.buf].modifiable = s.modifiable
   for _, key in ipairs(EDIT_KEYS) do pcall(vim.keymap.del, { "n", "x" }, key, { buffer = s.buf }) end
   require("notedown.lists").attach(s.buf) -- (its o)
   pcall(vim.keymap.del, "n", "<Esc>", { buffer = s.buf })
   require("notedown.scroll").detach()
+end
+
+-- Make the note as it was.
+local function release(s)
+  if not vim.api.nvim_buf_is_valid(s.buf) then return end
+  writable(s)
   local render = require("notedown.render")
   render.everywhere(s.buf, false)
   render.raw(s.buf, false)
@@ -66,30 +72,35 @@ function M.statusline()
   return ("%%#Comment#  %s%s%%=%d%%%%  "):format(name, state.raw and "  ·  raw" or "", through)
 end
 
--- Rendered, or raw.
+-- Rendered and read-only, where Esc leaves (clearing search highlights too, as Esc commonly
+-- does); or raw.
 local function look(raw)
+  local buf = state.buf
   state.raw = raw
+  set_options(state.win, OPTIONS)
+  if raw then
+    writable(state)
+    set_options(state.win, { scrolloff = state.options.scrolloff, smoothscroll = state.options.smoothscroll })
+  else
+    vim.bo[buf].modifiable = false
+    for _, key in ipairs(EDIT_KEYS) do
+      vim.keymap.set({ "n", "x" }, key, "<Nop>", { buffer = buf, desc = "Reading mode: read-only" })
+    end
+    vim.keymap.set("n", "<Esc>", function()
+      vim.cmd("nohlsearch")
+      exit()
+    end, { buffer = buf, desc = "Leave reading mode" })
+    require("notedown.scroll").attach(state.win, buf, state.margin)
+  end
   local render = require("notedown.render")
   render.everywhere(state.buf, not raw)
   render.raw(state.buf, raw)
   vim.cmd("redrawstatus")
 end
 
--- Read the note in state: read-only, and Esc leaves reading mode (clearing
--- search highlights too, as Esc commonly does).
+-- Read the note in state.
 local function take(raw)
-  local buf = state.buf
-  state.modifiable = vim.bo[buf].modifiable
-  vim.bo[buf].modifiable = false
-  for _, key in ipairs(EDIT_KEYS) do
-    vim.keymap.set({ "n", "x" }, key, "<Nop>", { buffer = buf, desc = "Reading mode: read-only" })
-  end
-  vim.keymap.set("n", "<Esc>", function()
-    vim.cmd("nohlsearch")
-    exit()
-  end, { buffer = buf, desc = "Leave reading mode" })
-  set_options(state.win, OPTIONS)
-  require("notedown.scroll").attach(state.win, buf, state.margin)
+  state.modifiable = vim.bo[state.buf].modifiable
   look(raw)
 end
 
@@ -143,7 +154,7 @@ local function enter(raw)
   take(raw)
 end
 
--- Reading mode, or with raw raw reading mode: on, off, or switched to the
+-- Reading mode, or with raw raw mode: on, off, or switched to the
 -- other. From another note's window, it moves there.
 function M.toggle(raw)
   raw = raw or false
@@ -172,7 +183,7 @@ function M.setup()
   })
   vim.api.nvim_create_user_command("Read", function() M.toggle(false) end, { desc = "Toggle reading mode" })
   vim.api.nvim_create_user_command("Raw", function() M.toggle(true) end,
-    { desc = "Toggle raw reading mode: nothing rendered" })
+    { desc = "Toggle raw mode: nothing rendered" })
 end
 
 return M

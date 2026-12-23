@@ -46,7 +46,7 @@ local SECTIONS = {
     { "Shift-Enter", "in a code block, runs it, its output put under it; again stops it" },
     { ":toc", "table of contents: Enter jumps, q closes" },
     { ":read", "reading mode: Esc leaves" },
-    { ":raw", "reading mode, nothing rendered" },
+    { ":raw", "the note as typed, nothing rendered; :raw again goes back" },
     { ":setwidth 100", "text 100 columns wide (96 at least), centered; 0 fills the window" },
     { ":theme  :theme winter", "(or :themes) colors for notes: j/k to look, Enter keeps, Esc goes back" },
     { ":export", "saves the note as a PDF: type where, pick its colors" },

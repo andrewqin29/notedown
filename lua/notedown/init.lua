@@ -25,7 +25,7 @@
 --   breadcrumb      the heading path at the top of notes' windows
 --   toc             :toc, a table of contents popup
 --   help            :help or F1, what to write and the commands
---   reading         :read, reading mode, and :raw, raw reading mode
+--   reading         :read, reading mode, and :raw, raw mode
 --   indent          indenting code in >> blocks as it's typed
 --   scroll          scrolling a row at a time in reading mode
 --   export          :export, the note as a PDF; export_box asks where to

@@ -161,7 +161,7 @@ typed).
 | `:help` or `F1`  | what to write and the commands, popup |
 | `:toc`           | table of contents popup               |
 | `:read`          | toggle reading mode                   |
-| `:raw`           | toggle reading mode, nothing rendered |
+| `:raw`           | toggle raw mode: the note as typed, which you can edit |
 | `:setwidth 100`  | text 100 columns wide, centered       |
 | `:theme`         | colors for notes, from a list         |
 | `:export`        | save the note as a PDF                |
