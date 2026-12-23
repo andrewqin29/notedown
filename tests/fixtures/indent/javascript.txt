@@ -1,0 +1,39 @@
+import fs from "fs";
+
+function area(shape) {
+    switch (shape.kind) {
+        case "square":
+            return shape.side ** 2;
+        case "circle":
+            return Math.PI * shape.r ** 2;
+        default:
+            return 0;
+    }
+}
+
+const names = ["a", "b"].map((name) => {
+    if (name === "a") {
+        return 1;
+    } else {
+        return 2;
+    }
+});
+
+const table = {
+    one: 1,
+    two: [
+        1,
+        2,
+    ],
+    three() {
+        return 3;
+    },
+};
+
+async function main() {
+    try {
+        await run(names, table);
+    } catch (e) {
+        console.log(e);
+    }
+}

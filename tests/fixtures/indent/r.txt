@@ -1,0 +1,11 @@
+add <- function(a, b) {
+  if (a > b) {
+    a
+  } else {
+    b
+  }
+}
+
+for (i in 1:3) {
+  print(add(i, 2))
+}

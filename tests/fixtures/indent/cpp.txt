@@ -1,0 +1,26 @@
+#include <vector>
+
+template <typename T>
+class Stack {
+    public:
+        void push(T value) {
+            items.push_back(value);
+        }
+
+    private:
+        std::vector<T> items;
+};
+
+int main() {
+    auto add = [](int a, int b) {
+        return a + b;
+    };
+    for (auto n : {1, 2}) {
+        add(n, n);
+    }
+    try {
+        throw 1;
+    } catch (int e) {
+        return e;
+    }
+}

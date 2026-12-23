@@ -1,0 +1,26 @@
+interface Shape {
+    kind: string;
+    side: number;
+}
+
+type Result = {
+    ok: boolean;
+};
+
+class Box<T> {
+    private items: T[] = [];
+
+    add(item: T): void {
+        this.items.push(item);
+    }
+}
+
+function main(shape: Shape): Result {
+    if (shape.side > 1) {
+        return { ok: true };
+    }
+    for (const x of [1, 2]) {
+        console.log(x);
+    }
+    return { ok: false };
+}

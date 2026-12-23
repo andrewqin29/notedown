@@ -1,0 +1,41 @@
+import math
+
+class Tree:
+    """A tree."""
+
+    def __init__(self, left, right=None):
+        self.left = left
+        self.right = right
+
+    def size(self):
+        total = 0
+        for child in (self.left, self.right):
+            if child is None:
+                continue
+            elif child.empty:
+                total += 0
+            else:
+                total += child.size()
+
+        return total
+
+def read(path):
+    try:
+        text = open(path).read()
+    except OSError:
+        pass
+    finally:
+        print("done")
+
+    table = {
+        "a": 1,
+        "b": [
+            2,
+            3,
+        ],
+    }
+    while True:
+        break
+    return table
+
+print(read("x"))

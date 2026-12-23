@@ -1,0 +1,21 @@
+use strict;
+
+sub add {
+    my ($a, $b) = @_;
+    if ($a > $b) {
+        return $a;
+    } elsif ($a == $b) {
+        return 0;
+    } else {
+        return $b;
+    }
+}
+
+foreach my $x (1, 2) {
+    print add($x, 1);
+}
+
+my %h = (
+    a => 1,
+    b => 2,
+);

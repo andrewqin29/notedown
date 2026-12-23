@@ -1,0 +1,16 @@
+class Box(val n: Int) {
+    fun add(a: Int): Int {
+        if (a > n) {
+            return a
+        } else {
+            return n
+        }
+    }
+
+    fun name(x: Int): String {
+        return when (x) {
+            1 -> "one"
+            else -> "many"
+        }
+    }
+}

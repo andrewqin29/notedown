@@ -91,7 +91,8 @@ the whole block you're editing (paragraph, list, `>>` block) shows as typed, and
 the rest of the note stays rendered.
 
 `Enter` after a tag, as `>> note`, adds its `<<` and puts you on a line in between (`o` in
-normal mode does too), unless the block is closed already.
+normal mode does too), unless the block is closed already. In a block of code, new lines are
+indented by the rules nvim has for the language.
 
 In a list, `Enter` starts the next item: the same bullet, the next number, or an
 unchecked box (`o` in normal mode does too). `Tab` moves the item a level in and

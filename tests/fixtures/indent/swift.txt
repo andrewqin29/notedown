@@ -1,0 +1,15 @@
+struct Point {
+    var x: Int
+
+    func sum() -> Int {
+        if x > 0 {
+            return x
+        } else {
+            return 0
+        }
+    }
+}
+
+for i in 1...3 {
+    print(i)
+}

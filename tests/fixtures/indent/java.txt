@@ -1,0 +1,27 @@
+import java.util.List;
+
+public class Main {
+    private int count = 0;
+
+    int add(int n) {
+        if (n > 0) {
+            count += n;
+        } else {
+            count--;
+        }
+        return count;
+    }
+
+    public static void main(String[] args) {
+        for (String a : args) {
+            System.out.println(a);
+        }
+        try {
+            run();
+        } catch (Exception e) {
+            stop();
+        } finally {
+            done();
+        }
+    }
+}

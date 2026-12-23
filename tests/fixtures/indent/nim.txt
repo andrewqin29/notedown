@@ -1,0 +1,8 @@
+proc add(a, b: int): int =
+  if a > b:
+    result = a
+  else:
+    result = b
+
+for i in 1..3:
+  echo add(i, 2)

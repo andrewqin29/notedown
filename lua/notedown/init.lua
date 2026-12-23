@@ -26,6 +26,7 @@
 --   toc             :toc, a table of contents popup
 --   help            :help or F1, what to write and the commands
 --   reading         :read, reading mode, and :raw, raw reading mode
+--   indent          indenting code in >> blocks as it's typed
 --   scroll          scrolling a row at a time in reading mode
 --   export          :export, the note as a PDF; export_box asks where to
 --   width           :setwidth, a fixed width for notes

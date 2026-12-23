@@ -230,6 +230,7 @@ local CALLS = {
   ["<Tab>"] = "<Cmd>lua require('notedown.lists').tab(1)<CR>",
   ["<S-Tab>"] = "<Cmd>lua require('notedown.lists').tab(-1)<CR>",
 }
+local INDENT = "<Cmd>lua require('notedown.indent').line()<CR>"
 local earlier = {}
 
 -- What the key does without notedown: the buffer's mapping from before, or the global one,
@@ -320,6 +321,12 @@ end
 function M.enter()
   if vim.fn.pumvisible() == 0 then typed_close() end
   if vim.fn.pumvisible() == 0 and at_tag() then return close_tag() end
+  if vim.fn.pumvisible() == 0 and require("notedown.indent").here() then
+    -- (nvim doesn't say the text changed until it's done with what's typed)
+    require("notedown.indent").again(true)
+    feed(codes(INDENT)) -- (after the line, which goes in before it)
+    return otherwise("<CR>")
+  end
   local item, items, col, empty = here()
   if not item or col < item.start or vim.fn.pumvisible() == 1 then return otherwise("<CR>") end
   if not empty then
@@ -344,6 +351,7 @@ end
 
 local function open_below()
   if at_tag(true) then return "A" .. codes(CALLS["<CR>"]) end
+  if require("notedown.indent").here() then return "o" .. codes(INDENT) end
   local item, items, _, empty = here()
   if not item or empty then return "o" end
   return "o" .. next_item(item, items)
@@ -376,6 +384,9 @@ function M.attach(buf)
   })
   vim.keymap.set("n", "o", open_below,
     { buffer = buf, expr = true, replace_keycodes = false, desc = "Next list item, or a new line" })
+  vim.keymap.set("n", "O", function() return require("notedown.indent").here() and "O" .. codes(INDENT) or "O" end,
+    { buffer = buf, expr = true, replace_keycodes = false, desc = "A new line above" })
+  require("notedown.indent").attach(buf)
 end
 
 return M

@@ -1,0 +1,15 @@
+defmodule Shapes do
+  def area(s) do
+    if s > 0 do
+      s * 2
+    else
+      0
+    end
+  end
+
+  def each(l) do
+    Enum.map(l, fn x ->
+      x + 1
+    end)
+  end
+end

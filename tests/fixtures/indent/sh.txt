@@ -1,0 +1,28 @@
+#!/bin/sh
+
+greet() {
+    if [ -n "$1" ]; then
+        echo "hi $1"
+    elif [ -n "$2" ]; then
+        echo "hi $2"
+    else
+        echo "hi"
+    fi
+}
+
+for f in a b; do
+    greet "$f"
+done
+
+while true; do
+    break
+done
+
+case "$1" in
+    start)
+        run
+        ;;
+    *)
+        stop
+        ;;
+esac

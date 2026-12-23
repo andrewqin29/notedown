@@ -1,0 +1,33 @@
+package main
+
+import (
+	"fmt"
+	"os"
+)
+
+type Point struct {
+	X int
+	Y int
+}
+
+func (p Point) Sum() int {
+	if p.X > 0 {
+		return p.X + p.Y
+	} else {
+		return 0
+	}
+}
+
+func main() {
+	switch os.Args[0] {
+	case "a":
+		fmt.Println("a")
+	case "b":
+		fmt.Println("b")
+	default:
+		fmt.Println("c")
+	}
+	for i := 0; i < 3; i++ {
+		fmt.Println(i)
+	}
+}

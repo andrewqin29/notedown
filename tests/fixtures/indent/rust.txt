@@ -1,0 +1,35 @@
+use std::fmt;
+
+#[derive(Debug)]
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+impl Point {
+    fn sum(&self) -> i32 {
+        match self.x {
+            0 => self.y,
+            n if n > 0 => {
+                n + self.y
+            }
+            _ => 0,
+        }
+    }
+}
+
+fn main() {
+    let p = Point { x: 1, y: 2 };
+    if p.x > 0 {
+        println!("{}", p.sum());
+    } else {
+        println!("no");
+    }
+    let v = vec![
+        1,
+        2,
+    ];
+    for i in v {
+        println!("{}", i);
+    }
+}
