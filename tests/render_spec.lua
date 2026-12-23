@@ -243,6 +243,29 @@ t.test("visual mode shows the note as typed, with the window's own options", fun
   t.eq(vim.wo.conceallevel, 3)
 end)
 
+t.test("in visual and select mode no images show, and the cursor's line stays where it is", function()
+  local render = require("notedown.render")
+  local note = {}
+  for i = 1, 30 do vim.list_extend(note, { ">> theorem T" .. i, "text", "<<", "" }) end
+  local buf = t.open(note)
+  for _, keys in ipairs({ "v", "V", "<C-v>", "gh" }) do
+    vim.api.nvim_win_set_cursor(0, { 60, 0 })
+    vim.cmd("normal! zz")
+    t.settle()
+    local row, height = vim.fn.winline(), vim.api.nvim_win_text_height(0, {}).all
+    t.ok(render.shows(buf))
+    t.keys(keys)
+    t.settle()
+    t.ok(not render.shows(buf), keys)
+    t.ok(vim.api.nvim_win_text_height(0, {}).all ~= height, "the note is another height")
+    t.eq(vim.fn.winline(), row, keys)
+    t.keys("<Esc>")
+    t.settle()
+    t.ok(render.shows(buf), "after " .. keys)
+    t.eq(vim.fn.winline(), row, "after " .. keys)
+  end
+end)
+
 -- (insert mode draws at most every 300 ms)
 local function typed(keys)
   t.keys(keys)

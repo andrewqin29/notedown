@@ -28,8 +28,8 @@
 -- Its colors (a callout's tint, ==highlights==) stay.
 --
 -- Notes show rendered in normal, command-line, terminal, insert and replace
--- mode, and as typed in visual mode, in diff windows and when scrolled
--- sideways.
+-- mode, and as typed in visual mode (images too: it looks as raw mode does), in diff
+-- windows and when scrolled sideways.
 
 local folds = require("notedown.folds")
 local images = require("notedown.images")
@@ -349,7 +349,7 @@ local function draw_marks(buf, win, state)
   state.hidden = hidden
 end
 
-local function draw(buf)
+local function draw_all(buf)
   local state = buffers[buf]
   if not state or not vim.api.nvim_buf_is_valid(buf) then return end
   local win = require("notedown.window").of(buf)
@@ -366,6 +366,38 @@ local function draw(buf)
   images.draw(buf, win)
   -- (some marks aren't there while an image is)
   if #(state.whens or {}) > 0 then draw_marks(buf, win, state) end
+end
+
+-- Whether it's the buffer you're in, in visual or select mode.
+local function selecting(buf)
+  return buf == vim.api.nvim_get_current_buf() and vim.fn.mode():find("^[vVsS\22\19]") ~= nil
+end
+
+-- Scroll the current window for the cursor to be on the given row of it, or as near as whole
+-- lines get.
+local function cursor_to(row)
+  local by = vim.fn.winline() - row
+  if by == 0 then return end
+  local cursor, top = vim.fn.line("."), vim.fn.line("w0")
+  local function above(line)
+    return line < cursor and vim.api.nvim_win_text_height(0, { start_row = line - 1, end_row = cursor - 2 }).all or 0
+  end
+  local want = above(top) - by
+  while top < cursor and above(top) > want do top = top + 1 end
+  while top > 1 and above(top - 1) <= want do top = top - 1 end
+  vim.fn.winrestview({ topline = top, topfill = 0, skipcol = 0 })
+end
+
+-- Starting to select, and being done, changes how high most of the note is: the cursor's line
+-- stays where it is on the screen.
+local function draw(buf)
+  local state = buffers[buf]
+  if not state or not vim.api.nvim_buf_is_valid(buf) then return end
+  local now = selecting(buf)
+  local row = now ~= (state.selecting or false) and buf == vim.api.nvim_get_current_buf() and vim.fn.winline() or nil
+  state.selecting = now
+  draw_all(buf)
+  if row then cursor_to(row) end
 end
 
 -- Draw the buffer at once.
@@ -517,10 +549,10 @@ function M.raw(buf, on)
   M.request(buf)
 end
 
--- Whether the buffer's images show (images/): not when rendering is off
--- or in raw reading mode.
+-- Whether the buffer's images show (images/): not when rendering is off, in raw mode, or in
+-- visual or select mode in it.
 function M.shows(buf)
-  return M.enabled and not (buffers[buf] and buffers[buf].raw)
+  return M.enabled and not (buffers[buf] and buffers[buf].raw) and not selecting(buf)
 end
 
 function M.toggle()

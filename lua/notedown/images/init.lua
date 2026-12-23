@@ -104,12 +104,10 @@ function M.near(buf)
   end
 end
 
--- The rows (from 0) whose text shows: the cursor's, or in visual mode those
--- selected, in the buffer you're in.
-local function typed_rows(buf)
-  if buf ~= vim.api.nvim_get_current_buf() or require("notedown.render").renders_cursor(buf) then return 0, -1 end
-  local a, b = vim.fn.line(".") - 1, vim.fn.line("v") - 1
-  return math.min(a, b), math.max(a, b)
+-- The row (from 0) whose text shows: the cursor's, in the buffer you're in.
+local function typed_row(buf)
+  if buf ~= vim.api.nvim_get_current_buf() or require("notedown.render").renders_cursor(buf) then return -1 end
+  return vim.fn.line(".") - 1
 end
 
 -- Whether an item the cursor is on may be about to change: each version of it
@@ -145,6 +143,11 @@ end
 
 -- Tell video.lua which videos are drawn in the buffer.
 local function sync_videos(buf, state, items)
+  -- (one whose image is only away while text shows as typed goes on from there after)
+  if not require("notedown.render").shows(buf) then
+    for _, one in ipairs(state.videos or {}) do one.visible = function() return false end end
+    return video.sync(buf, state.videos or {})
+  end
   local list = {}
   for _, item in ipairs(items) do
     local drawn = state.drawn[item.key]
@@ -160,6 +163,7 @@ local function sync_videos(buf, state, items)
       }
     end
   end
+  state.videos = list
   video.sync(buf, list)
 end
 
@@ -286,7 +290,7 @@ function M.draw(buf, win)
   local tick = vim.api.nvim_buf_get_changedtick(buf)
   local size = room(buf)
   local window = table.concat({ size.columns, size.width, size.height, size.wrap, generation }, " ")
-  local first, last = typed_rows(buf)
+  local typed = typed_row(buf)
   local is_near = M.near(buf)
   local folds = require("notedown.folds")
   local changed = false
@@ -341,7 +345,7 @@ function M.draw(buf, win)
     -- (a folded block's first line shows as text instead)
     local closed = folds.closed_at(buf, item.first)
     present[item.key] = not (closed and closed.first == item.first and item.type == "heading") or nil
-    if not closed and is_near(item.first, item.last) then draw_item(item, state.drawn[item.key], item.last >= first and item.first <= last) end
+    if not closed and is_near(item.first, item.last) then draw_item(item, state.drawn[item.key], item.last >= typed and item.first <= typed) end
   end
   for key, drawn in pairs(state.drawn) do
     if not present[key] then
