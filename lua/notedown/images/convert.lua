@@ -675,10 +675,12 @@ M.version = version
 -- Shrink it to the height it's shown at, because every frame is sent in this size.
 function kinds.video(source)
   local height = math.floor(M.VIDEO_ROWS * terminal.cell().height + 0.5)
-  return version(source.path) .. "\n" .. height, function(out)
+  -- Remove the pixels' shape, since a PNG would store it as density.
+  local filter = ("scale=-1:'min(ih,%d)',setsar=0"):format(height)
+  return version(source.path) .. "\n" .. filter, function(out)
     if not vim.uv.fs_stat(source.path) then return false, problems.no_file(source.path) end
     local ok, _, errors = run({ "ffmpeg", "-v", "error", "-y", "-i", source.path, "-frames:v", "1",
-      "-vf", ("scale=-1:'min(ih,%d)'"):format(height), "-c:v", "png", out })
+      "-vf", filter, "-c:v", "png", out })
     return ok, problems.ffmpeg(errors)
   end
 end
