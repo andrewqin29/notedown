@@ -8,7 +8,7 @@ notedown is a Neovim plugin that provides custom formatting for math and code. I
 
 A page of notes, with a title, a definition, formulas and an animation
 
-![A page of notes, with a title, a definition, formulas and an animation](demo/images/page.png)
+![A page of notes, with a title, a definition, formulas and an animation](demo/images/page.gif)
 
 The same text as typed, and as shown
 
