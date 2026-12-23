@@ -98,6 +98,7 @@ t.test("the first line is an image as wide as the text, made with math and witho
   local titles = vim.tbl_filter(function(item) return item.title end, require("notedown.images.find").items(buf))
   t.eq(vim.tbl_map(function(item) return { item.first, item.source.tag, item.source.text, item.source.number } end, titles),
     { { 1, "Theorem", "On $G$:", "(3.0.1)" }, { 4, "Proof:", "", "" } })
+  if vim.fn.executable("magick") == 0 then return end
   local dir, sizes = cache.DIR, {}
   cache.DIR = vim.fn.tempname()
   for _, item in ipairs(titles) do

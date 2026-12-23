@@ -181,6 +181,7 @@ end)
 
 t.test("a title is an image of its lines, larger than a heading, whole cells and centered", function()
   t.eq(found({ ">> title", "Ma 5a *Notes*", "", "on $G$", "<<", ">> title", "", "<<" }), { "math 0-4 Ma 5a Notes\non $G$" })
+  if vim.fn.executable("magick") == 0 then return end
   local convert, cache = require("notedown.images.convert"), require("notedown.images.cache")
   local cell, dir = terminal.cell(), cache.DIR
   cache.DIR = vim.fn.tempname()

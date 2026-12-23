@@ -160,6 +160,7 @@ end
 
 -- Back to one window and no buffers, notedown on.
 local function reset()
+  vim.cmd("echo ''") -- clear the last message, which would be on the screen
   vim.cmd("silent! only")
   vim.cmd("silent! %bwipeout!")
   vim.o.columns, vim.o.lines = 80, 40
