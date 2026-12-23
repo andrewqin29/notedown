@@ -235,6 +235,21 @@ M.LINE, M.DEPTH = LINE, DEPTH
 -- What typesets it in a line of its own size.
 local function in_line(tex, color) return typeset("", "\\hbox{" .. STRUT .. "$" .. tex .. "$}", tex, color) end
 
+-- A PNG's width and height, in pixels.
+local function png_size(path)
+  local file = assert(io.open(path, "rb"))
+  local data = file:read(24)
+  file:close()
+  local function number(at)
+    local a, b, c, d = data:byte(at, at + 3)
+    return ((a * 256 + b) * 256 + c) * 256 + d
+  end
+  return number(17), number(21)
+end
+
+-- How many times its size tall math is drawn, to be made smaller from there.
+local LARGER = 8
+
 -- What typesets it, for a row that many pixels tall, on a canvas of whole cells
 -- of width if it's given.
 local function line_math(tex, height, width, color)
@@ -242,16 +257,29 @@ local function line_math(tex, height, width, color)
   return document, function(out, base)
     local pdf, problem = typeset_pdf(base)
     if not pdf then return false, problem end
-    return magick("-density", ("%.2f"):format(height * 72.27 / LINE), "-background", "none", pdf .. "[0]",
-      "-resize", "x" .. height .. ">", "-gravity", "center",
-      "-extent", (width and ("%%[fx:ceil(w/%d)*%d]"):format(width, width) or "%w") .. "x" .. height, out)
+    local density = height * 72.27 / LINE
+    if not width then
+      return magick("-density", ("%.2f"):format(density), "-background", "none", pdf .. "[0]",
+        "-resize", "x" .. height .. ">", "-gravity", "center", "-extent", "%wx" .. height, out)
+    end
+    local cells = ("%%[fx:ceil(w/%d)*%d]x"):format(width, width)
+    local ok = magick("-density", ("%.2f"):format(density), "-background", "none", pdf .. "[0]",
+      "-gravity", "center", "-extent", cells .. ("%%[fx:max(h,%d)]"):format(height), out)
+    if not ok or select(2, png_size(out)) <= height then return ok end
+    -- Taller than the row. Made smaller from this it would blur: so from a large one, without
+    -- the room around it, which may be all that's too tall, and its thin strokes made stronger
+    -- (and what that leaves around them taken away).
+    return magick("-density", ("%.2f"):format(density * LARGER), "-background", "none", pdf .. "[0]", "-trim", "+repage",
+      "-filter", "Box", "-resize", ("x%%[fx:min(max(1,round(h/%d)),%d)]"):format(LARGER, height),
+      "-channel", "A", "-unsharp", "0x0.7+0.8+0", "-level", "8%,88%", "-gamma", "1.15", "+channel",
+      "-gravity", "center", "-extent", cells .. height, out)
   end
 end
 
 function kinds.inline(source)
   local cell = terminal.cell()
   local document, make = line_math(source.text, cell.height, cell.width, source.color)
-  return ("%d %d 3\n%s"):format(cell.width, cell.height, document), make, document
+  return ("%d %d 5\n%s"):format(cell.width, cell.height, document), make, document
 end
 
 function kinds.tikz(source, _, most) return page(TIKZ .. M.turned(source.text), source, most) end
@@ -269,18 +297,6 @@ end
 
 -- How many times larger than on a page a diagram is drawn, to be made smaller from there.
 local DIAGRAM = 3
-
--- A PNG's width and height, in pixels.
-local function png_size(path)
-  local file = assert(io.open(path, "rb"))
-  local data = file:read(24)
-  file:close()
-  local function number(at)
-    local a, b, c, d = data:byte(at, at + 3)
-    return ((a * 256 + b) * 256 + c) * 256 + d
-  end
-  return number(17), number(21)
-end
 
 -- The diagram at that size, on a transparent page: what it depends on, and what makes it.
 local function diagram(source)
