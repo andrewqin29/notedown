@@ -47,7 +47,8 @@ local parsed = require("notedown.memo")(function(text)
   local root = vim.treesitter.get_string_parser(text, "notedown_inline"):parse()[1]:root()
   for id, node, metadata in query:iter_captures(root, text) do
     local name = query.captures[id]
-    local _, _, from, _, _, to = node:range(true)
+    -- With the metadata, since a query can hide just a part of the node.
+    local _, _, from, _, _, to = unpack(vim.treesitter.get_range(node, text, metadata[id]))
     local conceal = metadata.conceal or metadata[id] and metadata[id].conceal
     local colors = not name:find("^_") and name ~= "spell" and name ~= "nospell" and name ~= "conceal"
     out[#out + 1] = { from + 1, to, colors and "@" .. name .. ".notedown_inline" or nil, conceal }

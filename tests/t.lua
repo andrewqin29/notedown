@@ -139,9 +139,12 @@ function M.marks(buf)
 end
 
 -- Compare text with tests/snapshots/<name>.txt (or write it, with --update
--- or when there's none yet).
+-- or when there's none yet). Neovim 0.13 wraps lines by what shows rather than
+-- what's typed, so it has its own <name>-0.13.txt where that matters.
 function M.snapshot(name, text)
   local path = M.root .. "/tests/snapshots/" .. name .. ".txt"
+  local newer = path:gsub("%.txt$", "-0.13.txt")
+  if vim.fn.has("nvim-0.13") == 1 and vim.fn.filereadable(newer) == 1 then path = newer end
   local lines = vim.split(text, "\n")
   if M.update or vim.fn.filereadable(path) == 0 then
     vim.fn.mkdir(vim.fs.dirname(path), "p")

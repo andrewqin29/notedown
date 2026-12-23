@@ -28,6 +28,7 @@ t.test("markdown files are left as nvim shows them", function()
   local path = vim.fn.tempname() .. ".md"
   vim.fn.writefile({ "**bold** and *italic*", "", "```lua", "local x", "```", ">> note", "x", "<<", "" }, path)
   vim.cmd.edit(path)
+  vim.treesitter.start() -- Neovim 0.11 doesn't by itself
   t.settle()
   t.eq(vim.bo.filetype, "markdown")
   t.ok(has(0, 3, "markup.strong.markdown_inline"), "**x** bold")
