@@ -40,6 +40,8 @@ function M.check()
       health.warn(name .. " isn't installed: needed for " .. use)
     end
   end
+  local font = require("notedown.images.font").get()
+  if font then health.info("headings are drawn in " .. font.family) end
   local browser = require("notedown.export").browser()
   if browser then
     health.ok(vim.fs.basename(browser) .. ": :export")

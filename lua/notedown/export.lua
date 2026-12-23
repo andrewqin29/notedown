@@ -535,7 +535,7 @@ function M.html(buf, asset, gray)
   page:read()
   local body = page:flow(0, #page.scan.lines - 1, {})
   local function color(name, what) return hex(highlights.get(name)[what or "fg"]) end
-  local bg = highlights.page()
+  local bg, font = highlights.page(), require("notedown.images.font").get()
   local colors = {
     BG = hex(bg),
     FG = color("Normal") or (highlights.is_light(bg) and "#000000" or "#ffffff"),
@@ -543,7 +543,7 @@ function M.html(buf, asset, gray)
     BORDER = color("NotedownTableBorder") or "gray",
     TITLE = color("NotedownTitle"),
     CODE = color("NotedownCode", "bg") or "transparent",
-    FONT = '"JetBrainsMono Nerd Font", "JetBrains Mono", monospace',
+    FONT = (font and '"' .. font.family .. '", ' or "") .. "monospace",
   }
   local title = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ":t:r")
   return ("<!doctype html>\n<html><head><meta charset=\"utf-8\"><title>%s</title>\n<style>\n%s</style></head>\n<body>\n%s\n</body></html>\n")

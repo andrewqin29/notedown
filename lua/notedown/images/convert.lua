@@ -16,6 +16,7 @@
 -- density says how large to show it (store.lua).
 
 local cache = require("notedown.images.cache")
+local fonts = require("notedown.images.font")
 local highlights = require("notedown.highlights")
 local problems = require("notedown.images.problems")
 local terminal = require("notedown.images.terminal")
@@ -30,13 +31,8 @@ local AT_ONCE, TIMEOUT = math.max(3, math.min(6, math.floor(vim.uv.available_par
 
 -- Text size of # and ## compared to normal text, and the least rows a heading takes.
 local HEADING_SCALE, HEADING_ROWS = { 1.5, 1.25 }, 2
-local HEADING_FONT, TEXT_FONT = "JetBrainsMono Nerd Font:bold", "JetBrainsMono Nerd Font"
--- The width of JetBrains Mono's characters, relative to the font size. With this, we
--- can get the size of normal text from the width of the terminal's cells.
-local GLYPH_WIDTH = 0.6
--- How far below the top of the text its baseline and an underline are, relative to its
--- size.
-local BASELINE, UNDERLINE = 1.02, 1.12
+-- How far an underline is below the baseline, relative to the size of the text.
+local UNDERLINE = 0.1
 
 -- Makes ImageMagick write an image's density unchanged, instead of converting its unit.
 local KEEP_DENSITY = { "-set", "units", "PixelsPerCentimeter" }
@@ -293,6 +289,8 @@ local function mermaid_colors()
   local config = mermaid_config:gsub("#(%x%x)%x%x%x%x", function(gray)
     return ("#%06x"):format(highlights.blend(ink, page, tonumber(gray, 16) / 255))
   end)
+  local font = fonts.get()
+  if font then config = config:gsub('("fontFamily": ")[^"]*"', function(start) return start .. font.family .. ', monospace"' end) end
   return (config:gsub('"darkMode": true', '"darkMode": ' .. tostring(not highlights.is_light(page))))
 end
 
@@ -350,14 +348,32 @@ function M.wrap(text, width)
   return lines
 end
 
--- The path of a font's file.
-local font_files = {}
-local function font_file(name)
-  if not font_files[name] then
-    local ok, file = run({ "fc-match", "-f", "%{file}", name })
-    if ok and file ~= "" then font_files[name] = file end
+-- Measures a font: { width, baseline }, the width of its characters and how far the
+-- baseline is below the top of the text, relative to its size. nil if ImageMagick can't
+-- read it. We get the size of normal text from the width of the terminal's cells.
+local measured = {}
+local function measure(file)
+  if not measured[file] then
+    -- Twice as many characters add their exact width. %@ is the box around the ink, and
+    -- an H stands on the baseline.
+    local size, count = 200, 10
+    local ok, sizes = run({ "magick", "-background", "none", "-font", file, "-pointsize", tostring(size),
+      "label:" .. ("H"):rep(count), "label:" .. ("H"):rep(2 * count), "-format", "%w %@\n", "info:" })
+    local one, height, top, two = sizes:match("^(%d+) %d+x(%d+)%+%d+%+(%d+)\n(%d+) ")
+    if not ok or not one or tonumber(two) <= tonumber(one) then return nil end
+    measured[file] = { width = (two - one) / count / size, baseline = (height + top) / size }
   end
-  return font_files[name]
+  return measured[file]
+end
+
+-- What an image with text depends on, for its font.
+local function font_key() return (fonts.get() or { bold = "" }).bold end
+
+-- The font for headings (font.lua) and its measures, or nil if there's none.
+local function heading_font()
+  local font = fonts.get()
+  local bold = font and measure(font.bold)
+  if bold then return font.bold, bold end
 end
 
 -- ImageMagick's arguments to draw text, either with "label" or with "pango", which
@@ -416,7 +432,7 @@ local function markup(text, on, size)
         part:gsub("\3", "$"):gsub("[&<>]", { ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;" }))
     end
   end
-  return ('<span font_desc="%s Bold %dpx">%s</span>'):format(HEADING_FONT:match("^[^:]+"), size, table.concat(out))
+  return ('<span font_desc="%s Bold %dpx">%s</span>'):format(fonts.get().family:gsub("[&<>\"]", ""), size, table.concat(out))
 end
 
 -- ImageMagick's arguments for text in a font, color and size. drawn_with keeps those
@@ -537,20 +553,20 @@ end
 function kinds.heading(source, columns)
   local cell = terminal.cell()
   local scale = HEADING_SCALE[source.level]
-  local size = math.floor(cell.width / GLYPH_WIDTH * scale + 0.5)
   local color = "#" .. hex("NotedownH" .. source.level)
   local high = source.text:find("\2h", 1, true) and vim.inspect(highlights.get("NotedownHighlight")) or ""
-  local key = table.concat({ source.text, size, color, columns, cell.width, cell.height, HEADING_FONT, STRUT, high, 5 }, "\n")
+  local key = table.concat({ source.text, scale, color, columns, cell.width, cell.height, font_key(), STRUT, high, 6 }, "\n")
   return key, function(out, base)
-    local font = font_file(HEADING_FONT)
+    local font, glyph = heading_font()
     if not font then return false end
+    local size = math.floor(cell.width / glyph.width * scale + 0.5)
     -- Fill whole cells exactly, with the density that shows it in its real size.
     local width = ("%%[fx:ceil(ceil(w/%f)*%f)]"):format(cell.width, cell.width)
     local height = ("%%[fx:floor(max(%d,ceil(h/%f))*%f)]"):format(HEADING_ROWS, cell.height, cell.height)
     local style = text_style(font, color, size)
     local files = {}
     local function draw(spans)
-      return with_math(source.text, spans, style, size * GLYPH_WIDTH, (columns - 1) * cell.width,
+      return with_math(source.text, spans, style, size * glyph.width, (columns - 1) * cell.width,
         "NotedownH" .. source.level, base, files)
     end
     -- If its math can't be typeset, show it as typed.
@@ -564,8 +580,8 @@ end
 
 -- ImageMagick's arguments to draw a title block (find.lua): its lines, centered, and
 -- its subtitles the same way.
-local function banner(source, font, color, room, base, files)
-  local size = math.floor(terminal.cell().width / GLYPH_WIDTH * source.scale + 0.5)
+local function banner(source, font, glyph, color, room, base, files)
+  local size = math.floor(terminal.cell().width / glyph.width * source.scale + 0.5)
   local style = text_style(font, color, size)
   -- The box: the thickness of its line, and the space beside and above the text.
   local line, beside, over = math.max(1, math.floor(size / 14 + 0.5)), math.floor(size * 0.8), math.floor(size * 0.2)
@@ -575,10 +591,10 @@ local function banner(source, font, color, room, base, files)
     local name = base .. "-" .. i
     local drawn
     if type(part) == "table" then
-      drawn = banner(part, font, color, room, name, files)
+      drawn = banner(part, font, glyph, color, room, name, files)
     else
       local function draw(spans)
-        return with_math(part, spans, style, size * GLYPH_WIDTH, room, "NotedownTitle", name, files, nil, nil, "center")
+        return with_math(part, spans, style, size * glyph.width, room, "NotedownTitle", name, files, nil, nil, "center")
       end
       -- If its math can't be typeset, show it as typed.
       drawn = draw(require("notedown.pieces").math(part)) or draw({})
@@ -601,12 +617,12 @@ end
 function kinds.banner(source, columns)
   local cell = terminal.cell()
   local color = "#" .. hex("NotedownTitle")
-  local key = table.concat({ source.id, color, columns, cell.width, cell.height, cell.scale, HEADING_FONT, STRUT }, "\n")
+  local key = table.concat({ source.id, color, columns, cell.width, cell.height, cell.scale, font_key(), STRUT }, "\n")
   return key, function(out, base)
-    local font = font_file(HEADING_FONT)
+    local font, glyph = heading_font()
     if not font then return false end
     local files = {}
-    local drawn = banner(source, font, color, columns * cell.width, base, files)
+    local drawn = banner(source, font, glyph, color, columns * cell.width, base, files)
     local ok = drawn and magick({ "-background", "none" }, drawn, "-gravity", "center", "-extent",
       ("%%[fx:ceil(ceil(w/%f)*%f)]x%%[fx:floor(ceil(h/%f)*%f)]"):format(cell.width, cell.width, cell.height, cell.height),
       "-units", "PixelsPerCentimeter", "-density", tostring(96 * cell.scale), out)
@@ -617,31 +633,33 @@ end
 
 function kinds.title(source, columns)
   local cell = terminal.cell()
-  local text_size = cell.width / GLYPH_WIDTH
-  local size = math.floor(text_size * source.size + 0.5)
   local color = "#" .. hex(source.color)
   local width = math.max(1, columns - source.bars)
   -- This group is reversed, so its text color is the background.
   local tag_colors = highlights.get("NotedownTheoremTag")
   local back, ink = ("#%06X"):format(tag_colors.fg), ("#%06X"):format(tag_colors.bg)
-  local key = table.concat({ source.tag, source.text, source.number, size, color, back, ink, width, cell.width, cell.height, cell.scale,
-    HEADING_FONT, STRUT, 3 }, "\n")
+  local key = table.concat({ source.tag, source.text, source.number, source.size, color, back, ink, width, cell.width, cell.height, cell.scale,
+    font_key(), STRUT, 4 }, "\n")
   return key, function(out, base)
-    local font, text_font = font_file(HEADING_FONT), font_file(TEXT_FONT)
-    if not font or not text_font then return false end
+    local font, glyph = heading_font()
+    local text_font = font and fonts.get().regular
+    local text_glyph = font and measure(text_font)
+    if not text_glyph then return false end
+    local text_size = cell.width / text_glyph.width
+    local size = math.floor(cell.width / glyph.width * source.size + 0.5)
     local style = text_style(font, color, size)
     -- The underline is longer than any line, and gets cut off at the end.
-    local under = math.floor(size * UNDERLINE + 0.5)
+    local under = math.floor(size * (glyph.baseline + UNDERLINE) + 0.5)
     local line = { "-draw", ("rectangle 0,%d 99999,%d"):format(under, under + math.max(1, math.floor(size / 16 + 0.5)) - 1) }
     local room = math.max(size, (width - 3 - #source.number) * cell.width)
     -- The theorem's name on its background, with space around it.
-    local pad = math.floor(size * GLYPH_WIDTH / 2 + 0.5)
+    local pad = math.floor(size * glyph.width / 2 + 0.5)
     local tag = { vim.iter({ "-background", back, "-fill", ink, label(source.tag),
       "-bordercolor", back, "-border", pad .. "x0", "-background", "none", "-fill", color,
-      "-size", pad .. "x1", "xc:none", "+size" }):flatten():totable(), vim.api.nvim_strwidth(source.tag) * size * GLYPH_WIDTH + 3 * pad }
+      "-size", pad .. "x1", "xc:none", "+size" }):flatten():totable(), vim.api.nvim_strwidth(source.tag) * size * glyph.width + 3 * pad }
     local files = {}
     local function draw(spans)
-      return with_math(source.text, spans, style, size * GLYPH_WIDTH, room, source.color, base, files, line, tag)
+      return with_math(source.text, spans, style, size * glyph.width, room, source.color, base, files, line, tag)
     end
     local drawn, count, line_height = draw(require("notedown.pieces").math(source.text))
     if not drawn then drawn, count, line_height = draw({}) end
@@ -655,7 +673,7 @@ function kinds.title(source, columns)
         -- On the baseline of the first line, one column from the edge.
         number = vim.iter({ "(", "-font", text_font, "-pointsize", ("%.2f"):format(text_size), label(source.number), ")",
           "-gravity", "northeast", "-geometry",
-          ("+%d+%d"):format(math.floor(cell.width), math.floor(top + BASELINE * (size - text_size) + 0.5)), "-composite" }):flatten():totable()
+          ("+%d+%d"):format(math.floor(cell.width), math.floor(top + glyph.baseline * size - text_glyph.baseline * text_size + 0.5)), "-composite" }):flatten():totable()
       end
       ok = magick(style, drawn, "-gravity", "west", "-extent", math.ceil(width * cell.width - 0.001) .. "x" .. height, "+repage", number,
         "-units", "PixelsPerCentimeter", "-density", tostring(96 * cell.scale), out)

@@ -272,6 +272,16 @@ colors are enough. See [themes/README.md](../lua/notedown/themes/README.md).
 Colors are highlight groups ([highlights.lua](../lua/notedown/highlights.lua)) that a colorscheme
 can set.
 
+Headings, titles and theorem names are drawn in the terminal's font, which has to be installed on the
+system too. Without it, or over ssh, they're in JetBrains Mono or else the system's monospace
+font. To choose another:
+
+```lua
+vim.g.notedown_font = "Fira Code"
+```
+
+`:checkhealth notedown` tells which one is used.
+
 ## PDFs
 
 `:export` asks where to save the note as a PDF. Type a path, from the note's folder or

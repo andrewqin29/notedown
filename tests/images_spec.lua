@@ -259,6 +259,37 @@ t.test("zooming, images of the size before stand in until all of the new ones ar
   end)
 end)
 
+t.test("headings use the terminal's font if it's installed", function()
+  local font = require("notedown.images.font")
+  local dir, installed = vim.fn.tempname(), { ["Fira Code"] = true, monospace = true }
+  vim.fn.mkdir(dir, "p")
+  local function system(command)
+    local name, style = command[#command]:match("^(.-):(%w+):")
+    local family = installed[name] and name or "Sans"
+    return { wait = function() return { code = 0, stdout = family .. "\n/" .. family .. "-" .. style } end }
+  end
+  local env = {}
+  for name, value in pairs({ TERM = "xterm-kitty", TERM_PROGRAM = "", GHOSTTY_BIN_DIR = "", KITTY_CONFIG_DIRECTORY = dir }) do
+    env[name] = vim.env[name] or false
+    vim.env[name] = value ~= "" and value or nil
+  end
+  local ok, problem = pcall(t.with, { { vim, "system", system } }, function()
+    for line, family in pairs({
+      ["font_family Fira Code"] = "Fira Code",
+      ['font_family family="Fira Code" wght=400'] = "Fira Code",
+      ["font_family Not Installed"] = "monospace",
+      ["font_family auto"] = "monospace",
+    }) do
+      vim.fn.writefile({ line }, dir .. "/kitty.conf")
+      package.loaded["notedown.images.font"] = nil
+      t.eq(require("notedown.images.font").get().family, family, line)
+    end
+  end)
+  package.loaded["notedown.images.font"] = font
+  for name, value in pairs(env) do vim.env[name] = value or nil end
+  assert(ok, problem)
+end)
+
 t.test("a formula is typeset once for any size, and one that's wrong tried once", function()
   if vim.fn.executable("pdflatex") == 0 then return end
   local convert, cache = require("notedown.images.convert"), require("notedown.images.cache")
