@@ -149,6 +149,13 @@ sphere.mp4
 
 ![A video of a small piece of a ball growing to fill it, beside the integral for its volume](demo/images/use-video.gif)
 
+### Live preview
+
+`:live` splits the window in two: the note as typed, and a preview that follows as it's edited. Moving in one
+moves the other. The two are side by side in a wide window, and one above the other in a tall one.
+
+![A note as typed, with its table of contents open, beside its live preview](demo/images/use-live.png)
+
 ## License
 
 [MIT](LICENSE). notedown began as a fork of
