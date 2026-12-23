@@ -151,8 +151,7 @@ sphere.mp4
 
 ### Live preview
 
-`:live` splits the window in two: the note as typed, and a preview that follows as it's edited. Moving in one
-moves the other. The two are side by side in a wide window, and one above the other in a tall one.
+`:live` splits the window in two: raw and live preview.
 
 ![A note as typed, with its table of contents open, beside its live preview](demo/images/use-live.png)
 
