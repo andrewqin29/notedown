@@ -1,6 +1,6 @@
 # notedown
 
-notedown is a Neovim plugin that provides custom formatting for math and code. It supports LaTex rendering, TikZ and mermaid diagrams, numbered theorems, video playback and code execution in the buffer. It's built on the kitty graphics protocol and requires a compatible terminal.
+notedown is a Neovim plugin that provides custom formatting for math and code. It supports LaTeX rendering, TikZ and mermaid diagrams, numbered theorems, video playback and code execution in the buffer. Images are drawn with the kitty graphics protocol, in a terminal that supports it.
 
 ![Typical usage of notedown](demo/images/demo.webp)
 
