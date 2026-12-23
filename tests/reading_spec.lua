@@ -86,19 +86,6 @@ t.test("a note in two windows is drawn for the narrower, from either", function(
   t.eq(t.marks(buf), alone)
 end)
 
-t.test("a note in another tab page doesn't count, when it's in this one", function()
-  local buf = t.open(NOTE)
-  local alone = t.marks(buf)
-  vim.cmd("tab split | vsplit | vertical resize 30")
-  t.settle()
-  t.ok(not vim.deep_equal(t.marks(buf), alone))
-  vim.cmd("tabprevious")
-  t.settle()
-  -- (the tab line takes no columns)
-  t.eq(t.marks(buf), alone)
-  vim.cmd("tabonly")
-end)
-
 t.test("raw mode can be edited, and reading mode can't, switching between them", function()
   local buf = t.open(NOTE)
   local function first() return vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] end

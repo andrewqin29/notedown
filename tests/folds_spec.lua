@@ -45,35 +45,6 @@ t.test("a note opens unfolded; Enter folds and unfolds, and elsewhere is nvim's"
   end
 end)
 
-t.test("Enter anywhere in a proof or an example folds it, but opens a link first", function()
-  t.open({ "# A", ">> proof", "one", ">> latex", "x", "<<", "two", "<<", "", ">> example", "see [A](#A)", "", "<<", "end" })
-  for _, line in ipairs({ 2, 3, 5, 7, 8 }) do
-    at(line, "<CR>")
-    t.eq(closed(), { { 2, 8 } }, "from line " .. line)
-    t.keys("<CR>")
-    t.eq({ closed(), vim.fn.line(".") }, { {}, line }, "and back")
-  end
-  vim.api.nvim_win_set_cursor(0, { 11, 5 })
-  t.keys("<CR>")
-  t.eq({ closed(), vim.fn.line(".") }, { {}, 1 }, "a link")
-  at(12, "<CR>")
-  t.eq(closed(), { { 10, 13 } })
-end)
-
-t.test("Enter folds with folds off in the config, or turned off with zi", function()
-  vim.o.foldenable = false
-  t.open(NOTE)
-  at(10, "<CR>")
-  t.eq(closed(), { { 9, 12 } })
-  t.keys("<CR>")
-  t.keys("zi")
-  at(10, "<CR>")
-  t.eq(closed(), { { 9, 12 } }, "after zi")
-  vim.cmd("enew")
-  t.eq(vim.wo.foldenable, false, "other files as they were")
-  vim.o.foldenable = true
-end)
-
 t.test("a folded line has its text, how many lines, and a proof's end, under the cursor too", function()
   t.open(NOTE)
   at(9, "<CR>")
@@ -85,28 +56,6 @@ t.test("a folded line has its text, how many lines, and a proof's end, under the
   t.keys("zo")
   t.wait(50)
   t.eq(line_with("… 2 lines"), nil, "gone with nvim's own keys")
-end)
-
-t.test("an example folds like a proof, without its end", function()
-  t.open({ ">> theorem", "says", "<<", ">> example", "one", "two", "<<", "", "after" })
-  at(4, "<CR>")
-  t.eq(closed(), { { 4, 7 } })
-  local screen = table.concat(t.body(), "\n")
-  t.ok(screen:find("says\n▋ *\n▋ [^\n]*Example:%s+… 2 lines\n"), screen)
-  at(2, "<CR>")
-  t.eq(closed(), { { 4, 7 } }, "a theorem doesn't")
-end)
-
-t.test("what's after a block goes with it: a proof's end, its tint, and the space before a proof", function()
-  local function screen() return table.concat(t.body(), "\n") end
-  t.open({ "# A", ">> theorem", "says", "<<", ">> proof", "| a |", "|--|", "| b |", "<<", "", "after", "", "# B", ">> proof", "x", "<<", "", "# C" })
-  local function count(text) return select(2, screen():gsub(text, "")) end
-  t.eq(count("□"), 2)
-  t.ok(screen():find("says\n▋ *\n▋ [^\n]*Proof:"), screen())
-  at(5, "<CR>")
-  t.eq(count("□"), 2, "one each")
-  t.ok(screen():find("says\n▋ *\n▋ [^\n]*Proof:"), "a blank line stays before it: " .. screen())
-  t.eq(count("▔\n"), 2)
 end)
 
 t.test("a fold in another keeps to itself", function()

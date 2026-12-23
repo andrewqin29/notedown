@@ -42,6 +42,18 @@ function M.ok(value, what)
   if not value then error((what or "expected true") .. ", got " .. vim.inspect(value), 2) end
 end
 
+-- Run fn with fields of modules replaced, each { module, field, value }, and put them back.
+function M.with(fields, fn, ...)
+  local before = {}
+  for i, f in ipairs(fields) do
+    before[i] = { f[1][f[2]] }
+    f[1][f[2]] = f[3]
+  end
+  local ok, err = pcall(fn, ...)
+  for i, f in ipairs(fields) do f[1][f[2]] = before[i][1] end
+  if not ok then error(err, 0) end
+end
+
 -- A note in the current window, rendered. lines end with a blank
 -- line the cursor goes to, so every line of the note shows rendered.
 function M.open(lines, name)

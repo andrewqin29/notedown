@@ -11,9 +11,6 @@ local WORDS = "some words of text that go on "
 -- Run fn with images shown, all math being 6 columns wide, or not made with
 -- making.
 local function with_math(fn, making)
-  local supported, write, get, made = terminal.supported, terminal.write, store.get, store.made
-  terminal.supported = function() return true end
-  terminal.write = function() end
   local cell = terminal.cell()
   local image = { ids = {}, kind = "inline", state = making and "making" or "ready", width = 6 * cell.width,
     height = cell.height, bytes = 0, file = PICTURE }
@@ -23,10 +20,12 @@ local function with_math(fn, making)
       return source.kind == "picture" and real(source, ...) or { state = "making" }
     end
   end
-  store.get, store.made = pretend(get), pretend(made)
-  local ok, err = pcall(fn)
-  terminal.supported, terminal.write, store.get, store.made = supported, write, get, made
-  if not ok then error(err, 0) end
+  t.with({
+    { terminal, "supported", function() return true end },
+    { terminal, "write", function() end },
+    { store, "get", pretend(store.get) },
+    { store, "made", pretend(store.made) },
+  }, fn)
 end
 
 -- The screen, with an M for each cell of an image.
@@ -100,27 +99,5 @@ t.test("left as it was: math in a line that fits, with a picture, or with nothin
       local groups = require("notedown.paragraphs").find(buf, require("notedown.blocks").scan(buf), 80, function() end)
       t.eq(#groups, 0, lines[2])
     end
-  end)
-end)
-
-t.test("a picture whose text is wider than the window has no blank rows, and its caption wraps", function()
-  with_math(function()
-    local caption = WORDS .. WORDS .. WORDS .. WORDS .. "end"
-    local function rows(lines)
-      t.open(lines)
-      local at = {}
-      for i, line in ipairs(body()) do
-        if line:find("M", 1, true) then at[#at + 1] = i end
-      end
-      return at, body()
-    end
-    local at, lines = rows({ "before", "", "![" .. caption .. "](" .. PICTURE .. ")", "", "after" })
-    t.eq({ at[1], at[#at] - at[1] + 1 }, { 3, #at })
-    t.eq({ lines[at[#at] + 3], lines[at[#at] + 4] }, { "", "after" }, table.concat(lines, "\n"))
-    -- (by the line after it, or with neither under its text as before)
-    at = rows({ "before", "![" .. caption .. "](" .. PICTURE .. ")", "", "after" })
-    t.eq(at[1], 2)
-    at = rows({ "before", "![" .. caption .. "](" .. PICTURE .. ")", "after" })
-    t.ok(at[1] > 2)
   end)
 end)

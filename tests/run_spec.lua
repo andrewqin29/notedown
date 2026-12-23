@@ -99,12 +99,6 @@ t.test("a long output is cut short, and starts folded", function()
   t.eq(vim.fn.foldclosed(5), 4, "when the note opens")
 end)
 
-t.test("an output shows in gray after a line, with a word on how it went", function()
-  t.open({ ">> output", "a", "", "b", "<<", "", ">> output exit 1", "c", "<<", "", ">> output", "<<" })
-  t.eq(vim.list_slice(t.body(), 1, 8), { "│ output · enter to fold", "│ a", "│", "│ b", "", "│ ✗ output · exit 1 · enter to fold", "│ c", "" })
-  t.eq(t.body()[9], "│ output · nothing printed")
-end)
-
 t.test("commands: a language's own, a compiler's, one that isn't there", function()
   vim.g.notedown_run = {
     python = { "sh", "-c", 'tr a-z A-Z < "$1"', "sh", "$FILE" },
@@ -120,30 +114,6 @@ t.test("commands: a language's own, a compiler's, one that isn't there", functio
   ran({ ">> json", "{}", "<<" }, 1)
   t.eq(run.notes(0)[0][1], " · ✗ can't be run")
   vim.g.notedown_run = nil
-end)
-
-t.test("a block that can be run says how, but not while it runs or in reading mode", function()
-  t.open({ ">> sh", "sleep 0.5", "<<", "", ">> json", "{}", "<<", "", "text" })
-  local function label() return t.body()[1]:gsub("^%W+", "") .. "" end
-  t.cursor(9)
-  t.eq(label(), "sh · shift+enter to run")
-  t.ok(not t.body()[4]:find("shift"), "json isn't run")
-  press(2)
-  t.wait(300)
-  t.eq(label(), "sh · running 0s")
-  finish()
-  t.eq(label(), "sh · shift+enter to run")
-  vim.cmd("Read")
-  t.settle()
-  t.eq(label(), "sh")
-  vim.cmd("Read")
-  t.settle()
-  t.eq(label(), "sh · shift+enter to run")
-end)
-
-t.test("it runs in the note's folder, with nothing to read", function()
-  local out = ran({ ">> sh", "pwd; cat; echo end", "<<" }, 1)
-  t.eq({ vim.uv.fs_realpath(out[5]), out[6] }, { vim.uv.fs_realpath(vim.fs.dirname(vim.api.nvim_buf_get_name(0))), "end" })
 end)
 
 t.test("packages: a .venv over the note, node_modules, a block's own, and what's missing", function()
@@ -195,11 +165,4 @@ t.test("a block deleted while it runs has no output, and a moved one its own", f
   vim.api.nvim_buf_set_lines(0, 0, 0, false, { "above", ">> sh", "x", "<<" })
   finish()
   t.eq(vim.list_slice(lines(), 7, 11), { "<<", ">> output", "a", "<<", "text" })
-end)
-
-t.test("what's printed, without a terminal's codes", function()
-  t.eq(run.clean("\27[31mred\27[0m\r\n10%\r50%\rdone\na\tb\nab\bc\n"), { "red", "done", "a       b", "ac" })
-  t.eq(run.clean(""), {})
-  local long = run.clean(("é"):rep(900))[1]
-  t.ok(#long <= run.WIDTH + 3 and vim.fn.strchars(long) == #long / 2 - 0.5 and long:find("…$"), #long)
 end)

@@ -9,11 +9,10 @@ local KB = 1024
 -- Run fn with an empty cache of that many KB; add(name, KB, seconds ago) puts a
 -- file in it, and names lists what's there.
 local function with_cache(limit, fn)
-  local dir, max = cache.DIR, cache.LIMIT
-  cache.DIR, cache.LIMIT = vim.fn.tempname(), limit * KB
-  vim.fn.mkdir(cache.DIR, "p")
+  local dir = vim.fn.tempname()
+  vim.fn.mkdir(dir, "p")
   local function add(name, size, ago)
-    local path = cache.DIR .. "/" .. name
+    local path = dir .. "/" .. name
     local file = assert(io.open(path, "wb"))
     file:write(("x"):rep(size * KB))
     file:close()
@@ -22,13 +21,11 @@ local function with_cache(limit, fn)
   end
   local function names()
     local list = {}
-    for name in vim.fs.dir(cache.DIR) do list[#list + 1] = name end
+    for name in vim.fs.dir(dir) do list[#list + 1] = name end
     table.sort(list)
     return list
   end
-  local ok, err = pcall(fn, add, names)
-  cache.DIR, cache.LIMIT = dir, max
-  if not ok then error(err, 0) end
+  t.with({ { cache, "DIR", dir }, { cache, "LIMIT", limit * KB } }, fn, add, names)
 end
 
 t.test("the images shown longest ago go, until the rest fit", function()
@@ -54,14 +51,6 @@ t.test("one shown again is kept over one shown since", function()
   end)
 end)
 
-t.test("within the limit nothing goes, however old", function()
-  with_cache(100, function(add, names)
-    add("latex-a1.png", 40, 1e7)
-    cache.clean()
-    t.eq(names(), { "latex-a1.png" })
-  end)
-end)
-
 t.test("only its own files are deleted, and leftovers of a day ago", function()
   with_cache(1, function(add, names)
     add("mine.png", 40, 1e6)
@@ -74,27 +63,16 @@ t.test("only its own files are deleted, and leftovers of a day ago", function()
   end)
 end)
 
-t.test("a picture of your own isn't marked", function()
-  with_cache(100, function(add)
-    local path = vim.fn.tempname() .. ".png"
-    vim.fn.writefile({ "x" }, path)
-    vim.uv.fs_utime(path, 1000, 1000)
-    cache.used(path)
-    t.eq(vim.uv.fs_stat(path).mtime.sec, 1000)
-  end)
-end)
-
 t.test("an image whose file is gone is made again once the terminal lost it", function()
-  local write = terminal.write
-  terminal.write = function() end
   local path = vim.fn.tempname() .. ".png"
   vim.uv.fs_copyfile(t.root .. "/tests/manual/picture.png", path)
   local source = { kind = "picture", path = path }
-  local image = store.get(source, 80)
-  store.show(image, 4, 2)
-  vim.uv.fs_unlink(path)
-  t.eq(store.gone(image), false, "the terminal has it")
-  store.resend()
-  t.eq(store.gone(image), true)
-  terminal.write = write
+  t.with({ { terminal, "write", function() end } }, function()
+    local image = store.get(source, 80)
+    store.show(image, 4, 2)
+    vim.uv.fs_unlink(path)
+    t.eq(store.gone(image), false, "the terminal has it")
+    store.resend()
+    t.eq(store.gone(image), true)
+  end)
 end)

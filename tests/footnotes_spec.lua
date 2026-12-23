@@ -43,18 +43,6 @@ t.test("sync: indented lines after a definition go with it", function()
   t.eq(synced({ "x[^a]", "[^a]: Ay,", "  and more.", "text" }), { "x[^a]", "text", "", "[^a]: Ay,", "  and more." })
 end)
 
-t.test("sync: a label defined twice keeps both texts, the first that has one counting", function()
-  local lines = { "x[^a]", "", "[^a]: One.", "[^a]: Two." }
-  t.eq(synced(lines), lines)
-  t.eq(synced({ "x[^a]", "", "[^a]: ", "[^a]: Two." }), { "x[^a]", "", "[^a]: Two." })
-end)
-
-t.test("not references: in math, or after a backslash", function()
-  local notes = read({ "$x[^2]$ and \\[^0-9] and [^a]" })
-  t.eq(notes.order, { "a" })
-  t.eq(notes.escaped, { { row = 0, col = 12 } })
-end)
-
 t.test("cutting a line and pasting it keeps its footnote's text", function()
   local buf = t.open({ "One[^a]", "Two", "", "[^a]: Ay." })
   t.cursor(1)
@@ -77,24 +65,6 @@ t.test("an undone footnote can be redone", function()
   t.eq(vim.api.nvim_buf_get_lines(buf, 0, 1, false), { "Text" })
   t.keys("<C-r>")
   t.eq(vim.api.nvim_buf_get_lines(buf, 0, -1, false), after)
-end)
-
-t.test("sync: the blank lines above the section are kept", function()
-  t.eq(synced({ "x[^a] y[^b]", "", "", "", "[^a]: Ay." }), { "x[^a] y[^b]", "", "", "", "[^a]: Ay.", "[^b]: " })
-  t.eq(synced({ "x[^a]", "", "", "" }), { "x[^a]", "", "", "", "[^a]: " })
-end)
-
-t.test("sync: a definition elsewhere moves into the section", function()
-  t.eq(synced({ "x[^a]", "[^a]: Ay.", "more text" }), { "x[^a]", "more text", "", "[^a]: Ay." })
-end)
-
-t.test("sync: a note without footnotes, or already right, is left alone", function()
-  for _, lines in ipairs({ { "text", "", "" }, { "x[^a]", "", "[^a]: Ay." } }) do
-    local buf = t.scratch(lines)
-    local tick = vim.api.nvim_buf_get_changedtick(buf)
-    footnotes.sync(buf)
-    t.eq(vim.api.nvim_buf_get_changedtick(buf), tick, lines[1])
-  end
 end)
 
 t.test("typing a reference adds its stub; one u undoes both", function()

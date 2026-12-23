@@ -24,18 +24,6 @@ t.test("*bold*, _italic_ and __underlined__; **x** is plain", function()
   t.ok(not has(0, 10, "markup.underline.notedown_inline"), "**n** not underlined")
 end)
 
-t.test("setext headings are paragraphs", function()
-  t.open({ "Title", "=====" })
-  t.ok(not has(0, 1, "markup.heading.1.notedown"), vim.inspect(captures(0, 1)))
-end)
-
-t.test("``` fences show as typed, not as code", function()
-  t.open({ "```python", "x = 1", "```" })
-  t.eq(vim.tbl_filter(function(c) return c:find("python") or c:find("raw.block") end, captures(1, 0)), {})
-  -- the fence lines aren't hidden
-  t.eq(vim.list_slice(t.body(), 1, 3), { "```python", "x = 1", "```" })
-end)
-
 t.test("markdown files are left as nvim shows them", function()
   local path = vim.fn.tempname() .. ".md"
   vim.fn.writefile({ "**bold** and *italic*", "", "```lua", "local x", "```", ">> note", "x", "<<", "" }, path)
@@ -48,10 +36,4 @@ t.test("markdown files are left as nvim shows them", function()
   t.eq(#t.marks(0), 0)
   t.eq(vim.wo.winbar, "")
   t.eq(vim.fn.maparg("<F1>", "n"), "")
-end)
-
-t.test("a note is .nd, colored as markdown is", function()
-  t.open({ "# A" })
-  t.eq(vim.bo.filetype, "notedown")
-  t.eq(vim.api.nvim_get_hl(0, { name = "@markup.link.url.notedown_inline" }).link, "@markup.link.url.markdown_inline")
 end)

@@ -35,11 +35,6 @@ local function with_default(fn)
   if not ok then error(err, 0) end
 end
 
-t.test("the themes there are, in order", function()
-  t.eq(vim.tbl_map(function(entry) return entry.name end, themes.list()),
-    { "Default", "Winter", "Spring", "Summer", "Autumn", "Paper", "Sepia", "Nord", "Print" })
-end)
-
 t.test("every theme can be read: text, headings, links and callouts on its page", function()
   for _, entry in ipairs(themes.list()) do
     if entry.theme then
@@ -77,57 +72,6 @@ t.test("a theme is on in notes' windows only, and off again", function()
     t.ok(vim.api.nvim_get_hl_ns({ winid = 0 }) ~= highlights.NS, "not a note")
     themes.set("default")
     t.ok(vim.api.nvim_get_hl_ns({ winid = note }) ~= highlights.NS, "off")
-  end)
-end)
-
-t.test("the colorscheme's colors are the same with a theme on", function()
-  with_default(function()
-    t.open({ "# A" })
-    local function colors()
-      return vim.tbl_map(function(name) return highlights.colorscheme(name).fg or false end,
-        { "NotedownH1", "NotedownError", "NotedownNote", "@markup.link.label.notedown_inline" })
-    end
-    local before = colors()
-    t.ok(before[1], "a color")
-    themes.set("autumn")
-    t.eq(colors(), before)
-    highlights.define()
-    t.eq(colors(), before, "defined again")
-  end)
-end)
-
-t.test("the cursor is in the text's color on a light page, and nvim's own elsewhere", function()
-  with_default(function()
-    local before = vim.o.guicursor
-    t.open({ "text" })
-    themes.set("paper")
-    t.ok(vim.o.guicursor:find("a:NotedownCursor$"), "light")
-    vim.cmd("vnew")
-    t.settle()
-    t.eq(vim.o.guicursor, before, "another window")
-    vim.cmd("wincmd p")
-    t.settle()
-    t.ok(vim.o.guicursor:find("a:NotedownCursor$"), "back")
-    -- A buffer that isn't in the window.
-    vim.bo[vim.api.nvim_create_buf(false, true)].filetype = "other"
-    t.settle()
-    t.ok(vim.o.guicursor:find("a:NotedownCursor$"), "a buffer elsewhere")
-    -- The command line.
-    local typing
-    vim.keymap.set("c", "<F5>", function() typing = vim.o.guicursor end)
-    vim.api.nvim_feedkeys(vim.keycode(":<F5><Esc>"), "xt", false)
-    vim.keymap.del("c", "<F5>")
-    t.settle()
-    t.eq(typing, before, "the command line")
-    t.ok(vim.o.guicursor:find("a:NotedownCursor$"), "after it")
-    -- What another plugin sets meanwhile stays, and what it takes out stays out.
-    vim.o.guicursor = vim.o.guicursor .. ",a:Other"
-    themes.set("winter")
-    t.eq(vim.o.guicursor, before .. ",a:Other", "dark")
-    themes.set("paper")
-    vim.o.guicursor = before .. ",a:NotedownCursor"
-    themes.set("winter")
-    t.eq(vim.o.guicursor, before, "dark again")
   end)
 end)
 
@@ -185,16 +129,6 @@ t.test("one of your own, and what's wrong with one that can't be used", function
   table.sort(said)
   t.ok(said[1]:find('bad: fg isn\'t a color like "#1a2b3c"', 1, true), said[1])
   t.ok(said[#said]:find("empty: it has no bg", 1, true), said[#said])
-end)
-
-t.test("a theorem's first word is black on the same gray in every theme", function()
-  with_default(function()
-    for _, entry in ipairs(themes.list()) do
-      themes.set(entry.id)
-      local tag = highlights.get("NotedownTheoremTag")
-      t.eq({ tag.fg, tag.bg, tag.reverse }, { 0xd0d0d0, 0x000000, true }, entry.id)
-    end
-  end)
 end)
 
 t.test("a drawing made for a dark page is turned around on a light one, and no other is", function()

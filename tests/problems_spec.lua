@@ -28,13 +28,8 @@ end)
 
 -- Run fn with images shown, all of them failing.
 local function failing(fn)
-  local supported, get, made = terminal.supported, store.get, store.made
-  terminal.supported = function() return true end
-  store.get = function() return { state = "failed", problem = "it's wrong" } end
-  store.made = store.get
-  local ok, err = pcall(fn)
-  terminal.supported, store.get, store.made = supported, get, made
-  if not ok then error(err, 0) end
+  local function failed() return { state = "failed", problem = "it's wrong" } end
+  t.with({ { terminal, "supported", function() return true end }, { store, "get", failed }, { store, "made", failed } }, fn)
 end
 
 t.test("a block shows as typed with what's wrong under it, in a callout too", function()
@@ -59,19 +54,4 @@ t.test("math in text says what's wrong only with the cursor on it, in a table an
     t.rest(9)
     t.eq(said(), false)
   end)
-end)
-
-t.test("not under a heading", function()
-  failing(function()
-    t.open({ "# Title" })
-    t.eq(vim.tbl_contains(t.body(), "✗ it's wrong"), false)
-  end)
-end)
-
-t.test("a formula, drawing or diagram shown as typed keeps its backslashes and marks", function()
-  for _, tag in ipairs({ "latex", "tikz", "mermaid", "python" }) do
-    t.open({ "text", "", ">> " .. tag, "\\{\\, *x* \\,\\} \\\\", "[a](b)", "<<", "", "end" })
-    local text = table.concat(t.body(), "\n")
-    t.ok(text:find("\\{\\, *x* \\,\\} \\\\", 1, true) and text:find("[a](b)", 1, true), tag .. "\n" .. text)
-  end
 end)

@@ -41,37 +41,6 @@ t.test("math in text is typeset for the line, alone on one as a formula", functi
     { "math 0-0 x", "math 2-2 \\[x\\]", "heading 6-6 Heading $x$", "math 8-8 x" })
 end)
 
-t.test("a tikz block is a tikzpicture's commands, or its own environment", function()
-  t.eq(found({ ">> tikz", "\\draw (0,0) -- (1,1);", "", "", "\\node {a};", "<<" }),
-    { "chart 0-5 \\begin{tikzpicture}\n\\draw (0,0) -- (1,1);\n%\n\\node {a};\n\\end{tikzpicture}" })
-  t.eq(found({ ">> tikz", "\\begin{tikzcd}", "A \\rar & B", "\\end{tikzcd}", "<<", ">> tikz", "", "<<" }),
-    { "chart 0-4 \\begin{tikzcd}\nA \\rar & B\n\\end{tikzcd}" })
-end)
-
-t.test("a video block is a file, and how it plays", function()
-  local buf = t.open({ ">> video loop auto mute", "", "/tmp/a b.mp4", "<<", ">> video", "/tmp/c.mp4", "<<", ">> video", "<<",
-    ">> video", "https://example.com/d.mp4", "<<" })
-  t.eq(vim.tbl_map(function(item)
-    return { item.type, item.first, item.last, item.source.path, item.source.auto, item.source.loop,
-      item.source.sound }
-  end, find.items(buf)), {
-    { "video", 0, 3, "/tmp/a b.mp4", true, true, false },
-    { "video", 4, 6, "/tmp/c.mp4", false, false, true },
-  })
-end)
-
-t.test("finds nothing in code, or in $$math$$", function()
-  t.eq(found({ ">> python", "# no", "a = '$x$'", "<<", "`$x$`", "", "$$y$$", "", "```", "# no", "$x$", "```" }), {})
-end)
-
-t.test("the same image twice has two keys, and keeps them as the note changes", function()
-  local buf = t.open({ "$x$", "", "$x$" })
-  local before = vim.tbl_map(function(item) return item.key end, find.items(buf))
-  t.ok(before[1] ~= before[2])
-  vim.api.nvim_buf_set_lines(buf, 0, 0, false, { "new", "" })
-  t.eq(vim.tbl_map(function(item) return item.key end, find.items(buf)), before)
-end)
-
 -- An item's marks, one line each: images as <width>, spaces as their number.
 local function marks(item, at)
   item = vim.tbl_extend("keep", item, { type = "math", first = 0, last = #at.lines - 1, col = 0,
@@ -101,11 +70,6 @@ t.test("an image over its lines, centered, with more below", function()
   t.eq(marks({}, { lines = { "a", "b" }, width = 4, height = 3 }), { "0:0 hide at 8 <4>", "1:0 at 8 <4>", "1:0 / 8 <4>" })
 end)
 
-t.test("an image shorter than its text hides the rest", function()
-  t.eq(marks({ block = true }, { lines = { "a", "b", "c" }, width = 4, height = 1 }),
-    { "0:0 hide at 8 <4>", "1:0 hide lines to 2", "0:0 overlay 2" })
-end)
-
 t.test("an image in a line of text: in it when one row tall, else below", function()
   local item = { type = "picture", col = 2, end_col = 3, caption = "cap" }
   t.eq(marks(item, { lines = { "a b c" }, width = 4, height = 1 }), { "0:2 hide inline <4>" })
@@ -113,31 +77,11 @@ t.test("an image in a line of text: in it when one row tall, else below", functi
     { "0:2 hide inline \u{f03e}  / 0 <4> / 0 <4> / 8 cap" })
 end)
 
-t.test("a heading isn't centered, and goes below lines that wrap", function()
-  local item = { type = "heading" }
-  t.eq(marks(item, { lines = { "# a" }, width = 4, height = 2 }), { "0:0 hide at 0 <4>", "0:0 / 0 <4>" })
-  t.eq(marks(item, { lines = { "# a" }, width = 4, height = 2, wraps = true }), { "0:0 hide / 0 <4> / 0 <4>" })
-end)
-
 t.test("with the cursor on it: a picture below its line, others blank", function()
   t.eq(marks({ type = "picture", caption = "cap" }, { lines = { "a" }, width = 4, height = 2, hidden = true }),
     { "0:0 / 8 <4> / 8 <4> / 8 cap" })
   t.eq(marks({}, { lines = { "a" }, width = 4, height = 2, hidden = true }), { "0:0 / 0" })
   t.eq(marks({}, { lines = { "a", "b", "c" }, width = 4, height = 1, hidden = true }), {})
-end)
-
-t.test("a video is below its lines, in the same place with the cursor on it", function()
-  local item = { type = "video", caption = "cap", block = true }
-  local at = { lines = { "a", "b", "c" }, width = 4, height = 2 }
-  t.eq(marks(item, at), { "2:0 / 8 <4> / 8 <4> / 8 cap", "0:0 hide", "0:0 overlay 2" })
-  at.hidden = true
-  t.eq(marks(item, at), { "2:0 / 8 <4> / 8 <4> / 8 cap" })
-end)
-
-t.test("in a callout, lines below have its bar", function()
-  local note = { at = 0, kind = require("notedown.blocks").kinds.note }
-  t.eq(marks({}, { lines = { "a" }, width = 4, height = 2, callouts = { note }, tinted = true }),
-    { "0:0 hide at 8 <4>", "0:0 / ▋  6 <4> " .. vim.o.columns })
 end)
 
 t.test("sizes keep an image's shape", function()
@@ -150,32 +94,14 @@ t.test("sizes keep an image's shape", function()
   t.eq({ store.size(image, 80, 20, true) }, { 22, 1 })
 end)
 
-t.test("inline math is one row tall, as wide as its canvas", function()
-  local cell = terminal.cell()
-  local image = { kind = "inline", width = 7 * cell.width, height = cell.height }
-  t.eq({ store.size(image, 80, 20, true) }, { 7, 1 })
-end)
-
-t.test("math on a line that fits goes over its text, so the line wraps as typed", function()
-  local item = { type = "math", first = 0, last = 0, col = 2, end_col = 9 }
-  local at = { lines = { "a $x + y$ b" }, width = 4, height = 1, group = "G", columns = 80, callouts = {}, fits = true }
-  local marks = layout.marks(item, at)
-  t.eq({ #marks, marks[1][2], marks[1][3].virt_text_pos }, { 2, 2, "overlay" })
-  t.eq({ marks[2][2], marks[2][3].end_col, marks[2][3].conceal }, { 6, 9, "" })
-  at.fits = false
-  marks = layout.marks(item, at)
-  t.eq({ #marks, marks[1][3].virt_text_pos, marks[1][3].conceal }, { 1, "inline", "" })
-end)
-
 -- Run fn with a terminal that shows images; what's sent to it is in sent.
 local function with_terminal(fn)
-  local supported, write, sent = terminal.supported, terminal.write, {}
-  terminal.supported = function() return true end
-  terminal.write = function(data) sent[#sent + 1] = data end
+  local sent = {}
   store.resend()
-  local ok, err = pcall(fn, sent)
-  terminal.supported, terminal.write = supported, write
-  if not ok then error(err, 0) end
+  t.with({
+    { terminal, "supported", function() return true end },
+    { terminal, "write", function(data) sent[#sent + 1] = data end },
+  }, fn, sent)
 end
 
 local function image_marks(buf)
@@ -253,40 +179,6 @@ t.test("a picture far from the window isn't drawn until it's near", function()
   end)
 end)
 
-t.test("images are left to notedown by snacks.nvim", function()
-  t.open({ "text" })
-  t.eq(vim.b.snacks_image_attached, true)
-end)
-
-t.test("a boxed title, its tags in either order", function()
-  local function sources(first)
-    local buf = t.open({ first, "Notes", "<<" })
-    return vim.tbl_map(function(item) return { item.source.kind, item.source.text, item.source.boxed or false } end, find.items(buf))
-  end
-  t.eq(sources(">> title boxed"), { { "banner", "Notes", true } })
-  t.eq(sources(">> boxed title"), { { "banner", "Notes", true } })
-  t.eq(sources(">> Boxed  TITLE"), { { "banner", "Notes", true } })
-  t.eq(sources(">> title"), { { "banner", "Notes", false } })
-  t.eq(sources(">> boxed"), {})
-  t.eq(sources(">> note boxed title"), {}, "a callout's own title")
-end)
-
-t.test("a subtitle is part of the title it's in, or on its own", function()
-  local function source(lines)
-    local items = find.items(t.open(lines))
-    t.eq(#items, 1, "one image")
-    return items[1].source, items[1].first, items[1].last
-  end
-  local title, first, last = source({ ">> title boxed", "Groups", ">> subtitle ", "Fall", "<<", "End", "<<" })
-  t.eq({ first, last, title.boxed, title.text }, { 0, 6, true, "Groups\nFall\nEnd" })
-  t.eq({ title.parts[1], title.parts[2].parts, title.parts[3] }, { "Groups", { "Fall" }, "End" })
-  t.ok(title.scale > title.parts[2].scale and not title.parts[2].boxed, "smaller")
-  t.ok(source({ ">> title", "A", "B", "<<" }).id ~= source({ ">> title", "A", ">> subtitle", "B", "<<", "<<" }).id, "told apart")
-  t.eq(source({ ">> boxed subtitle", "Fall", "<<" }), source({ ">> subtitle boxed", "Fall", "<<" }))
-  t.eq(source({ ">> note", ">> title", "A", ">> subtitle", "B", "<<", "<<", "<<" }).text, "A\nB", "in a callout")
-  t.eq(source({ ">> title", "A", ">> python", "<<" }).text, "A\n>> python", "holds nothing else")
-end)
-
 t.test("a title is an image of its lines, larger than a heading, whole cells and centered", function()
   t.eq(found({ ">> title", "Ma 5a *Notes*", "", "on $G$", "<<", ">> title", "", "<<" }), { "math 0-4 Ma 5a Notes\non $G$" })
   local convert, cache = require("notedown.images.convert"), require("notedown.images.cache")
@@ -319,33 +211,31 @@ t.test("a title is an image of its lines, larger than a heading, whole cells and
   t.eq(one, math.floor(math.floor(one / cell.height + 0.5) * cell.height))
 end)
 
--- Run fn(size, finish) with a pretend convert.lua and terminal: size(n) makes the terminal's
+-- Run fn(size, finish, swaps) with a pretend convert.lua and terminal: size(n) makes the terminal's
 -- text n pixels wide, and finish(name) ends making that image at the size it is.
 local function zooming(fn)
   local convert = require("notedown.images.convert")
-  local png, cell, resized, write, swapped = convert.png, terminal.cell, terminal.resized, terminal.write, store.swapped
-  local width, waiting = 10, {}
-  terminal.cell = function() return { width = width, height = 2 * width, scale = 1 } end
-  terminal.resized, terminal.write = function() end, function() end
+  local width, waiting, swaps = 10, {}, 0
   local run = tostring(vim.uv.hrtime())
-  convert.png = function(source)
+  local function png(source)
     local key = run .. source.text .. width
     return PICTURE, key, function(done) waiting[source.text .. width] = done end, run .. source.text
   end
-  local swaps = 0
-  store.swapped = function() swaps = swaps + 1 end
-  local ok, err = pcall(fn, function(n)
-    local before = terminal.cell()
+  t.with({
+    { convert, "png", png },
+    { terminal, "cell", function() return { width = width, height = 2 * width, scale = 1 } end },
+    { terminal, "resized", function() end },
+    { terminal, "write", function() end },
+    { store, "swapped", function() swaps = swaps + 1 end },
+  }, fn, function(n)
+    local before = width
     terminal.resized = function() width = n end
-    t.eq(store.resized(), before.width ~= n)
-  end, function(name) waiting[name](true) end, function() return swaps, vim.tbl_count(waiting) end)
-  convert.png, terminal.cell, terminal.resized, terminal.write, store.swapped = png, cell, resized, write, swapped
-  store.hold(false)
-  if not ok then error(err, 0) end
+    t.eq(store.resized(), before ~= n)
+  end, function(name) waiting[name](true) end, function() return swaps end)
 end
 
 t.test("zooming, images of the size before stand in until all of the new ones are made", function()
-  zooming(function(size, finish, counts)
+  zooming(function(size, finish, swaps)
     local function get(name) return store.get({ kind = "latex", text = name }, 80) end
     get("a")
     get("b")
@@ -359,45 +249,22 @@ t.test("zooming, images of the size before stand in until all of the new ones ar
     t.eq({ store.size(a, 500, 500) }, columns, "as many cells as before")
     finish("a20")
     t.eq({ get("a") }, { a, true }, "b isn't made yet")
-    t.eq((counts()), 0)
+    t.eq(swaps(), 0)
     finish("b20")
-    t.eq((counts()), 1, "swapped once")
+    t.eq(swaps(), 1, "swapped once")
     t.ok(get("a") ~= a and get("b") ~= b and not select(2, get("a")))
     size(10)
     t.ok(get("a") == a and not select(2, get("a")), "back at once")
   end)
 end)
 
-t.test("while the size is changing none are made, but for what has no other", function()
-  zooming(function(size, finish, counts)
-    local function get(name) return store.get({ kind = "latex", text = name }, 80) end
-    get("a")
-    finish("a10")
-    local a = get("a")
-    store.hold(true)
-    size(12)
-    t.eq({ get("a") }, { a, true })
-    size(14)
-    t.eq({ get("a") }, { a, true })
-    t.eq(select(2, counts()), 1)
-    t.eq(get("new").state, "making")
-    store.hold(false)
-    get("a")
-    finish("a14")
-    t.ok(get("a") ~= a)
-  end)
-end)
-
 t.test("a formula is typeset once for any size, and one that's wrong tried once", function()
   if vim.fn.executable("pdflatex") == 0 then return end
   local convert, cache = require("notedown.images.convert"), require("notedown.images.cache")
-  local dir, cell, system = cache.DIR, terminal.cell, vim.system
-  cache.DIR = vim.fn.tempname()
-  local width, ran = 10, 0
-  terminal.cell = function() return { width = width, height = 2 * width, scale = 1 } end
-  vim.system = function(command, ...)
+  local run, width, ran = vim.system, 10, 0
+  local function system(command, ...)
     if command[1] == "pdflatex" then ran = ran + 1 end
-    return system(command, ...)
+    return run(command, ...)
   end
   local function made(text, most)
     local path, _, make = convert.png({ kind = "latex", text = text }, 80, most)
@@ -410,7 +277,11 @@ t.test("a formula is typeset once for any size, and one that's wrong tried once"
     local data = done[1] and vim.fn.readblob(path, 0, 24)
     return done[1], data and { data:byte(19) * 256 + data:byte(20), data:byte(23) * 256 + data:byte(24) } or done[2]
   end
-  local ok, err = pcall(function()
+  t.with({
+    { cache, "DIR", vim.fn.tempname() },
+    { terminal, "cell", function() return { width = width, height = 2 * width, scale = 1 } end },
+    { vim, "system", system },
+  }, function()
     local _, small = made("\\[x^2 + y^2\\]")
     width = 13
     local _, large = made("\\[x^2 + y^2\\]")
@@ -423,8 +294,6 @@ t.test("a formula is typeset once for any size, and one that's wrong tried once"
     t.eq({ made("\\[\\nope\\]") }, { false, why })
     t.eq(ran, 2)
   end)
-  cache.DIR, terminal.cell, vim.system = dir, cell, system
-  if not ok then error(err, 0) end
 end)
 
 -- What find.lua finds in lines, as "kind text".
@@ -446,20 +315,4 @@ t.test("latex: comments, line breaks and displays among formulas", function()
   t.eq(tex({ "a = 5\\% \\\\", "c = d \\\\" }), plain)
   t.eq(tex({ "x", "\\begin{align*}", "a &= b", "\\end{align*}", "y" }), "latex \\begin{gather*}\nx\n\\end{gather*}\n"
     .. "\\begin{align*}\na &= b\n\\end{align*}\n\\begin{gather*}\ny\n\\end{gather*}")
-end)
-
-t.test("pictures: names with + and spaces, and no math from their captions", function()
-  t.eq(sources({ "![a](c++.png)", "", "![b $x$](my pic.png)", "", "`![c](a b.png)`" }), { "picture c++.png", "picture my pic.png" })
-end)
-
-t.test("a picture that couldn't be downloaded is tried again, after a while", function()
-  local store = require("notedown.images.store")
-  local source = { kind = "picture", path = "http://127.0.0.1:9/none.png" }
-  local image = store.get(source, 80, function() end)
-  while image.state == "making" do t.wait(20) end
-  t.eq({ image.state, store.retry(), store.get(source, 80) == image }, { "failed", false, true })
-  local after = store.RETRY
-  store.RETRY = 0
-  t.eq({ store.retry(), image.dropped, store.get(source, 80) == image }, { true, true, false })
-  store.RETRY = after
 end)

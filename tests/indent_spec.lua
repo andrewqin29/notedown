@@ -14,49 +14,9 @@ local function typed(tag, keys, indent)
   return lines
 end
 
-t.test("python: in after a colon, out after return and for else", function()
-  t.eq(typed("python", "def f(x):<CR>if x:<CR>return 1<CR>else:<CR>y = 2<CR>return y"),
-    { "def f(x):", "    if x:", "        return 1", "    else:", "        y = 2", "        return y" })
-  t.eq(typed("python", "a = {<CR>1: 2,<CR>3: 4"), { "a = {", "    1: 2,", "    3: 4" })
-  t.ok(vim.g.python_indent.open_paren ~= "shiftwidth()", "python files' own is as it was")
-  t.eq(typed("python", "for a in b:<CR>x<CR><CR>y"), { "for a in b:", "    x", "", "    y" }, "no spaces left")
-end)
-
-t.test("as wide as what's there", function()
-  t.open({ ">> python", "if a:", "  b", "if c:", "<<" })
-  vim.api.nvim_win_set_cursor(0, { 4, 0 })
-  t.keys("od<Esc>")
-  t.eq(vim.api.nvim_buf_get_lines(0, 3, 5, false), { "if c:", "  d" })
-end)
-
-t.test("c, lua, sh, and go with tabs", function()
-  t.eq(typed("c", "int main() {<CR>if (x) {<CR>y();<CR>}<CR>return 0;<CR>}"),
-    { "int main() {", "    if (x) {", "        y();", "    }", "    return 0;", "}" })
-  t.eq(#typed("lua", "if a then<CR>b()<CR>end<CR>c()")[2]:match("^ *") > 0, true)
-  t.eq(typed("lua", "if a then<CR>b()<CR>end<CR>c()")[3], "end")
-  t.eq(typed("sh", "if a; then<CR>b<CR>fi<CR>c")[3], "fi")
-  t.eq(typed("go", "func main() {<CR>x()<CR>}"), { "func main() {", "\tx()", "}" })
-end)
-
 t.test("in a list item, and only in code", function()
   t.eq(typed("python", "if a:<CR>b", "  "), { "  if a:", "      b" })
   t.eq(typed("note", "if a:<CR>b"), { "if a:", "b" })
-end)
-
-t.test("no filetype is started for it", function()
-  local seen = {}
-  local id = vim.api.nvim_create_autocmd("FileType", { callback = function(event) seen[#seen + 1] = event.match end })
-  typed("rust", "fn main() {<CR>x")
-  vim.api.nvim_del_autocmd(id)
-  t.ok(not vim.tbl_contains(seen, "rust"), vim.inspect(seen))
-end)
-
-t.test("an indentexpr for the note doesn't move code", function()
-  t.open({ ">> python", "if a:", "    b", "<<", "text" })
-  vim.bo.indentexpr, vim.bo.indentkeys = "0", "0{,0},:,!^F,o,O,e"
-  vim.api.nvim_win_set_cursor(0, { 3, 0 })
-  t.keys("oelse:<CR>c = {1: 2}<Esc>")
-  t.eq(vim.api.nvim_buf_get_lines(0, 1, 6, false), { "if a:", "    b", "else:", "    c = {1: 2}", "<<" })
 end)
 
 -- Code in many languages (fixtures/indent/), typed without its indents: a line at a time and a

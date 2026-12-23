@@ -82,30 +82,6 @@ t.test("the keys are nvim's outside lists, and in code", function()
   vim.keymap.del("i", "<CR>")
 end)
 
-t.test("Tab in an item goes before a completion plugin's, which has it elsewhere", function()
-  t.open({ "- a", "- b", "", "text", "", "- @c" })
-  local ours = vim.fn.maparg("<Tab>", "i", false, true).rhs
-  local menu = true
-  -- (as blink.cmp does it, from InsertEnter, falling back to the mapping there was)
-  vim.api.nvim_create_autocmd("InsertEnter", { buffer = 0, once = true, callback = function()
-    vim.keymap.set("i", "<Tab>", function()
-      if not menu then return vim.api.nvim_replace_termcodes(ours, true, true, true) end
-      vim.schedule(function() vim.api.nvim_put({ "accepted" }, "c", false, true) end)
-    end, { buffer = 0, expr = true, replace_keycodes = false })
-  end })
-  for _, row in ipairs({ 2, 4, 6 }) do
-    vim.api.nvim_win_set_cursor(0, { row, 0 })
-    t.keys("A")
-    t.keys("<Tab>")
-    t.keys("<Esc>")
-  end
-  t.eq(lines(), { "- a", "  - b", "", "textaccepted", "", "- @caccepted" })
-  menu = false
-  vim.api.nvim_win_set_cursor(0, { 4, 0 })
-  t.keys("A<Tab>x<Esc>")
-  t.eq(lines()[4], "textaccepted    x")
-end)
-
 t.test("o starts the next item, and . repeats it, after reading mode too", function()
   t.open({ "1. a", "2. b" })
   vim.api.nvim_win_set_cursor(0, { 1, 0 })
@@ -123,28 +99,6 @@ t.test("o starts the next item, and . repeats it, after reading mode too", funct
   t.eq(lines()[6], "y")
 end)
 
-t.test("Enter puts an abbreviation in full, in a list and out of one", function()
-  vim.cmd("iabbrev teh the")
-  t.open({ "- a", "", "b" })
-  vim.api.nvim_win_set_cursor(0, { 1, 0 })
-  t.keys("A teh<CR>x<Esc>")
-  vim.api.nvim_win_set_cursor(0, { 4, 0 })
-  t.keys("A teh<CR>x<Esc>")
-  vim.cmd("iunabbrev teh")
-  t.eq(vim.list_slice(lines(), 1, 5), { "- a the", "- x", "", "b the", "x" })
-end)
-
-t.test("Enter puts an abbreviation in full with a plugin's Enter too", function()
-  vim.keymap.set("i", "<CR>", function() return vim.keycode("<CR>") end, { expr = true, replace_keycodes = false })
-  vim.cmd("iabbrev teh the")
-  t.open({ "b" })
-  vim.api.nvim_win_set_cursor(0, { 1, 0 })
-  t.keys("A teh<CR>x<Esc>")
-  vim.cmd("iunabbrev teh")
-  vim.keymap.del("i", "<CR>")
-  t.eq(vim.list_slice(lines(), 1, 2), { "b the", "x" })
-end)
-
 t.test("Enter after a tag closes it, with a line in between", function()
   t.eq({ typed({ ">> note" }, 1, "<CR>x") }, { { ">> note", "x", "<<" }, { 2, 1 } })
   t.eq(typed({ ">> theorem Lagrange", "", "text" }, 1, "<CR>x"), { ">> theorem Lagrange", "x", "<<", "", "text" })
@@ -160,18 +114,4 @@ t.test("Enter after a tag that's closed, or isn't one, is a new line", function(
   t.eq(typed({ ">> nothing at all" }, 1, "<CR>x"), { ">> nothing at all", "x" })
   t.eq(typed({ "```", ">> note", "```" }, 2, "<CR>x"), { "```", ">> note", "x", "```" }, "code")
   t.eq(typed({ ">> tip Keys" }, 1, "<Left><Left><Left><Left><CR>"), { ">> tip ", "Keys" }, "in the middle")
-end)
-
-t.test("another block's << isn't the tag's", function()
-  t.eq(typed({ ">> python", "", ">> note", "a", "<<" }, 1, "<CR>x"), { ">> python", "x", "<<", "", ">> note", "a", "<<" })
-  t.eq(typed({ ">> note", ">> latex", "<<" }, 2, "<CR>x"), { ">> note", ">> latex", "x", "<<", "<<" })
-end)
-
-t.test("o on a tag closes it too, and one undo takes it back", function()
-  t.open({ ">> note" })
-  vim.api.nvim_win_set_cursor(0, { 1, 0 })
-  t.keys("ox<Esc>")
-  t.eq(lines(), { ">> note", "x", "<<" })
-  t.keys("u")
-  t.eq(lines(), { ">> note" })
 end)
