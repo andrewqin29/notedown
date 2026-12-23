@@ -3,7 +3,7 @@
 --   latex    formulas, with pdflatex
 --   inline   math in a line of text, also with pdflatex, one row tall
 --   tikz     drawings, with pdflatex and TikZ
---   mermaid  diagrams, with mermaid-cli (mmdc) and the settings in assets/mermaid/
+--   mermaid  diagrams, with mermaid-cli (mmdc) and the settings in mermaid/
 --   heading  # and ## headings, with ImageMagick, since a terminal has only one text size.
 --            Bold, in the terminal's font.
 --   banner   >> title blocks: larger, centered, with their subtitles and box
@@ -42,7 +42,7 @@ local BASELINE, UNDERLINE = 1.02, 1.12
 local KEEP_DENSITY = { "-set", "units", "PixelsPerCentimeter" }
 
 -- Settings for mermaid's style, and for the browser it uses.
-local MERMAID = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":h:h:h:h") .. "/assets/mermaid/"
+local MERMAID = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/mermaid/"
 
 -- Programs ---------------------------------------------------------------
 
