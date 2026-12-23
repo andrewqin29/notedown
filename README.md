@@ -164,7 +164,8 @@ typed).
 
 The least `:setwidth` takes is 96. `:setwidth 0` goes back to filling the window; the breadcrumb shows the
 text's width. `:read` is in the note's own window, so a file tree or a split beside it stays
-and can be used; `Esc` in the note leaves it. In a note `:help` on its own is notedown's; `:help topic` is still
+and can be used; `Esc` in the note leaves it. There the page glides: hold `j` or `k`, or
+use `Ctrl-d`, the mouse wheel, `G`, a search or a link. In a note `:help` on its own is notedown's; `:help topic` is still
 nvim's help.
 
 ## Install

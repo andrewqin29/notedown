@@ -16,7 +16,9 @@ local EDIT_KEYS = { "i", "I", "a", "A", "o", "O", "s", "S", "c", "C", "x", "X", 
   "p", "P", "r", "R", "J", "u", "U", ".", "<C-r>", "<C-a>", "<C-x>", "<", ">", "=" }
 
 -- The window's options while reading.
-local OPTIONS = { signcolumn = "no", foldcolumn = "0", cursorline = false }
+local OPTIONS = { signcolumn = "no", foldcolumn = "0", cursorline = false,
+  -- (scroll.lua keeps the margin)
+  scrolloff = 0, smoothscroll = true }
 
 -- While reading: { win, buf, raw, modifiable (the note's own), options (the window's own), statusline, showtabline }.
 local state
@@ -27,7 +29,8 @@ local left = {}
 
 local function set_options(win, options)
   for name, value in pairs(options) do
-    vim.api.nvim_set_option_value(name, value, { win = win })
+    -- (these are nvim's too: only the window's)
+    vim.api.nvim_set_option_value(name, value, name == "scrolloff" and { scope = "local", win = win } or { win = win })
   end
 end
 
@@ -38,6 +41,7 @@ local function release(s)
   for _, key in ipairs(EDIT_KEYS) do pcall(vim.keymap.del, { "n", "x" }, key, { buffer = s.buf }) end
   require("notedown.lists").attach(s.buf) -- (its o)
   pcall(vim.keymap.del, "n", "<Esc>", { buffer = s.buf })
+  require("notedown.scroll").detach()
   local render = require("notedown.render")
   render.everywhere(s.buf, false)
   render.raw(s.buf, false)
@@ -85,6 +89,7 @@ local function take(raw)
     exit()
   end, { buffer = buf, desc = "Leave reading mode" })
   set_options(state.win, OPTIONS)
+  require("notedown.scroll").attach(state.win, buf, state.margin)
   look(raw)
 end
 
@@ -127,7 +132,10 @@ local function enter(raw)
   end
   local options = {}
   for name in pairs(OPTIONS) do options[name] = vim.wo[win][name] end
-  state = { win = win, buf = buf, options = left[buf] or options, statusline = vim.o.statusline, showtabline = vim.o.showtabline }
+  -- (-1 when it goes by nvim's)
+  options.scrolloff = vim.api.nvim_get_option_value("scrolloff", { scope = "local", win = win })
+  state = { win = win, buf = buf, options = left[buf] or options, statusline = vim.o.statusline, showtabline = vim.o.showtabline,
+    margin = options.scrolloff >= 0 and options.scrolloff or vim.go.scrolloff }
   left[buf] = nil
   pcall(function() require("lualine").hide({ place = { "statusline" }, unhide = false }) end)
   vim.o.showtabline = 0

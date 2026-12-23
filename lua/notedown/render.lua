@@ -496,6 +496,11 @@ function M.everywhere(buf, on)
   M.request(buf)
 end
 
+-- The cursor was put where it is: gj and gk aren't to go on from there (step_over).
+function M.stepped(buf)
+  if buffers[buf] then buffers[buf].step = nil end
+end
+
 -- Whether the cursor's line is rendered too: in reading mode, or while its
 -- line is held or folded.
 function M.renders_cursor(buf)
