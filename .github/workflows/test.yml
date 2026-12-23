@@ -1,0 +1,45 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Neovim ${{ matrix.neovim }}, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    # Nightly may break for reasons of its own, so it doesn't fail the workflow.
+    continue-on-error: ${{ matrix.neovim == 'nightly' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        neovim: [v0.11.0, stable, nightly]
+        include:
+          - os: macos-latest
+            neovim: stable
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Neovim
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          build=nvim-${{ runner.os == 'macOS' && 'macos-arm64' || 'linux-x86_64' }}
+          gh release download ${{ matrix.neovim }} -R neovim/neovim -p "$build.tar.gz" -D "$RUNNER_TEMP"
+          tar xzf "$RUNNER_TEMP/$build.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$build/bin" >> "$GITHUB_PATH"
+
+      - run: nvim --version
+
+      - name: Run the tests
+        run: nvim --headless --clean -u tests/run.lua
