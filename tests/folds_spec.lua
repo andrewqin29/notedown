@@ -172,3 +172,26 @@ t.test("other files keep nvim's fold settings", function()
   t.eq(vim.wo.foldmethod, "indent")
   vim.o.foldmethod = "manual"
 end)
+
+t.test("a note a session brings back has its folds as they were, and as notes show them", function()
+  local note = { ">> proof", "a", "<<", "", ">> proof", "b", "<<", ">> sh", "x", "<<", ">> output" }
+  for i = 1, 20 do note[#note + 1] = "line " .. i end
+  vim.list_extend(note, { "<<", "text" })
+  t.open(note)
+  t.eq(vim.fn.foldclosed(11), 11, "a long output")
+  for _, line in ipairs({ 11, 2 }) do
+    vim.api.nvim_win_set_cursor(0, { line, 0 })
+    t.keys("<CR>")
+  end
+  local function closed() return { vim.fn.foldclosed(1), vim.fn.foldclosed(5), vim.fn.foldclosed(11) } end
+  t.eq(closed(), { 1, -1, -1 })
+  local before, options, session = t.body(), vim.o.sessionoptions, vim.fn.tempname()
+  vim.o.sessionoptions = "buffers,folds"
+  vim.cmd("mksession " .. session)
+  vim.cmd("silent only | enew | silent %bwipeout!")
+  vim.cmd("silent source " .. session)
+  t.settle()
+  t.eq({ closed(), vim.wo.foldtext }, { { 1, -1, -1 }, "" })
+  t.eq(t.body(), before)
+  vim.o.sessionoptions = options
+end)

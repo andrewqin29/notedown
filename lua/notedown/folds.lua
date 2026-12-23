@@ -22,11 +22,6 @@ local EXPR = "v:lua.require'notedown.folds'.level()"
 -- list, M.list's folds; closed, the closed ones in the window drawn last, { first, last } rows, those inside others left out.
 local buffers = {}
 
-function M.level()
-  local state = buffers[vim.api.nvim_get_current_buf()]
-  return state and state.levels[vim.v.lnum] or "0"
-end
-
 -- The note's folds, { first, last, count, proof } rows from 0, outer ones first.
 function M.list(buf)
   local list = {}
@@ -55,6 +50,19 @@ local function levels(list, count)
   return out
 end
 
+function M.level()
+  local buf = vim.api.nvim_get_current_buf()
+  local state = buffers[buf]
+  if not state then return "0" end
+  -- (asked before the note is drawn: by a session, which then closes the folds that were)
+  if not state.tick then
+    state.tick, state.list = vim.api.nvim_buf_get_changedtick(buf), M.list(buf)
+    state.levels = levels(state.list, vim.api.nvim_buf_line_count(buf))
+    state.restored = vim.g.SessionLoad == 1
+  end
+  return state.levels[vim.v.lnum] or "0"
+end
+
 -- Rows were added or removed: the levels after them move along.
 local function moved(state, row, col, old, new)
   local at = col > 0 and row + 2 or row + 1
@@ -81,11 +89,12 @@ local function set_options(win)
   if wo.foldexpr ~= EXPR then
     local_option(win, "foldexpr", EXPR)
     local_option(win, "foldmethod", "expr")
-    local_option(win, "foldtext", "") -- (the line itself)
     local_option(win, "foldlevel", 99)
     local_option(win, "foldenable", true) -- (off in some configs)
     local_option(win, "foldminlines", 0)
   end
+  -- The line itself. (On its own: a session, as :restart's, brings back the others and not this.)
+  if wo.foldtext ~= "" then local_option(win, "foldtext", "") end
   -- (no dots after the line, and no background of its own)
   for name, value in pairs({ fillchars = "fold: ", winhighlight = "Folded:NotedownFolded" }) do
     if not wo[name]:find(value, 1, true) then
@@ -159,15 +168,16 @@ function M.update(buf, win)
       vim.api.nvim_win_call(w, function() look_again(before, state.levels) end)
     end
   end
-  -- A window's first look at the note: long outputs are folded.
+  -- A window's first look at the note: long outputs are folded, unless a session has its folds.
   for _, w in ipairs(vim.fn.win_findbuf(buf)) do
     if vim.w[w].notedown_folded ~= buf and vim.wo[w].foldmethod == "expr" then
       vim.w[w].notedown_folded = buf
       for _, fold in ipairs(state.list) do
-        if fold.output and fold.count > M.LONG then M.close_in(w, fold.first, true) end
+        if fold.output and fold.count > M.LONG and not state.restored then M.close_in(w, fold.first, true) end
       end
     end
   end
+  state.restored = nil
   state.closed = read_closed(win, state)
 end
 
