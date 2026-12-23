@@ -46,6 +46,7 @@ local SECTIONS = {
     { ":read", "reading mode: Esc leaves" },
     { ":raw", "the note as typed, nothing rendered; :raw again goes back" },
     { ":live", "the note as typed with a live preview beside or below it; :live again closes it" },
+    { ":live flip", "swap the two" },
     { ":setwidth 100", "text 100 columns wide (96 at least), centered; 0 fills the window" },
     { ":theme  :theme winter", "(or :themes) colors for notes: j/k to look, Enter keeps, Esc goes back" },
     { ":export", "saves the note as a PDF: type where, pick its colors" },

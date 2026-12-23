@@ -46,6 +46,23 @@ t.test("the preview is beside a wide window and below a tall one", function()
   t.ok(not beside(), "tall")
 end)
 
+t.test(":live flip swaps the windows", function()
+  local _, editor, _, preview = open(nil, 200, 40)
+  local function before(axis) return vim.fn.win_screenpos(preview)[axis] < vim.fn.win_screenpos(editor)[axis] end
+  t.keys("60Gzz:live flip<CR>")
+  t.wait(300)
+  t.ok(before(2), "the preview is on the left")
+  t.eq(vim.api.nvim_get_current_win(), editor)
+  t.ok(math.abs(vim.api.nvim_win_get_width(editor) - vim.api.nvim_win_get_width(preview)) <= 1, "the same size")
+  t.ok(math.abs(vim.fn.screenpos(preview, 60, 1).row - vim.fn.screenpos(editor, 60, 1).row) <= 1, "the same place")
+  vim.o.columns, vim.o.lines = 80, 60
+  t.settle()
+  t.ok(before(1), "the preview is above")
+  t.keys(":live flip<CR>")
+  t.settle()
+  t.ok(not before(1), "and below again")
+end)
+
 t.test("both windows show the same place, whichever moves", function()
   local _, editor, _, preview = open()
   local function row(win, line) return vim.fn.screenpos(win, line, 1).row end

@@ -73,6 +73,8 @@ local function lowercase()
   if width then command = vim.trim("Setwidth " .. width) end
   local theme = line:match("^themes?$") and "" or line:match("^themes?%s+(%S*)%s*$")
   if theme then command = vim.trim("Theme " .. theme) end
+  local live = line:match("^live%s+(%S*)%s*$")
+  if live then command = vim.trim("Live " .. live) end
   if command and (vim.bo.filetype == "notedown" or require("notedown.reading").active()) then
     return "<C-u>" .. command .. "<CR>"
   end

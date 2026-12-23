@@ -5,7 +5,7 @@
 -- its own: a copy of the note, which we update after each change.
 --
 -- The windows are beside each other if the note's window was clearly wider than tall, and
--- otherwise one above the other.
+-- otherwise one above the other. :live flip swaps them.
 --
 -- Both show the same place: the line with the cursor is at the same height in each. The
 -- current window leads, and the other follows.
@@ -34,6 +34,9 @@ local WIDE, SLACK = 1.2, 1.1
 --                   row `row`, and which part of the note was in the editor then
 --   glide           the timer of the preview's scrolling, and `target`, the view it ends at
 local state
+
+-- Whether the preview is before the note: on the left, or above. Kept until Neovim closes.
+local flipped = false
 
 local function valid(win, buf) return vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == buf end
 
@@ -247,6 +250,12 @@ local function wide(columns, rows, before)
   return shape > (before and WIDE / SLACK or WIDE * SLACK)
 end
 
+-- The side of the editor that the preview is on.
+local function side(beside)
+  if beside then return flipped and "left" or "right" end
+  return flipped and "above" or "below"
+end
+
 -- Moves the preview if the shape of the space has changed. Makes both windows the same
 -- size then, or if `even`.
 local function arrange(even)
@@ -258,7 +267,7 @@ local function arrange(even)
   local beside = wide(columns, rows, s.beside)
   if beside ~= s.beside then
     s.beside = beside
-    vim.api.nvim_win_set_config(s.preview, { split = beside and "right" or "below", win = s.editor })
+    vim.api.nvim_win_set_config(s.preview, { split = side(beside), win = s.editor })
   elseif not even then
     return
   end
@@ -344,7 +353,7 @@ function M.open(editor)
 
   local info = vim.fn.getwininfo(editor)[1]
   s.beside = wide(info.width, info.height)
-  s.preview = vim.api.nvim_open_win(s.copy, false, { split = s.beside and "right" or "below", win = editor })
+  s.preview = vim.api.nvim_open_win(s.copy, false, { split = side(s.beside), win = editor })
   s.options = {}
   for name in pairs(require("notedown.reading").OPTIONS) do
     s.options[name] = vim.api.nvim_get_option_value(name, { scope = "local", win = s.preview })
@@ -417,6 +426,17 @@ function M.toggle()
   M.open(win)
 end
 
+-- Swaps the two windows. If there's no preview in this tab, opens one the other way around.
+function M.flip()
+  flipped = not flipped
+  local s = state
+  if not s or vim.api.nvim_win_get_tabpage(s.editor) ~= vim.api.nvim_get_current_tabpage() then return M.toggle() end
+  stop_gliding()
+  vim.api.nvim_win_set_config(s.preview, { split = side(s.beside), win = s.editor })
+  arrange(true)
+  follow(false)
+end
+
 -- Goes to the editor if this is the preview. For commands that need the note itself.
 function M.to_editor()
   if state and vim.api.nvim_get_current_win() == state.preview and vim.api.nvim_win_is_valid(state.editor) then
@@ -425,7 +445,15 @@ function M.to_editor()
 end
 
 function M.setup()
-  vim.api.nvim_create_user_command("Live", M.toggle, { desc = "Toggle a live preview beside the note" })
+  vim.api.nvim_create_user_command("Live", function(args)
+    if args.args == "" then return M.toggle() end
+    if args.args == "flip" then return M.flip() end
+    vim.notify("It's :live or :live flip", vim.log.levels.WARN)
+  end, {
+    nargs = "?",
+    complete = function() return { "flip" } end,
+    desc = "Toggle a live preview beside the note, or flip the two",
+  })
 end
 
 return M
