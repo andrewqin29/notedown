@@ -51,8 +51,10 @@ M.epoch = 0
 function M.swapped() end
 local count, clock, sent_bytes = 0, 0, 0
 
--- A PNG's width and height in pixels, and its density (72 if it has none).
-local function read_png(path)
+-- A PNG's width and height in pixels, and its density per inch (72 if it has none).
+-- `ours` is whether convert.lua made it: it writes the density per inch, but labels it
+-- per cm.
+local function read_png(path, ours)
   local file = io.open(path, "rb")
   if not file then return nil end
   local data = file:read(4096)
@@ -68,21 +70,24 @@ local function read_png(path)
   if at and at < pixels and at + 12 <= #data then
     local per_unit = number(at + 4)
     local metres = data:byte(at + 12) == 1
-    if per_unit > 0 then density = metres and per_unit / 100 or per_unit end
+    if not ours then
+      -- Without a unit, it's only the shape of the pixels.
+      if metres and per_unit > 0 then density = per_unit * 0.0254 end
+    elseif per_unit > 0 then
+      density = metres and per_unit / 100 or per_unit
+    end
   end
   return number(17), number(21), density
 end
 
--- Sets the image's size on the screen from its pixels and density. We always read the
--- density as per inch, because that's how convert.lua writes it, even though it's
--- labeled per cm.
+-- Sets the image's size on the screen from its pixels and density.
 local function scale(image)
   local by = 96 / image.density * terminal.cell().scale
   image.width, image.height = image.pixels[1] * by, image.pixels[2] * by
 end
 
 local function measure(image)
-  local width, height, density = read_png(image.file)
+  local width, height, density = read_png(image.file, vim.fs.dirname(image.file) == cache.DIR)
   if not width then
     image.state = "failed"
     return
