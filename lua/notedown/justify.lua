@@ -189,11 +189,12 @@ end
 -- blocks (scan, blocks.lua). A line in a >> note block starts after its bars on every
 -- screen line, and its added spaces are on the block's tint.
 function M.marks(buf, scan, add)
-  local win = require("notedown.window")(buf)
+  local win = require("notedown.window").of(buf)
   if not win or not vim.wo[win].wrap or not vim.wo[win].linebreak then return end
-  local info = vim.fn.getwininfo(win)[1]
-  local width = info.width - info.textoff
-  if width < 20 then return end
+  -- In windows of other widths the lines break elsewhere, and the spaces would be in the
+  -- middle of them: then none are added. (One column more is too little for another word.)
+  local width, widest = require("notedown.window").columns(buf)
+  if width < 20 or widest > width + 1 then return end
 
   for i, line in ipairs(scan.lines) do
     local row = i - 1

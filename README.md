@@ -163,7 +163,8 @@ typed).
 | `:Notedown`      | toggle rendering                      |
 
 The least `:setwidth` takes is 96. `:setwidth 0` goes back to filling the window; the breadcrumb shows the
-text's width. In a note `:help` on its own is notedown's; `:help topic` is still
+text's width. `:read` is in the note's own window, so a file tree or a split beside it stays
+and can be used; `Esc` in the note leaves it. In a note `:help` on its own is notedown's; `:help topic` is still
 nvim's help.
 
 ## Install
@@ -177,7 +178,6 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
   dependencies = {
     "nvim-treesitter/nvim-treesitter",
     "nvim-tree/nvim-web-devicons",
-    "folke/snacks.nvim",
   },
 }
 ```
@@ -199,7 +199,6 @@ highlight groups (`lua/notedown/highlights.lua`) that a colorscheme can set.
 - `:export`: Google Chrome or Chromium, and `pdftocairo` (poppler).
 - Videos: `ffmpeg`, on Linux or macOS.
 - Completion: [blink.cmp](https://github.com/saghen/blink.cmp) (optional).
-- Reading mode: [snacks.nvim](https://github.com/folke/snacks.nvim).
 
 `:checkhealth notedown` says what's missing.
 

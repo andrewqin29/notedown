@@ -41,18 +41,12 @@ function M.find(buf, scan, columns, again)
   if next(formulas) == nil or columns < 20 or not terminal.supported(again) then return groups, rows end
 
   local _, in_table = require("notedown.tables").find(scan)
-  -- (in the narrowest window it's in, which images are placed for)
-  local narrowest = columns
-  for _, win in ipairs(vim.fn.win_findbuf(buf)) do
-    local info = vim.fn.getwininfo(win)[1]
-    narrowest = math.min(narrowest, info.width - info.textoff)
-  end
   local function wraps(row)
     local line = scan.lines[row + 1]
     if not formulas[row] or other[row] or in_table[row] or scan.box[row] or line:find("^%s*[#>]") then return false end
     -- (a list is moved in, and what's hidden still counts when nvim wraps the line,
     -- beside what shows in its place)
-    return vim.api.nvim_strwidth(line) + 4 >= narrowest - (scan.indent[row] or 0)
+    return vim.api.nvim_strwidth(line) + 4 >= columns - (scan.indent[row] or 0)
   end
   local row = 0
   while row < #scan.lines do

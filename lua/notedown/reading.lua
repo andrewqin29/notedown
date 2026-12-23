@@ -1,25 +1,35 @@
--- Reading mode (:Read, or :read with nothing after it): the note
--- in a window WIDTH of the screen wide (0: all of it) on a plain black
--- backdrop, without line numbers, everything rendered even under the cursor,
--- read-only, and a minimal status line (the note's name and how far through it
--- you are). Moving around works as usual; Esc or :Read again goes back.
+-- Reading mode (:Read, or :read with nothing after it): the note's window with everything
+-- rendered even under the cursor, read-only, and a minimal status line (the note's name and
+-- how far through it you are). Line numbers stay as they are. Moving around works as usual;
+-- Esc or :Read again goes back.
 --
 -- Raw reading mode (:Raw, or :raw) is the same, with nothing rendered: the
 -- note's text as typed, images hidden. :Read and :Raw switch between the two.
 --
--- The column is snacks.nvim's zen window. Closing it any way (:q, or moving to
--- another window) leaves reading mode too.
+-- It's the note's own window, not one over the others: a file tree, a list of diagnostics
+-- or any other split stays, can be used, opened and closed, and doesn't end it.
 
 local M = {}
-
--- snacks reads a width up to 1 as a share of the screen, and 0 as all of it.
-M.WIDTH, M.MIN = 0, 60
 
 -- Keys that would change the text, made to do nothing while reading.
 local EDIT_KEYS = { "i", "I", "a", "A", "o", "O", "s", "S", "c", "C", "x", "X", "d", "D",
   "p", "P", "r", "R", "J", "u", "U", ".", "<C-r>", "<C-a>", "<C-x>", "<", ">", "=" }
 
-local state -- { buf, zen, below, modifiable, statusline, raw } while reading; below is the window under it
+-- The window's options while reading.
+local OPTIONS = { signcolumn = "no", foldcolumn = "0", cursorline = false }
+
+-- While reading: { win, buf, raw, modifiable (the note's own), options (the window's own), statusline, showtabline }.
+local state
+
+-- The notes read in their window that it has left: nvim gives a note the options it had in
+-- a window when it comes back, so then they're put right. By buffer, as state.options.
+local left = {}
+
+local function set_options(win, options)
+  for name, value in pairs(options) do
+    vim.api.nvim_set_option_value(name, value, { win = win })
+  end
+end
 
 -- Make the note as it was.
 local function release(s)
@@ -38,18 +48,27 @@ local function exit()
   local s = state
   state = nil
   release(s)
-  vim.o.statusline = s.statusline
+  if vim.api.nvim_win_is_valid(s.win) then set_options(s.win, s.options) end
+  vim.o.statusline, vim.o.showtabline = s.statusline, s.showtabline
   pcall(function() require("lualine").hide({ unhide = true }) end)
-  if s.zen:valid() then s.zen:close() end
 end
 
--- Rendered, or raw, and the status line saying which.
+-- The status line: about the note, whichever window you're in, unless each has its own.
+function M.statusline()
+  local win = vim.g.statusline_winid
+  if not state or not vim.api.nvim_win_is_valid(state.win) or vim.o.laststatus ~= 3 and win ~= state.win then return "  %t" end
+  local name = vim.fs.basename(vim.api.nvim_buf_get_name(state.buf)):gsub("%%", "%%%%")
+  local through = math.floor(100 * vim.fn.line(".", state.win) / vim.fn.line("$", state.win))
+  return ("%%#Comment#  %s%s%%=%d%%%%  "):format(name, state.raw and "  ·  raw" or "", through)
+end
+
+-- Rendered, or raw.
 local function look(raw)
   state.raw = raw
   local render = require("notedown.render")
   render.everywhere(state.buf, not raw)
   render.raw(state.buf, raw)
-  vim.o.statusline = "%#Comment#  %t" .. (raw and "  ·  raw" or "") .. "%=%p%%  "
+  vim.cmd("redrawstatus")
 end
 
 -- Read the note in state: read-only, and Esc leaves reading mode (clearing
@@ -65,72 +84,63 @@ local function take(raw)
     vim.cmd("nohlsearch")
     exit()
   end, { buffer = buf, desc = "Leave reading mode" })
+  set_options(state.win, OPTIONS)
   look(raw)
 end
 
 -- Another file came into the window, by a link or Ctrl-o: read it, if it's a
 -- note, else leave reading mode for it.
 local function switched()
-  if not state or not state.zen or vim.api.nvim_get_current_win() ~= state.zen.win then return end
-  local buf = vim.api.nvim_get_current_buf()
+  local win = vim.api.nvim_get_current_win()
+  local buf = vim.api.nvim_win_get_buf(win)
+  if not state or win ~= state.win then
+    if left[buf] and vim.bo[buf].filetype == "notedown" then
+      set_options(win, left[buf])
+      left[buf] = nil
+    end
+    return
+  end
   if buf == state.buf then return end
   release(state)
-  -- (the window below has it too: it's where leaving goes, with the cursor)
-  if vim.api.nvim_win_is_valid(state.below) then vim.api.nvim_win_set_buf(state.below, buf) end
+  left[state.buf] = state.options
   state.buf = buf
   if vim.bo[buf].filetype == "notedown" then
     take(state.raw)
   else
     state.modifiable = vim.bo[buf].modifiable
-    vim.schedule(exit)
+    exit()
   end
 end
 
+-- A window split off the one being read has its options: give it the note's own.
+local function split()
+  local win = vim.api.nvim_get_current_win()
+  if state and win ~= state.win and vim.api.nvim_win_get_buf(win) == state.buf then set_options(win, state.options) end
+end
+
 local function enter(raw)
-  local buf = vim.api.nvim_get_current_buf()
+  local win = vim.api.nvim_get_current_win()
+  local buf = vim.api.nvim_win_get_buf(win)
   if vim.bo[buf].filetype ~= "notedown" then
     vim.notify("Reading mode is for notes (.nd)", vim.log.levels.WARN)
     return
   end
-
-  state = { buf = buf, below = vim.api.nvim_get_current_win(), statusline = vim.o.statusline }
-  local zen = Snacks.zen({
-    toggles = {},
-    show = { statusline = true, tabline = false },
-    win = {
-      -- Given as a function: snacks shows a "zoom" label in the top right of a
-      -- window whose width is literally 0 (full width), but not of one whose
-      -- width comes from a function, even one giving 0. The width set with
-      -- :setwidth (width.lua) wins.
-      width = function()
-        local set = require("notedown.width").width
-        return set > 0 and set or M.WIDTH
-      end,
-      min_width = M.MIN,
-      backdrop = { blend = 0, transparent = false, bg = require("notedown.themes").backdrop() },
-      wo = { number = false, relativenumber = false, signcolumn = "no",
-        foldcolumn = "0", statuscolumn = "", cursorline = false },
-    },
-    on_close = function() vim.schedule(exit) end,
-  })
-  if not zen then
-    state = nil
-    return
-  end
-  state.zen = zen
-
-  -- The breadcrumb stays at the top (floating windows don't get it otherwise).
-  vim.w[zen.win].notedown_reading = true
-  require("notedown.breadcrumb").update(zen.win)
-
+  local options = {}
+  for name in pairs(OPTIONS) do options[name] = vim.wo[win][name] end
+  state = { win = win, buf = buf, options = left[buf] or options, statusline = vim.o.statusline, showtabline = vim.o.showtabline }
+  left[buf] = nil
   pcall(function() require("lualine").hide({ place = { "statusline" }, unhide = false }) end)
+  vim.o.showtabline = 0
+  vim.o.statusline = "%!v:lua.require'notedown.reading'.statusline()"
   take(raw)
 end
 
 -- Reading mode, or with raw raw reading mode: on, off, or switched to the
--- other.
+-- other. From another note's window, it moves there.
 function M.toggle(raw)
   raw = raw or false
+  local win = vim.api.nvim_get_current_win()
+  if state and win ~= state.win and vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "notedown" then exit() end
   if not state then
     enter(raw)
   elseif state.raw == raw then
@@ -143,9 +153,14 @@ end
 function M.active() return state ~= nil end
 
 function M.setup()
-  vim.api.nvim_create_autocmd("BufWinEnter", {
-    group = vim.api.nvim_create_augroup("notedown.reading", { clear = true }),
-    callback = switched,
+  local group = vim.api.nvim_create_augroup("notedown.reading", { clear = true })
+  vim.api.nvim_create_autocmd("BufWinEnter", { group = group, callback = switched })
+  vim.api.nvim_create_autocmd("WinNew", { group = group, callback = split })
+  vim.api.nvim_create_autocmd("WinClosed", {
+    group = group,
+    callback = function(event)
+      if state and tonumber(event.match) == state.win then exit() end
+    end,
   })
   vim.api.nvim_create_user_command("Read", function() M.toggle(false) end, { desc = "Toggle reading mode" })
   vim.api.nvim_create_user_command("Raw", function() M.toggle(true) end,

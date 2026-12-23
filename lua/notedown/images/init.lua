@@ -65,11 +65,10 @@ local buffers = {}
 local generation = 0
 
 -- Room for the buffer's images, in the windows showing it: the text columns of
--- the one it's measured for (window.lua), the smallest width and height, and
+-- the narrowest (window.lua), the smallest width and height, and
 -- the narrowest that wraps its lines.
-local function room(buf, win)
-  local info = vim.fn.getwininfo(win)[1]
-  local size = { columns = info.width - info.textoff, width = vim.o.columns, height = vim.o.lines, wrap = math.huge }
+local function room(buf)
+  local size = { columns = require("notedown.window").columns(buf), width = vim.o.columns, height = vim.o.lines, wrap = math.huge }
   for _, w in ipairs(vim.fn.win_findbuf(buf)) do
     local i = vim.fn.getwininfo(w)[1]
     size.width = math.min(size.width, i.width)
@@ -285,7 +284,7 @@ function M.draw(buf, win)
   local items = require("notedown.render").shows(buf) and find.items(buf) or {}
   local scan = blocks.scan(buf)
   local tick = vim.api.nvim_buf_get_changedtick(buf)
-  local size = room(buf, win)
+  local size = room(buf)
   local window = table.concat({ size.columns, size.width, size.height, size.wrap, generation }, " ")
   local first, last = typed_rows(buf)
   local is_near = M.near(buf)

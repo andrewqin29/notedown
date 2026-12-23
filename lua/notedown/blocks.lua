@@ -683,17 +683,23 @@ function M.marks(buf, scan, add, pictures)
         -- (and at its column, as a title's image hides what's before it)
         add(block.first, 0, true, { virt_text = { { BAR .. " ", hl } }, virt_text_win_col = block.at })
       end
+      -- (Not while a theorem's title shows as an image, but for a folded one's: nvim would
+      -- count the text when it wraps the line, and in a window wider than the image the
+      -- number would be there twice.)
+      local as_text = kind.theorem and function(closed_at)
+        return closed_at(block.first) ~= nil or not require("notedown.images").shown_at(buf, block.first)
+      end or nil
       add(block.first, start == 0 and 2 or start, true, {
         end_col = #lines[block.first + 1],
         conceal = "",
         virt_text = title,
         virt_text_pos = "inline",
-      })
+      }, nil, as_text)
       if block.number then
         add(block.first, 0, true, {
           virt_text = { { "(" .. block.number .. ") ", hl } },
           virt_text_pos = "right_align",
-        })
+        }, nil, as_text)
       end
 
       -- Every line in between: a bar pushes the text over, and a second bar

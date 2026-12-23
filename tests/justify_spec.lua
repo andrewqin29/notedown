@@ -39,8 +39,7 @@ end)
 
 t.test("a narrower window: lines reach its width instead", function()
   t.open({ PARAGRAPH })
-  vim.cmd("vsplit")
-  vim.cmd("vertical resize 50")
+  vim.cmd("rightbelow vnew | wincmd p | vertical resize 50")
   t.settle()
   local row = 0
   for _, line in ipairs(t.body()) do

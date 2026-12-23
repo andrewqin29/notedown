@@ -294,16 +294,15 @@ local function draw_marks(buf, win, state)
   end
 
   local tick = vim.api.nvim_buf_get_changedtick(buf)
-  local info = vim.fn.getwininfo(win)[1]
-  local width = info.width - info.textoff
+  local width, widest = require("notedown.window").columns(buf)
   local editing = typing and buf == vim.api.nvim_get_current_buf() and vim.api.nvim_win_get_cursor(win)[1] - 1 or nil
   local typed = state.unfinished
   local finished = typed and not (editing and editing >= typed.first and editing <= typed.last)
   local nearer = require("notedown.pieces").keep(buf, images.near(buf))
-  if tick ~= state.tick or width ~= state.width or finished or nearer then
+  if tick ~= state.tick or width ~= state.width or widest ~= state.widest or finished or nearer then
     vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
     state.marks, state.rows, state.unfinished = marks(buf, state, width, editing)
-    state.tick, state.width, state.shown, state.instead = tick, width, false, nil
+    state.tick, state.width, state.widest, state.shown, state.instead = tick, width, widest, false, nil
   end
 
   -- The typed marks on the cursor's line, or in insert mode its editing zone,
@@ -353,7 +352,7 @@ end
 local function draw(buf)
   local state = buffers[buf]
   if not state or not vim.api.nvim_buf_is_valid(buf) then return end
-  local win = require("notedown.window")(buf)
+  local win = require("notedown.window").of(buf)
   if not win then return end
   folds.update(buf, win)
   local mode = vim.fn.mode(true):sub(1, 1)
@@ -364,6 +363,8 @@ local function draw(buf)
   draw_marks(buf, win, state)
   folds.draw(buf, state.shown == true)
   images.draw(buf, win)
+  -- (some marks aren't there while an image is)
+  if #(state.whens or {}) > 0 then draw_marks(buf, win, state) end
 end
 
 -- Draw the buffer at once.
@@ -531,6 +532,13 @@ function M.setup()
         win = tonumber(win)
         if win and vim.api.nvim_win_is_valid(win) then M.request(vim.api.nvim_win_get_buf(win)) end
       end
+    end,
+  })
+  -- A note in another tab page's window too is drawn for this one's.
+  vim.api.nvim_create_autocmd("TabEnter", {
+    group = group,
+    callback = function()
+      for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do M.request(vim.api.nvim_win_get_buf(win)) end
     end,
   })
   -- A window changing size changes where lines wrap (justify.lua) and how

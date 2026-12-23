@@ -121,11 +121,6 @@ function M.popup(win)
   cursor()
 end
 
--- The color around the column in reading mode.
-function M.backdrop()
-  return M.current ~= DEFAULT and ("#%06x"):format(highlights.page()) or "#000000"
-end
-
 -- Turning them on ----------------------------------------------------------
 
 local settle
