@@ -101,7 +101,7 @@ end)
 
 t.test("an output shows in gray after a line, with a word on how it went", function()
   t.open({ ">> output", "a", "", "b", "<<", "", ">> output exit 1", "c", "<<", "", ">> output", "<<" })
-  t.eq(vim.list_slice(t.body(), 1, 8), { "│ output", "│ a", "│", "│ b", "", "│ ✗ output · exit 1", "│ c", "" })
+  t.eq(vim.list_slice(t.body(), 1, 8), { "│ output · enter to fold", "│ a", "│", "│ b", "", "│ ✗ output · exit 1 · enter to fold", "│ c", "" })
   t.eq(t.body()[9], "│ output · nothing printed")
 end)
 

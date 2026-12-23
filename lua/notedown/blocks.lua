@@ -626,11 +626,13 @@ function M.marks(buf, scan, add, pictures)
       elseif block.last == block.first + 1 then
         label = { { "output · nothing printed", "NotedownOutputLabel" } }
       end
+      -- (one of nothing doesn't fold)
+      local hint = block.last > block.first + 1 and { { " · enter to fold", "NotedownOutputLabel" } } or {}
       for _, folded in ipairs({ false, true }) do
         add(block.first, start, true, {
           end_col = #lines[block.first + 1],
           conceal = "",
-          virt_text = vim.list_extend({ folded and { "▸ ", "NotedownOutputBar" } or bar }, label),
+          virt_text = vim.list_extend(vim.list_extend({ folded and { "▸ ", "NotedownOutputBar" } or bar }, label), folded and {} or hint),
           virt_text_pos = "inline",
         }, nil, function(closed_at)
           local closed = closed_at(block.first)
