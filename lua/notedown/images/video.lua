@@ -1,53 +1,54 @@
--- Playing videos. A video's image starts as its first frame (convert.lua). To
--- play it, ffmpeg writes the frames as fast as they're shown, each to a file
--- that the terminal deletes once it has read it. The terminal keeps two: the
--- one shown and a hidden one, which the next is put in before they swap. So a
--- video can be any length, never flickers, and nvim handles no pixels: its text
--- and marks don't change.
+-- Plays videos. A video starts as an image of its first frame (convert.lua). To play
+-- it, ffmpeg writes each frame to a file when it's due, and the terminal reads and
+-- deletes it. The terminal has two frames, one shown and one hidden. We put the next
+-- frame in the hidden one and then swap them, so videos don't flicker and can be any
+-- length. The note's text and marks don't change.
 --
--- The same ffmpeg plays the sound, so that the two keep time. A video that waits
--- has no ffmpeg: a new one goes on from where it was.
+-- The same ffmpeg plays the sound, which keeps the two in sync. Pausing ends ffmpeg,
+-- and a new one continues from the same time.
 --
--- A video plays while it's on the screen, and waits while it isn't. An image
--- shown in several places is one video.
+-- Videos only play while they're on the screen. A video shown in several places is
+-- played once.
 
 local terminal = require("notedown.images.terminal")
 
 local M = {}
 
--- Frames shown a second, whatever the video has.
+-- Frames per second, for every video.
 M.FPS = 30
--- How often to look for a frame that's due, and to check that a video is still
--- on the screen and its file the same (ms).
+-- How often to check for a new frame, and how often to check that a video is still on
+-- the screen and its file hasn't changed (ms).
 local TICK, CHECK = 8, 500
--- ffmpeg is ended if this many frames wait to be shown, as nvim is busy, and
--- started again when it isn't.
+-- If Neovim is busy and this many frames are waiting, ffmpeg is ended. It's started
+-- again when Neovim is ready.
 local MOST_WAITING = 45
 
--- By image (store.lua): { path, loop, sound, playing, at, shown, started,
--- frames, front, sent, dir, pid, length, delay, watch }. playing is whether it
--- should be, on the screen or not; at, the seconds into the video that ffmpeg
--- began; shown, the number of the frame that is, from there; started, when the
--- first was due; frames, how many the terminal has, of the image sent as sent
--- (its table in store.lua), and front, the one shown; dir, where ffmpeg puts
--- frames, while there is one; length, the video's, and delay, how late the sound
--- is heard, in seconds; watch, by buffer, { visible(), changed() } from
--- images/init.lua.
+-- State by image (store.lua):
+--
+--   path, loop, sound
+--   playing        whether it should play, even if it's off the screen
+--   at             where in the video ffmpeg started (seconds)
+--   shown          the number of the current frame, counted from there
+--   started        when the first frame was due
+--   frames, front  how many frames the terminal has, and which one is shown
+--   sent           the image's `sent` (store.lua) that those belong to
+--   dir, pid       ffmpeg's folder for frames, and its process, while it runs
+--   length, delay  the video's length, and how late its sound is heard (seconds)
+--   watch          by buffer: { visible(), changed(), check_file() } from init.lua
 local players = {}
 local timer
 
--- Play $file from $at seconds: $fps frames a second, of $width by $height, to
--- files in $dir, and with $sound, its sound to the speakers. Tells nvim the
--- process id of the ffmpeg that does, the video's length and the sound's delay.
--- It never outlives nvim, and is ended (leaving $dir/cut) when over $most frames
--- wait.
+-- Plays $file from $at seconds: writes frames of $width by $height to $dir, $fps per
+-- second, and plays the sound if $sound is 1. Prints ffmpeg's process id, the video's
+-- length and the sound's delay. Ends when Neovim does, or if over $most frames are
+-- waiting (it then creates $dir/cut).
 --
--- That ffmpeg only keeps time. Two others decode the picture and the sound for
--- it, new ones each time through a video that repeats. Each time is a number of
--- whole frames, and as much sound, cut or filled with silence: so they stay
--- together. (ffmpeg's own -stream_loop gets the length wrong after -ss.) Where
--- there's nothing to play sound on, it's dropped. Bluetooth headphones are heard
--- late, and PipeWire knows by how much.
+-- That ffmpeg only does the timing. Two others decode the picture and the sound for it,
+-- and are started again each time the video repeats. Each round is a whole number of
+-- frames with exactly as much sound, cut or filled with silence, so they stay in sync.
+-- (ffmpeg's own -stream_loop gets the length wrong after -ss.) If there's nothing to
+-- play sound on, it's skipped. Bluetooth headphones play late, and PipeWire tells us by
+-- how much.
 local PLAY = [[
 trap '' HUP # (the terminal closing: there's still $dir to delete)
 dir=$1 nvim=$2 most=$3 file=$4 at=$5 loop=$6 sound=$7 fps=$8 width=$9
@@ -112,17 +113,17 @@ kill -0 "$nvim" || rm -rf "$dir"
 ]]
 
 local function frame(player, number)
-  -- (the terminal deletes only files with this in their name)
+  -- The terminal only deletes files with this in their name.
   return ("%s/tty-graphics-protocol-%d.rgb"):format(player.dir, number)
 end
 
 local function kill(pid) pcall(vim.uv.kill, pid, "sigkill") end
 
--- End the player's ffmpeg, for start to go on from the frame shown.
+-- Ends ffmpeg, and remembers the time so that start() can continue from there.
 local function halt(player)
   if not player.dir then return end
   if player.pid then kill(player.pid) end
-  -- (moved first, so that nothing is put in it meanwhile)
+  -- Rename it first, so that nothing is added while we delete it.
   local gone = player.dir .. ".gone"
   vim.uv.fs_rename(player.dir, gone)
   vim.fn.delete(gone, "rf")
@@ -144,7 +145,7 @@ local function start(image, player)
       local pid, length, delay = (data or ""):match("(%d+) (%S+) (%S+)")
       if not pid then return end
       if player.dir ~= dir then
-        kill(tonumber(pid)) -- (paused before it had begun)
+        kill(tonumber(pid)) -- paused before ffmpeg had started
       else
         player.pid, player.length, player.delay = tonumber(pid), tonumber(length) or 0, tonumber(delay) or 0
       end
@@ -165,10 +166,10 @@ local function changed(player)
   for _, watch in pairs(player.watch) do watch.changed() end
 end
 
--- Show the frame that's due, or the last that ffmpeg has made, passing over
--- earlier ones: the sound doesn't wait.
+-- Shows the frame that's due, or the latest one ffmpeg has written. Skips older ones,
+-- since the sound doesn't wait.
 local function advance(image, player, now)
-  if not image.sent then return end -- (sent again on the next draw)
+  if not image.sent then return end -- the image is sent again on the next draw
   local due = player.started and math.floor((now - player.started) / 1e9 * M.FPS) + 1 or 1
   if due <= player.shown then return end
   due = math.min(due, player.shown + 2 * MOST_WAITING)
@@ -226,16 +227,16 @@ local function go(image, player)
   if not timer:is_active() then timer:start(0, TICK, vim.schedule_wrap(tick)) end
 end
 
--- Whether videos can play: not over ssh, where the terminal can't read the
--- frames' files, or without ffmpeg.
+-- Whether videos can play. They need ffmpeg, and don't work over ssh, because the
+-- terminal can't read the frames' files.
 function M.can_play()
   return not terminal.remote() and vim.fn.executable("ffmpeg") == 1
 end
 
--- The buffer's videos, each { image, source, visible, changed, check_file }:
--- whether it's on the screen, what to call when it starts or stops, and to look
--- at its file again. Those on the screen play if they should, and those no longer
--- in the buffer are forgotten.
+-- Sets the buffer's videos: { image, source, visible, changed, check_file }. The
+-- functions tell whether it's on the screen, are called when it starts or stops, and
+-- check its file. Plays the visible ones that should play, and forgets those no longer
+-- in the buffer.
 function M.sync(buf, list)
   local present = {}
   for _, video in ipairs(list) do
@@ -244,11 +245,11 @@ function M.sync(buf, list)
     if not player then
       player = { path = source.path, playing = source.auto and M.can_play(), at = 0, shown = 0, watch = {} }
       players[image] = player
-      -- (it was drawn as paused)
+      -- It was drawn as paused.
       if player.playing then video.changed() end
     end
     if player.loop ~= source.loop or player.sound ~= source.sound then
-      halt(player) -- (ffmpeg is told at the start)
+      halt(player) -- ffmpeg gets these when it starts
       player.loop, player.sound = source.loop, source.sound
     end
     local others = present[image]
@@ -269,12 +270,12 @@ function M.sync(buf, list)
   end
 end
 
--- Whether the video plays, for its caption.
+-- Whether the video is playing, for its caption.
 function M.playing(image)
   return players[image] ~= nil and players[image].playing == true
 end
 
--- Play or pause; from the beginning, once it has ended.
+-- Plays or pauses a video. One that has ended starts over.
 function M.toggle(image)
   local player = players[image]
   if not player then return end
@@ -287,7 +288,7 @@ function M.toggle(image)
   changed(player)
 end
 
--- Every video waits (nvim is suspended), or is forgotten (it's closing).
+-- Pauses every video (when Neovim is suspended), or forgets them all (when it closes).
 function M.wait_all()
   for _, player in pairs(players) do halt(player) end
 end

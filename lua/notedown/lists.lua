@@ -1,19 +1,21 @@
--- Writing lists: Enter in an item (and o on it) starts the next one, Tab moves the item a
--- level in and Shift-Tab a level out, with the items under it. Enter in an empty item
--- moves it out, or at the outermost level ends the list. Items are lines with a bullet,
--- a number or a box ("[-] to do"), not those in code or a formula.
+-- Keys for writing lists:
 --
--- And blocks: Enter after a >> tag (and o on it) adds its <<, with a line in between to
--- write on, unless it has one.
+--   Enter, or o    starts the next item
+--   Tab, Shift-Tab moves the item, with those under it, a level in or out
+--   Enter in an empty item moves it out a level, or ends the list
 --
--- Markdown has no levels, only indents: an item is in the one above it if it starts at
--- or after that one's text ("1. " needs three spaces, "- " two). So a change moves the
--- lines after it too when they need it, and numbers that counted on from the one before
--- still do. Others (exercises 3, 7, 12) stay.
+-- Items start with a bullet, a number or a checkbox. Enter after a >> tag also adds its
+-- <<.
 --
--- The keys are nvim's own when they're not for a list, or whatever they were mapped to
--- before (nvim-autopairs' Enter). Snippets have them first. Tab in an item moves it with
--- blink.cmp's popup open too, since that opens at every word; only an @name takes it.
+-- Markdown only has indents, not levels: an item belongs to the one above if it starts
+-- at or past that one's text, which is 3 columns for "1. " and 2 for "- ". So moving an
+-- item can mean moving the lines after it too. Numbers that were counting up are
+-- renumbered, and others (exercises 3, 7, 12) are kept.
+--
+-- Outside lists, the keys do what they did before, including mappings such as
+-- nvim-autopairs'. Snippets go first. In an item, Tab moves it even if blink.cmp's
+-- popup is open, because that opens on every word; only while typing an @name does Tab
+-- go to it.
 
 local M = {}
 
@@ -21,20 +23,20 @@ local BULLET, NUMBER, BOX = "bullet", "number", "box"
 
 local function width(space) return vim.fn.strdisplaywidth(space) end
 
--- The line as an item, nil if it isn't one: { kind, indent, mark, number, delimiter, box,
--- content, start }. indent and content are columns, where it and its text start; box is a
--- box after the bullet with its space; start is the text's byte (from 0).
+-- Parses a line as a list item, or returns nil. Fields: kind, indent and content (the
+-- columns where the item and its text start), mark, number, delimiter, box (a checkbox
+-- after the bullet, with its space) and start (the byte where its text starts, from 0).
 local function parse(line)
   local space, rest = line:match("^(%s*)(.*)$")
   local item = { indent = width(space) }
   if rest:match("^%[[x%-]%]%s") then
     item.kind, item.mark, item.box = BOX, "", rest:sub(1, 4)
-    -- (what's in it goes two in: four would be code to markdown)
+    -- Indent what's under it by 2, since markdown would read 4 as code.
     item.content, item.start = item.indent + 2, #space + 4
     return item
   end
   local bare = rest:gsub("%s", "")
-  if bare:match("^%-%-%-+$") or bare:match("^%*%*%*+$") then return end -- (a line across)
+  if bare:match("^%-%-%-+$") or bare:match("^%*%*%*+$") then return end -- a horizontal line
   local number, delimiter = rest:match("^(%d+)([.)])%s")
   if number and #number < 10 then
     item.kind, item.number, item.delimiter, item.mark = NUMBER, tonumber(number), delimiter, number .. delimiter
@@ -54,14 +56,15 @@ end
 
 M.parse = parse
 
--- The items of the list around the row, in order, each with its row, the last row of its
--- text, the item it's in (parent), and whether its number is one more than the item
--- before's or the same (follows: "next", "same"), the one on the row fresh left out.
+-- The items of the list around the row, in order. Adds to each: row, last (the last row
+-- of its text), parent (the item it's in) and follows ("next" if its number is one more
+-- than the previous item's, "same" if equal). `fresh` is the row of a new item, which
+-- isn't counted as a previous one.
 local function list_around(buf, row, fresh)
   local scan = require("notedown.blocks").scan(buf)
   local lines = scan.lines
-  -- Whether the list can't go on over the row: a tag, a heading, or text that starts a
-  -- paragraph at the margin.
+  -- Whether the list ends before this row: at a tag, a heading, or an unindented
+  -- paragraph.
   local function ends(r)
     local line = lines[r + 1]
     if not line or scan.fenced[r] or scan.verbatim[r] or line:match("^#+%s") then return true end
@@ -91,11 +94,11 @@ local function list_around(buf, row, fresh)
   return items, lines
 end
 
--- Write the items as their parents now have them; moved is the one that was moved or is
--- new. The cursor stays on its text.
+-- Rewrites the lines of the items to match their parents. `moved` is the item that was
+-- moved or added. Keeps the cursor on the same text.
 local function write(buf, items, lines, moved)
   local cursor = vim.api.nvim_win_get_cursor(0)
-  local before = {} -- by parent, its last item so far
+  local before = {} -- the last item so far, by parent
   for _, item in ipairs(items) do
     local parent, previous = item.parent, before[item.parent or 0]
     before[parent or 0] = item
@@ -142,8 +145,8 @@ local function write(buf, items, lines, moved)
   vim.api.nvim_win_set_cursor(0, cursor)
 end
 
--- The item takes the bullet or number of one it's now beside. (mark is what its line has
--- now, to_mark what it gets.)
+-- Gives an item the same kind of bullet or number as another one. `mark` is what its
+-- line has now, and `to_mark` what it will get.
 local function match_mark(item, other)
   if not other or item.kind == BOX or other.kind == BOX then return end
   item.kind, item.to_mark, item.number, item.delimiter = other.kind, other.mark, other.number, other.delimiter
@@ -156,8 +159,8 @@ local function find(items, row)
   end
 end
 
--- Move the cursor's item a level in (1), into the item before it, or out (-1), where the
--- items after it that were beside it are then in it.
+-- Moves the cursor's item in (1), under the item before it, or out (-1). When moving
+-- out, the items that followed it at the same level go under it.
 function M.move(by)
   local buf, row = vim.api.nvim_get_current_buf(), vim.api.nvim_win_get_cursor(0)[1] - 1
   local items, lines = list_around(buf, row)
@@ -169,7 +172,7 @@ function M.move(by)
       if items[i].parent == item.parent then into, beside = items[i], nil
       elseif items[i].parent == into then beside = items[i] end
     end
-    if not into then return end -- (the first has nothing to go in)
+    if not into then return end -- the first item can't go under anything
     item.parent = into
     match_mark(item, beside)
   else
@@ -184,8 +187,9 @@ function M.move(by)
   write(buf, items, lines, item)
 end
 
--- After a new item was typed on the cursor's line: the numbers after it, the items that are
--- now in it, and no spaces left where the line was split.
+-- Called after a new item is added on the cursor's line. Renumbers the items after it,
+-- takes in the ones that now belong to it, and removes spaces left by splitting the
+-- line.
 function M.added()
   local buf, cursor = vim.api.nvim_get_current_buf(), vim.api.nvim_win_get_cursor(0)
   local row = cursor[1] - 1
@@ -205,8 +209,8 @@ function M.added()
   write(buf, items, lines, new)
 end
 
--- End the list at the cursor's empty item: a blank line, with one more before and after it
--- if there's text there, or what's typed next would be part of that.
+-- Ends the list, replacing the cursor's empty item with a blank line. Where there's
+-- text above or below, adds another one, so that new text doesn't join it.
 function M.finish()
   local buf, row = vim.api.nvim_get_current_buf(), vim.api.nvim_win_get_cursor(0)[1] - 1
   local scan = require("notedown.blocks").scan(buf)
@@ -221,10 +225,10 @@ end
 
 local function codes(keys) return vim.api.nvim_replace_termcodes(keys, true, true, true) end
 
--- Type the keys, without their mappings, before any others waiting.
+-- Types keys, ignoring mappings, ahead of any already waiting.
 local function feed(keys) vim.api.nvim_feedkeys(keys, "in", false) end
 
--- The keys' commands, and what Tab and Shift-Tab were in a buffer before: { [key] = map }.
+-- The commands we map the keys to, and the mappings that Tab and Shift-Tab had before.
 local CALLS = {
   ["<CR>"] = "<Cmd>lua require('notedown.lists').enter()<CR>",
   ["<Tab>"] = "<Cmd>lua require('notedown.lists').tab(1)<CR>",
@@ -233,8 +237,8 @@ local CALLS = {
 local INDENT = "<Cmd>lua require('notedown.indent').line()<CR>"
 local earlier = {}
 
--- What the key does without notedown: the buffer's mapping from before, or the global one,
--- or the key.
+-- Does what the key would do without notedown: the buffer's earlier mapping, then the
+-- global one, then the key itself.
 local function otherwise(key)
   local maps = vim.api.nvim_get_keymap("i")
   local before = (earlier[vim.api.nvim_get_current_buf()] or {})[key]
@@ -244,15 +248,16 @@ local function otherwise(key)
       if map.expr ~= 1 and map.callback then return map.callback() end
       local out = map.expr ~= 1 and codes(map.rhs or "") or map.callback and map.callback() or map.rhs and vim.api.nvim_eval(map.rhs)
       if map.expr == 1 and map.replace_keycodes == 1 then out = codes(out or "") end
-      -- (blink.cmp's passes on to the mapping it found: this one)
+      -- blink.cmp's mapping calls the one it replaced, which could be ours. Avoid a
+      -- loop.
       if out ~= codes(CALLS[key]) then
-        -- (as below: nvim-autopairs' Enter leaves abbreviations as typed)
+        -- Expand abbreviations here too, since nvim-autopairs' Enter doesn't.
         if key == "<CR>" and map.expr == 1 and vim.fn.pumvisible() == 0 then out = codes("<C-]>") .. (out or "") end
         return vim.api.nvim_feedkeys(out or "", map.noremap == 1 and "in" or "im", false)
       end
     end
   end
-  -- (Ctrl-]: an abbreviation is put in full first, which a mapping's keys don't do)
+  -- Ctrl-] first expands any abbreviation, which a mapping would skip.
   feed(codes(key == "<CR>" and "<C-]><CR>" or key))
 end
 
@@ -262,8 +267,8 @@ local function in_snippet(direction)
     or blink and blink.snippet_active and blink.snippet_active({ direction = direction })
 end
 
--- The keys that type an item after this one, on a new line. The keys, and not a change to
--- the text, so . repeats them.
+-- The keys that type a new item after this one. Typing them, rather than changing the
+-- text, lets . repeat it.
 local function next_item(item, items)
   local mark = item.mark
   if item.number then
@@ -273,12 +278,13 @@ local function next_item(item, items)
     end
     mark = item.number + (same and 0 or 1) .. item.delimiter
   end
-  -- (0 Ctrl-D: whatever indent nvim gave the line, none)
+  -- 0 Ctrl-D removes any indent Neovim added.
   return codes("0<C-d>") .. (" "):rep(item.indent) .. mark .. (mark ~= "" and " " or "")
     .. (item.box and "[-] " or "") .. codes("<Cmd>lua require('notedown.lists').added()<CR>")
 end
 
--- The cursor's item, its list's items, the cursor's byte, and whether the item is empty.
+-- The cursor's item, all items of its list, the cursor's byte, and whether the item is
+-- empty.
 local function here()
   local buf, cursor = vim.api.nvim_get_current_buf(), vim.api.nvim_win_get_cursor(0)
   local row = cursor[1] - 1
@@ -289,7 +295,8 @@ local function here()
   return item, items, cursor[2], not lines[row + 1]:find("%S", item.start + 1)
 end
 
--- Whether the cursor's line is a >> tag with no <<, and the cursor's after it (or anywhere).
+-- Whether the cursor is after a >> tag without a <<. With `anywhere`, or on that line
+-- at all.
 local function at_tag(anywhere)
   local row, col = unpack(vim.api.nvim_win_get_cursor(0))
   local line = vim.api.nvim_get_current_line()
@@ -297,7 +304,8 @@ local function at_tag(anywhere)
     and require("notedown.blocks").unclosed(0, row - 1)
 end
 
--- Close the tag on the cursor's line, with the cursor on a line in between.
+-- Adds the << for the tag on the cursor's line, and puts the cursor on a new line in
+-- between.
 local function close_tag()
   local row = vim.api.nvim_win_get_cursor(0)[1]
   local indent = vim.api.nvim_get_current_line():match("^%s*")
@@ -305,14 +313,14 @@ local function close_tag()
   vim.api.nvim_win_set_cursor(0, { row + 1, #indent })
 end
 
--- A << typed by hand on the cursor's line, over the one that was added under it: take that away.
+-- If the user typed a << themselves, just above the one we added, delete ours.
 local function typed_close()
   local row = vim.api.nvim_win_get_cursor(0)[1]
   local lines = vim.api.nvim_buf_get_lines(0, row - 1, row + 1, false)
   if not (lines[1]:find("^%s*<<%s*$") and lines[2] and lines[2]:find("^%s*<<%s*$")) then return end
   local ours = false
   for _, block in ipairs(require("notedown.blocks").scan(0).blocks) do
-    if block.last == row then return end -- (another block's)
+    if block.last == row then return end -- it belongs to another block
     ours = ours or block.last == row - 1
   end
   if ours then vim.api.nvim_buf_set_lines(0, row, row + 1, false, {}) end
@@ -322,9 +330,9 @@ function M.enter()
   if vim.fn.pumvisible() == 0 then typed_close() end
   if vim.fn.pumvisible() == 0 and at_tag() then return close_tag() end
   if vim.fn.pumvisible() == 0 and require("notedown.indent").here() then
-    -- (nvim doesn't say the text changed until it's done with what's typed)
+    -- Check now, because Neovim only reports the text as changed after this key.
     require("notedown.indent").again(true)
-    feed(codes(INDENT)) -- (after the line, which goes in before it)
+    feed(codes(INDENT)) -- runs after the new line is added, which is typed ahead of it
     return otherwise("<CR>")
   end
   local item, items, col, empty = here()
@@ -358,7 +366,8 @@ local function open_below()
 end
 
 function M.attach(buf)
-  -- (<Cmd>, not expr: nvim works those out while the letter before is still on its way)
+  -- <Cmd> rather than an expr mapping, which Neovim would run before the previous
+  -- letter has been inserted.
   local function insert(key, desc) vim.keymap.set("i", key, CALLS[key], { buffer = buf, desc = desc }) end
   local function tabs()
     insert("<Tab>", "List item a level in, or a tab")
@@ -366,7 +375,8 @@ function M.attach(buf)
   end
   insert("<CR>", "Next list item, or a new line")
   tabs()
-  -- blink.cmp maps the keys in each buffer when insert mode starts: put these over its.
+  -- blink.cmp maps Tab in each buffer when insert mode starts, so map ours again after
+  -- it.
   vim.api.nvim_create_autocmd("InsertEnter", {
     group = vim.api.nvim_create_augroup("notedown.lists." .. buf, { clear = true }),
     buffer = buf,

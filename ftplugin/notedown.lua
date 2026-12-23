@@ -1,5 +1,5 @@
--- Editing a note (.nd): Neovim's settings for markdown, and [[ and ]] between
--- headings.
+-- Settings for editing a note: the same as Neovim's for markdown, plus ]] and [[ to
+-- jump between headings.
 
 if vim.b.did_ftplugin then return end
 vim.b.did_ftplugin = 1
@@ -15,7 +15,7 @@ vim.b.undo_ftplugin = "setl com< cms< fo< fex< et< ts< sts< sw<"
 
 pcall(vim.treesitter.start, 0, "notedown")
 
--- Go to the count'th heading after the cursor (or before it, step -1).
+-- Jump to the next heading (step 1) or the previous one (step -1). Takes a count.
 local function jump(step)
   local row = vim.api.nvim_win_get_cursor(0)[1] - 1
   local rows = {}

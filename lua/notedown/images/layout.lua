@@ -1,39 +1,35 @@
--- Where an image goes: the marks (extmarks) that show it in place of its text.
+-- Decides where an image goes, and returns the marks (extmarks) that show it:
 --
---   * over its lines, the text hidden, with more lines below for what doesn't
---     fit, or lines hidden when it's shorter than its text
---   * over those of its lines that fit in the window, when others are wider, or by
---     the line before or after: the others are hidden, as nvim would leave the rows
---     they wrap onto blank
---   * below them, when it can't be over them: text after it on the line, or
---     lines that wrap with none beside them to go by
---   * in the line, when it's one row tall
+--   over its text     which is hidden. If the image is taller, lines are added below it. If
+--                     it's shorter, the remaining lines are hidden.
+--   long lines        lines that wrap would leave blank rows. They are hidden, and the
+--                     image goes over the lines that fit, or next to a line beside it.
+--   below its text    if there's other text after it, or nothing next to long lines
+--   in the line       if it's one row tall
 --
--- Math, pictures and diagrams on lines of their own are centered in the
--- window, a picture with its caption under it. In a callout, images are on its
--- tint and the lines added have its bars.
+-- Math, pictures and diagrams on their own lines are centered, and pictures have their
+-- caption below. In callouts, added lines get the callout's background and bars.
 --
--- While the cursor is on it its text shows as typed: a picture then shows
--- below its line, and the others leave the lines they added blank, so nothing
--- around them moves. A video is always below its lines, blank until then, so it
--- can be watched with the cursor on it.
+-- With the cursor on an image, its text shows instead. A picture then moves below its
+-- line. Others leave their added lines blank, so that nothing around them moves. A
+-- video is always below its text, so that it can be watched with the cursor on it.
 
 local blocks = require("notedown.blocks")
 local convert = require("notedown.images.convert")
 
 local M = {}
 
--- Above notedown's own marks on the same lines.
+-- Higher than notedown's other marks.
 local PRIORITY = 10001
 
--- The widest a caption is, of the window.
+-- The most of the window's width that a caption can use.
 local CAPTION_WIDTH = 0.8
 
--- In place of an image in a line of text that shows below it.
+-- Shown in a line of text when its image is below the line.
 local ICONS = { math = "\u{f0a9a} ", chart = "\u{f0127} ", video = "\u{f03d} ", picture = "\u{f03e} " }
 
--- A cell of an image: this character, then a mark for its row and one for its
--- column, from the list the protocol gives.
+-- One cell of an image is this character, followed by a mark for its row and one for
+-- its column. The protocol defines the list of marks.
 local PLACEHOLDER = "\u{10EEEE}"
 -- stylua: ignore
 local MARKS = [[
@@ -59,7 +55,7 @@ local MARKS = [[
 local mark_list = {}
 for code in MARKS:gmatch("%x+") do mark_list[#mark_list + 1] = vim.fn.nr2char(tonumber(code, 16)) end
 
--- The most cells an image can be across or down.
+-- The most cells an image can have in either direction.
 M.MAX = #mark_list
 
 function M.placeholders(width, height)
@@ -72,25 +68,24 @@ function M.placeholders(width, height)
   return rows
 end
 
--- Whether there's text on the image's lines before or after it.
+-- Whether there's text before the image on its first line, and after it on its last.
 function M.around(item, lines)
   return lines[1]:sub(1, item.col):find("%S") ~= nil, lines[#lines]:sub(item.end_col + 1):find("%S") ~= nil
 end
 
 local function spaces(n) return (" "):rep(math.max(0, n)) end
 
--- The columns before the text in callouts (outermost first).
+-- The width of the callouts' bars, in columns. `callouts` has the outermost first.
 function M.bars(callouts) return #callouts > 0 and callouts[#callouts].at + blocks.BAR_WIDTH or 0 end
 
--- In callouts (outermost first): an added line starting with their bars, which
--- take the first columns of the space before the image, on the innermost one's
--- tint to the window's edge.
+-- Puts an added line in callouts: their bars replace the first columns of the space
+-- before the image, and the innermost one's background fills the window's width.
 function M.in_callouts(callouts, line)
   local kind = callouts[#callouts].kind
   local tint = kind.text and { kind.bg, kind.text } or kind.bg
   local out, used = {}, 0
   for i, callout in ipairs(callouts) do
-    -- (one in a list item is further in)
+    -- One in a list item starts further right.
     if callout.at > used then out[#out + 1] = { spaces(callout.at - used), i == 1 and "Normal" or tint } end
     out[#out + 1] = { blocks.BAR .. " ", callout.kind.fg }
     used = callout.at + blocks.BAR_WIDTH
@@ -104,24 +99,23 @@ function M.in_callouts(callouts, line)
   return out
 end
 
--- The marks for an item (find.lua), each { row, col, opts }, and whether they hide
--- lines wider than the window. at is where and
--- how it's shown:
+-- The marks for an item (find.lua), as { row, col, opts }, and whether they hide lines
+-- that are wider than the window. `at` has:
 --
 --   lines          the text of its lines
 --   width, height  its size in cells
---   group          its placeholders' highlight group (store.lua)
---   columns        the window's, for text
---   wraps          whether its lines are wider than a window
---   fitting        how many from the first aren't
---   typed          the rows they take, as typed
---   before, after  whether the row before and after it can have lines added
---   fits           whether its line, with what notedown adds, surely fits in one
---   callouts       the ones it's in
---   tinted         whether its line has a background, a callout's or a heading's
---   hidden         whether its text shows instead, the cursor being on it
---   caption        what gives a picture's caption in lines of at most some width: each its
---                  virtual text and width
+--   group          the highlight group for its placeholders (store.lua)
+--   columns        the width for text in the window
+--   wraps          whether any of its lines wrap
+--   fitting        how many lines, from the first, don't
+--   typed          how many rows its text takes
+--   before, after  whether lines can be added to the row before and after it
+--   fits           whether its line surely fits in one row, with what notedown adds
+--   callouts       the callouts it's in
+--   tinted         whether its line has a background (in a callout or heading)
+--   hidden         whether the cursor is on it, so that its text shows instead
+--   caption        function(width) that returns a picture's caption, as lines of
+--                  { virtual text, width }
 function M.marks(item, at)
   local marks = {}
   local function add(row, col, opts)
@@ -140,13 +134,13 @@ function M.marks(item, at)
   local one_line = #at.lines == 1
   local in_line = #rows == 1 and one_line
   local stays = item.type == "picture" or item.type == "video"
-  -- Its lines that don't fit hidden, with it over the ones before them, or by the
-  -- row beside it.
+  -- Hide the lines that wrap, and put the image over the ones before them or next to
+  -- the row beside it.
   local hides = alone and at.wraps and item.type ~= "video" and ((at.fitting or 0) > 0 or at.before or at.after) and true or false
   if hides then in_line = false end
   local over = not in_line and (hides and at.fitting > 0 or not at.wraps and (not after or not one_line))
   local offset = centered and center(at.width) or over and (item.title and M.bars(at.callouts) or item.col) or 0
-  -- How many of its rows are over its lines, and the rest, below them.
+  -- How many of the image's rows go over its text. The rest go below.
   local covering = over and math.min(#rows, hides and at.fitting or #at.lines) or in_line and 1 or 0
   if hides and at.hidden and not stays then covering = math.min(#rows, at.typed) end
   if item.type == "video" or item.type == "picture" and at.hidden then covering = 0 end
@@ -192,8 +186,8 @@ function M.marks(item, at)
 
   local whole = { end_row = item.last, end_col = item.end_col, conceal = "" }
   if in_line and at.fits and at.width <= item.end_col - item.col then
-    -- Over the start of its text, the rest hidden: nvim wraps a line by its
-    -- hidden text too, and would count an image put in the line on top of it.
+    -- Put it over the start of its text and hide the rest. If we added it to the line
+    -- instead, Neovim would count both when wrapping, since it counts hidden text.
     add(item.first, item.col, {
       virt_text = { { rows[1], at.group } },
       virt_text_pos = "overlay",
@@ -215,7 +209,7 @@ function M.marks(item, at)
       opts.virt_text = { { rows[r], at.group } }
       opts.virt_text_win_col = offset
       if item.title then
-        -- (not over the background of the text it's on)
+        -- Use the title's background, not that of the text below.
         opts.virt_text = { { rows[r], { item.title.kind.bg, at.group } } }
       elseif #at.callouts > 0 then
         opts.hl_mode = "combine"
@@ -233,8 +227,8 @@ function M.marks(item, at)
     add(item.first, item.col, whole)
   end
   if item.block then
-    -- The >> isn't under the image, which is centered: cover it, but not the image,
-    -- if it's as wide as the window.
+    -- Cover the >>, which a centered image leaves visible, but not the image itself if
+    -- it's as wide as the window.
     local room = #at.callouts > 0 and 2 or math.min(2, offset)
     add(item.first, 0, { virt_text = { { spaces(room) } }, virt_text_pos = "overlay", hl_mode = "combine",
       priority = PRIORITY + 1 })

@@ -1,13 +1,12 @@
--- notedown's help (:help or F1 in a note): a popup in the middle of
--- the screen with what to write and the commands and keys. j/k scroll when it's
--- taller than the screen; q or Esc closes it. :help with a topic after it is
--- nvim's own help, as everywhere else.
+-- notedown's help, opened with :help or F1 in a note: a popup with what to write, the
+-- commands and the keys. j and k scroll, q and Esc close it. :help with a topic still
+-- opens Neovim's own help.
 
 local M = {}
 
 local ns = vim.api.nvim_create_namespace("notedown.help")
 
--- Sections of { what you type, what it does }.
+-- Sections of { what to type, what it does }.
 local SECTIONS = {
   {
     title = "Write",
@@ -54,7 +53,7 @@ local SECTIONS = {
   },
 }
 
--- The popup's lines, and the highlights on them as { row, from, to, group }.
+-- The popup's lines, and their highlights as { row, from, to, group }.
 local function contents()
   local key_width = 0
   for _, section in ipairs(SECTIONS) do
@@ -87,7 +86,7 @@ function M.open()
 
   local widest = 0
   for _, line in ipairs(lines) do widest = math.max(widest, vim.api.nvim_strwidth(line)) end
-  -- (the screen less the command line and the popup's border)
+  -- The screen without the command line and the popup's border.
   local width = math.min(widest, vim.o.columns - 4)
   local height = math.min(#lines, vim.o.lines - vim.o.cmdheight - 4)
   local win = vim.api.nvim_open_win(buf, true, {

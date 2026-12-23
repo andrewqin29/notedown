@@ -1,50 +1,49 @@
--- Reading mode (:Read, or :read with nothing after it): the note's window with everything
--- rendered even under the cursor, read-only, and a minimal status line (the note's name and
--- how far through it you are). Line numbers stay as they are. Moving around works as usual;
--- Esc or :Read again goes back.
+-- Reading mode (:read) renders the whole note, even under the cursor, and makes it
+-- read-only. Esc or :read again leaves it.
 --
--- Raw mode (:Raw, or :raw) looks the same with nothing rendered: the note's text as typed,
--- images hidden. It can be edited, so the keys are as usual there: Esc doesn't leave it, but
--- :Raw again does. :Read and :Raw switch between the two.
+-- Raw mode (:raw) is the opposite: nothing is rendered, and the note can be edited as
+-- typed. Only :raw again leaves it, since Esc is needed for editing. :read and :raw
+-- also switch between the two.
 --
--- It's the note's own window, not one over the others: a file tree, a list of diagnostics
--- or any other split stays, can be used, opened and closed, and doesn't end it.
+-- Both use the note's own window, so other splits stay open and usable.
 
 local M = {}
 
--- Keys that would change the text, made to do nothing while reading.
+-- Keys that would change the text, disabled while reading.
 local EDIT_KEYS = { "i", "I", "a", "A", "o", "O", "s", "S", "c", "C", "x", "X", "d", "D",
   "p", "P", "r", "R", "J", "u", "U", ".", "<C-r>", "<C-a>", "<C-x>", "<", ">", "=" }
 
--- The window's options while reading.
+-- Window options while reading.
 local OPTIONS = { signcolumn = "no", foldcolumn = "0", cursorline = false,
-  -- (scroll.lua keeps the margin)
+  -- 0, since scroll.lua keeps the margin itself.
   scrolloff = 0, smoothscroll = true }
 
--- While reading: { win, buf, raw, modifiable (the note's own), options (the window's own), statusline, showtabline }.
+-- What to restore afterwards, or nil when not in either mode: { win, buf, raw,
+-- modifiable, options (the window's), statusline, showtabline }.
 local state
 
--- The notes read in their window that it has left: nvim gives a note the options it had in
--- a window when it comes back, so then they're put right. By buffer, as state.options.
+-- Window options to restore for notes that were left while being read, for example by
+-- following a link. Neovim brings back a buffer's old window options when it's shown
+-- again, and those would be reading mode's. Keyed by buffer.
 local left = {}
 
 local function set_options(win, options)
   for name, value in pairs(options) do
-    -- (these are nvim's too: only the window's)
+    -- 'scrolloff' also has a global value; set only the window's.
     vim.api.nvim_set_option_value(name, value, name == "scrolloff" and { scope = "local", win = win } or { win = win })
   end
 end
 
--- Let the note be changed, with its own keys.
+-- Makes the note editable again and removes reading mode's keys.
 local function writable(s)
   vim.bo[s.buf].modifiable = s.modifiable
   for _, key in ipairs(EDIT_KEYS) do pcall(vim.keymap.del, { "n", "x" }, key, { buffer = s.buf }) end
-  require("notedown.lists").attach(s.buf) -- (its o)
+  require("notedown.lists").attach(s.buf) -- restores its mapping of o
   pcall(vim.keymap.del, "n", "<Esc>", { buffer = s.buf })
   require("notedown.scroll").detach()
 end
 
--- Make the note as it was.
+-- Puts the note back to normal.
 local function release(s)
   if not vim.api.nvim_buf_is_valid(s.buf) then return end
   writable(s)
@@ -63,7 +62,8 @@ local function exit()
   pcall(function() require("lualine").hide({ unhide = true }) end)
 end
 
--- The status line: about the note, whichever window you're in, unless each has its own.
+-- The status line. With a single global one, it shows the note's even from other
+-- windows.
 function M.statusline()
   local win = vim.g.statusline_winid
   if not state or not vim.api.nvim_win_is_valid(state.win) or vim.o.laststatus ~= 3 and win ~= state.win then return "  %t" end
@@ -72,8 +72,8 @@ function M.statusline()
   return ("%%#Comment#  %s%s%%=%d%%%%  "):format(name, state.raw and "  ·  raw" or "", through)
 end
 
--- Rendered and read-only, where Esc leaves (clearing search highlights too, as Esc commonly
--- does); or raw.
+-- Switches the note to reading mode or raw mode. Leaving with Esc also clears search
+-- highlights, as many people have it mapped to.
 local function look(raw)
   local buf = state.buf
   state.raw = raw
@@ -98,14 +98,14 @@ local function look(raw)
   vim.cmd("redrawstatus")
 end
 
--- Read the note in state.
+-- Starts reading the note in `state`.
 local function take(raw)
   state.modifiable = vim.bo[state.buf].modifiable
   look(raw)
 end
 
--- Another file came into the window, by a link or Ctrl-o: read it, if it's a
--- note, else leave reading mode for it.
+-- Runs when the window shows another file, after a link or Ctrl-o. Keeps reading if
+-- it's a note, and leaves reading mode if not.
 local function switched()
   local win = vim.api.nvim_get_current_win()
   local buf = vim.api.nvim_win_get_buf(win)
@@ -128,7 +128,7 @@ local function switched()
   end
 end
 
--- A window split off the one being read has its options: give it the note's own.
+-- A new split copies the reading window's options, so give it the note's normal ones.
 local function split()
   local win = vim.api.nvim_get_current_win()
   if state and win ~= state.win and vim.api.nvim_win_get_buf(win) == state.buf then set_options(win, state.options) end
@@ -143,7 +143,7 @@ local function enter(raw)
   end
   local options = {}
   for name in pairs(OPTIONS) do options[name] = vim.wo[win][name] end
-  -- (-1 when it goes by nvim's)
+  -- -1 if the window uses the global value.
   options.scrolloff = vim.api.nvim_get_option_value("scrolloff", { scope = "local", win = win })
   state = { win = win, buf = buf, options = left[buf] or options, statusline = vim.o.statusline, showtabline = vim.o.showtabline,
     margin = options.scrolloff >= 0 and options.scrolloff or vim.go.scrolloff }
@@ -154,8 +154,8 @@ local function enter(raw)
   take(raw)
 end
 
--- Reading mode, or with raw raw mode: on, off, or switched to the
--- other. From another note's window, it moves there.
+-- Turns reading mode (or raw mode, if `raw`) on or off, or switches between them. If
+-- used in another note's window, it moves there.
 function M.toggle(raw)
   raw = raw or false
   local win = vim.api.nvim_get_current_win()

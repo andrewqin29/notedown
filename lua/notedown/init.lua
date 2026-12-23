@@ -1,43 +1,49 @@
--- notedown: a note format for Neovim, built on markdown and rendered in the
--- buffer. Its parts:
+-- notedown: a note format for Neovim, built on markdown and rendered in the buffer.
 --
---   render          drawing each note, and showing the line under
---                   the cursor as typed
---   markdown        headings, lists, checkboxes, quotes, ---, ==highlights==
---   blocks          >> note / tip / important / warning / caution, >> python
---                   and code in any language, >> latex, >> tikz, >> mermaid, >> boxed
---   theorems        >> theorem / lemma / definition / proof ..., numbered
---   justify         justified paragraphs, lines broken for the whole paragraph
---   typography      dashes, curly quotes, fractions, © ® ™
---   footnotes       [^label] numbered, and the section of them kept up to date
---   links           Enter opens the link under the cursor
---   images          typeset math, diagrams, pictures, and # and ## drawn
---                   larger, in terminals that show images
---   queries         the notes' language, a copy of markdown: syntax
---                   the format replaces does nothing; *bold* and _italic_
---   lists           Enter, Tab and Shift-Tab while writing a list
---   complete        >> tags in blink.cmp's popup
---   highlights      every color, from the colorscheme or a theme
---   themes          :theme, colors for notes only; themes/ has them
---   run             Shift-Enter runs a code block, its output put under it
---   locked          keeps outputs as the code printed them
---   folds           proofs, examples and outputs folded with Enter
---   breadcrumb      the heading path at the top of notes' windows
---   toc             :toc, a table of contents popup
---   help            :help or F1, what to write and the commands
---   reading         :read, reading mode, and :raw, raw mode
---   indent          indenting code in >> blocks as it's typed
---   scroll          scrolling a row at a time in reading mode
---   export          :export, the note as a PDF; export_box asks where to
---   width           :setwidth, a fixed width for notes
+-- What a note can contain:
+--
+--   markdown     headings, lists, checkboxes, quotes, lines, ==highlights==
+--   blocks       >> blocks: callouts, code, math, diagrams, boxes
+--   theorems     numbered theorems, definitions, proofs and so on
+--   tables       | tables |, with borders and aligned columns
+--   footnotes    [^label], numbered and collected at the end of the note
+--   links        Enter opens the link under the cursor
+--   images       formulas, diagrams, pictures, videos and large headings
+--   typography   dashes, curly quotes, fractions, © ® ™
+--
+-- How it's drawn:
+--
+--   render       puts everything in the buffer, and shows the cursor's line as typed
+--   queries      the language notes are parsed as: markdown with changes
+--   justify      justified paragraphs
+--   paragraphs   paragraphs with math
+--   highlights   every color, from the colorscheme or a theme
+--   themes       :theme, colors for notes only
+--   width        :setwidth, a fixed width for notes
+--   breadcrumb   the current headings, at the top of the window
+--
+-- Writing and reading:
+--
+--   lists        Enter, Tab and Shift-Tab in lists
+--   complete     suggests >> tags in blink.cmp
+--   indent       indents code in >> blocks
+--   run          Shift-Enter runs a code block
+--   locked       protects the output of code from edits
+--   folds        Enter folds proofs, examples and outputs
+--   reading      :read, reading mode, and :raw, which shows the note as typed
+--   scroll       smooth scrolling in reading mode
+--   toc          :toc, a table of contents
+--   export       :export, saves the note as a PDF
+--   help         :help or F1
 
 local M = {}
 
 local done = false
 
--- What each note gets besides rendering.
+-- Set up everything a note needs besides rendering.
 local function note(buf)
-  -- How far in wrapped lines continue (blocks.lua, list_pattern).
+  -- How far the wrapped lines of a list item are indented (see list_pattern in
+  -- blocks.lua).
   vim.bo[buf].formatlistpat = require("notedown.blocks").list_pattern
   require("notedown.footnotes").attach(buf)
   require("notedown.links").attach(buf)
@@ -48,13 +54,12 @@ local function note(buf)
   vim.keymap.set("n", "<F1>", function() require("notedown.help").open() end, { buffer = buf, desc = "notedown help" })
 end
 
--- Lowercase commands for notes: nvim only allows commands of your own that
--- start with a capital, so :read, :raw, :toc, :export, :help and :h typed on their own
--- are turned into :Read, :Raw, :Toc, :Export and :Help when you press Enter, and
--- :setwidth (with or without a number) into :Setwidth, and :theme or :themes
--- (with or without a name) into :Theme. With anything after
--- them the others are nvim's own: :read file puts its text below the cursor,
--- :help topic opens nvim's help.
+-- Neovim only allows user commands that start with a capital letter. So that notes can
+-- use lowercase ones, pressing Enter on :read, :raw, :toc, :theme and so on runs :Read,
+-- :Raw, :Toc, :Theme instead.
+--
+-- Neovim's own commands still work, because they take an argument: ":read file" inserts
+-- a file, and ":help topic" opens Neovim's help.
 local LOWERCASE = { read = "Read", raw = "Raw", toc = "Toc", help = "Help", h = "Help", export = "Export" }
 
 local function lowercase()
@@ -67,19 +72,19 @@ local function lowercase()
   if command and (vim.bo.filetype == "notedown" or require("notedown.reading").active()) then
     return "<C-u>" .. command .. "<CR>"
   end
-  -- (Ctrl-]: an abbreviation is put in full first, which a mapping's keys don't do)
+  -- Not one of ours. Ctrl-] first expands any abbreviation, which a mapping would skip.
   return vim.fn.wildmenumode() == 1 and "<CR>" or "<C-]><CR>"
 end
 
 local function attach(buf)
   if not require("notedown.render").attach(buf) then return end
-  -- snacks.nvim, if its images are on, leaves the buffer's to notedown.
+  -- Stop snacks.nvim from drawing the images too.
   vim.b[buf].snacks_image_attached = true
   note(buf)
 end
 
--- Called once, at startup (plugin/notedown.lua): before any note
--- opens, since it's what makes .nd files notes.
+-- Called once at startup by plugin/notedown.lua. It has to run before any note is
+-- opened, because it's what makes Neovim treat .nd files as notes.
 function M.setup()
   if done then return end
   done = true
@@ -105,7 +110,7 @@ function M.setup()
     if vim.api.nvim_buf_is_loaded(buf) then attach(buf) end
   end
 
-  -- Notes have markdown's icon.
+  -- Give notes the same icon as markdown files.
   local ok, devicons = pcall(require, "nvim-web-devicons")
   if ok then
     devicons.set_icon({ nd = devicons.get_icons().md })

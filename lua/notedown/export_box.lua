@@ -1,4 +1,5 @@
--- The box :export opens (export.lua makes the PDF): where to save it, and in what colors.
+-- The popup for :export. It asks where to save the PDF and in which colors, and
+-- export.lua makes it.
 --
 --   ╭─ Export to PDF ────────────────────────────────────────────╮
 --   │  Save as   ~/notes/algebra.pdf                             │
@@ -7,20 +8,20 @@
 --   │  Colors    ● Print (black on white)   ○ Winter (current)   │
 --   ╰─ Tab completes · ↑↓ colors · Enter saves · Esc closes ─────╯
 --
--- The path is the one line of its buffer, always in insert mode; the .pdf after it, and the
--- rest, are virtual text, so they can't be edited. A path is from the note's folder, or
--- starts with / or ~.
+-- The path is the only line in the buffer, which is always in insert mode. Everything
+-- else, including the .pdf, is virtual text, so it can't be edited. Paths are relative
+-- to the note's folder, unless they start with / or ~.
 
 local M = {}
 
 local ns = vim.api.nvim_create_namespace("notedown.export")
 
 local LABEL, INDENT = "  Save as   ", (" "):rep(12)
-local WIDTH, SHOWN = 64, 6 -- the least width, and how many matches show
+local WIDTH, SHOWN = 64, 6 -- the smallest width, and how many matches to show
 
 local function warn(text) vim.notify("notedown: " .. text, vim.log.levels.WARN) end
 
--- What was chosen last, "print" or "theme", is kept.
+-- The last choice, "print" or "theme".
 local function file() return vim.fn.stdpath("state") .. "/notedown/export" end
 
 local function last_choice()
@@ -33,7 +34,7 @@ local function keep(choice)
   pcall(vim.fn.writefile, { choice }, file())
 end
 
--- The colors to choose from: { id, name, theme }, theme nil for the one on.
+-- The colors to choose from: { id, name, theme }. `theme` is nil for the current one.
 local function choices()
   local themes = require("notedown.themes")
   local print, current
@@ -45,13 +46,13 @@ local function choices()
   return { print, current }
 end
 
--- A path as typed, in full, from a folder.
+-- The full path for what was typed, relative to `folder`.
 local function full(path, folder)
   if not path:find("^[/~]") then path = folder .. "/" .. path end
   return vim.fs.normalize(path)
 end
 
--- The folders and PDFs a path could go on to: each { text, what it'd be with it; name }.
+-- Folders and PDFs that complete the path: { text, the path with it; name }.
 function M.matches(path, folder)
   local dir, start = path:match("^(.*/)([^/]*)$")
   if not dir then
@@ -79,7 +80,7 @@ function M.matches(path, folder)
   return vim.list_extend(folders, pdfs)
 end
 
--- What all of them start with, as the first has it.
+-- The longest start that all matches share, spelled as in the first one.
 local function common(list)
   local first = vim.fn.split(list[1].text, [[\zs]])
   local count = #first
@@ -114,25 +115,25 @@ function M.open()
   local buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].filetype = "notedown_export"
-  -- (completion and bracket plugins)
+  -- Turn off completion and bracket plugins.
   vim.b[buf].completion, vim.b[buf].minipairs_disable, vim.b[buf].autopairs_disable = false, true, true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, { start })
 
-  -- message, under the path in place of the matches; asked, the path it asks about; turn,
-  -- the matches Tab is going through, and the one it's at.
+  -- message: shown below the path instead of the matches. asked: the path it asks
+  -- about. turn: the matches that Tab goes through, and the current one.
   local message, asked, turn
   local win
 
   local function text() return vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or "" end
 
-  -- The window's place and size, for its number of lines.
+  -- The window's position and size for a number of lines.
   local function shape(lines)
     local width = math.max(WIDTH, vim.api.nvim_strwidth(LABEL .. text() .. ".pdf") + 3)
     width = math.max(1, math.min(width, vim.o.columns - 4))
     local tallest = SHOWN + 5
     return {
       relative = "editor",
-      -- (its top stays where it is as matches come and go)
+      -- Keep its top in place when the number of matches changes.
       row = math.max(0, math.floor((vim.o.lines - vim.o.cmdheight - tallest - 2) / 2)),
       col = math.max(0, math.floor((vim.o.columns - width - 2) / 2)),
       width = width,
@@ -146,7 +147,7 @@ function M.open()
       lines[1] = { { INDENT }, { message, "NotedownError" } }
     else
       local list = turn and turn.list or M.matches(text(), folder)
-      -- The ones around the one Tab is at.
+      -- Show the matches around the current one.
       local from = math.max(1, math.min((turn and turn.at or 1) - SHOWN + 2, #list - SHOWN + 1))
       for i = from, math.min(#list, from + SHOWN - 1) do
         lines[#lines + 1] = { { INDENT }, { list[i].name, turn and turn.at == i and "NotedownHelpKey" or "NotedownFold" } }
@@ -166,7 +167,7 @@ function M.open()
     if win then
       local place = shape(#lines + 1)
       vim.api.nvim_win_set_config(win, place)
-      -- (it may have scrolled while it was narrower)
+      -- It may have scrolled while it was narrower.
       if vim.api.nvim_strwidth(LABEL .. text() .. ".pdf") < place.width then
         vim.api.nvim_win_call(win, function() vim.fn.winrestview({ leftcol = 0 }) end)
       end
@@ -201,11 +202,11 @@ function M.open()
     vim.api.nvim_win_set_cursor(win, { 1, #path })
   end
 
-  local seen = start -- the text as it was last drawn
+  local seen = start -- the text when it was last drawn
   local function changed()
     if not win then return end
     local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-    -- One line (more can be pasted), without a .pdf of your own.
+    -- Keep it to one line, since a paste can add more, and remove a typed .pdf.
     local path = table.concat(lines)
     local bare = path:gsub("%.[pP][dD][fF]$", "")
     if #lines > 1 or bare ~= path then
@@ -244,7 +245,7 @@ function M.open()
   end
 
   local function save()
-    changed() -- (nvim says so only after keys typed fast)
+    changed() -- Neovim doesn't always report this change
     local typed = vim.trim(text())
     if typed == "" or typed:find("/$") or typed == "~" then
       message = "Type a name for it"
@@ -292,7 +293,7 @@ function M.open()
   end
   map({ "<CR>" }, save)
   map({ "<Esc>", "<C-c>" }, close)
-  -- (nvim's own stops where insert mode started)
+  -- Neovim's own keys stop where insert mode started.
   map({ "<C-u>" }, function()
     local rest = text():sub(vim.api.nvim_win_get_cursor(win)[2] + 1)
     put(rest)

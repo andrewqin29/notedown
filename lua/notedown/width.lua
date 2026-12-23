@@ -1,21 +1,17 @@
--- A fixed width for notes (:setwidth): :setwidth 100 keeps a note's text 100
--- columns wide (MIN at least), centered, however wide the screen (or as wide as the screen,
--- if that's less); :setwidth 0 goes back to filling the window. The
--- breadcrumb shows how many columns the text has, and of how many.
+-- :setwidth 100 keeps a note's text 100 columns wide and centered. The minimum is MIN,
+-- and the maximum is the screen's width. :setwidth 0 fills the window again.
 --
--- Nvim wraps text only at a window's edge, so the note's window is made
--- narrower: an empty window either side of it takes the rest of the screen.
--- They're there only while the note is the only window in the tab page (a
--- split puts things back as they were until it closes), can't be moved into,
--- and close with the note, so :q quits as usual. Justified text, images and
--- boxes follow the note's window, so they fit the width too.
+-- Neovim only wraps text at the edge of a window, so we narrow the note's window by
+-- putting an empty one on each side ("pads"). They exist only while the note is the
+-- only window in its tab page. They can't be entered, and close with the note, so :q
+-- works as usual.
 
 local M = {}
 
--- The least it can be set to.
+-- The smallest width allowed.
 M.MIN = 96
 
--- The text's width in columns, 0 for the window's.
+-- The width of the text in columns, or 0 to fill the window.
 M.width = 0
 
 local busy = false
@@ -27,14 +23,14 @@ local function pads()
   return vim.tbl_filter(is_pad, vim.api.nvim_tabpage_list_wins(0))
 end
 
--- The windows of the tab page that aren't floating or padding.
+-- The tab page's normal windows: not floating, and not pads.
 local function others()
   return vim.tbl_filter(function(win)
     return not is_pad(win) and vim.api.nvim_win_get_config(win).relative == ""
   end, vim.api.nvim_tabpage_list_wins(0))
 end
 
--- The note's window, while it's the only one.
+-- The note's window if it's the only one, otherwise nil.
 local function note_window()
   local wins = others()
   if #wins ~= 1 then return nil end
@@ -43,11 +39,10 @@ local function note_window()
   return wins[1]
 end
 
--- Columns before the text in a window (line numbers, signs).
+-- The columns taken up by line numbers and signs.
 local function textoff(win) return vim.fn.getwininfo(win)[1].textoff end
 
--- The text's width in the window, and the most it could have: the screen's
--- width less what comes before the text, while the window is the only one.
+-- The width of the window's text, and the most it could be if it filled the screen.
 function M.columns(win)
   local info = vim.fn.getwininfo(win)[1]
   local full = #pads() > 0 and vim.o.columns - info.textoff or info.width - info.textoff
@@ -60,7 +55,7 @@ local function close_pads()
   end
 end
 
--- The window's separator blank while it's padded, and back as it was.
+-- Hides the separator beside the note while it has pads, and restores it afterwards.
 local function blank_separator(win, on)
   if on and vim.w[win].notedown_fillchars == nil then
     vim.w[win].notedown_fillchars = vim.wo[win].fillchars
@@ -90,8 +85,7 @@ local function open_pad(note, side)
   return win
 end
 
--- Put the tab page's windows right: padding around the note when a width is
--- set and the note is the only window, none otherwise.
+-- Adds or removes the pads, as the current windows require.
 function M.layout()
   if busy then return end
   busy = true
@@ -131,7 +125,7 @@ function M.setup()
   local later = function() vim.schedule(M.layout) end
   vim.api.nvim_create_autocmd({ "WinNew", "WinClosed", "BufWinEnter", "FileType", "VimResized", "TabEnter" },
     { group = group, callback = later })
-  -- Padding can't be moved into: back to the note.
+  -- Leave a pad as soon as it's entered.
   vim.api.nvim_create_autocmd("WinEnter", {
     group = group,
     callback = function()
@@ -142,7 +136,7 @@ function M.setup()
       end)
     end,
   })
-  -- :q in the note closes its padding first, so it quits as usual.
+  -- Close the pads before :q, so that it quits as usual.
   vim.api.nvim_create_autocmd("QuitPre", {
     group = group,
     callback = function()
@@ -150,7 +144,7 @@ function M.setup()
         busy = true
         close_pads()
         busy = false
-        later() -- (back, if the note stays: it has changes that aren't saved)
+        later() -- put them back if :q failed, because of unsaved changes
       end
     end,
   })

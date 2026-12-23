@@ -1,31 +1,25 @@
--- Footnotes. A reference is [^label] in the text, the label any string
--- without spaces or brackets; its definition is a line "[^label]: text" in the
--- section at the end of the note, which notedown keeps:
+-- Footnotes:
 --
 --   Bits are just bits[^bits], in any context[^ctx].
 --
 --   [^bits]: The smallest unit of information.
 --   [^ctx]: What the program reads them as.
 --
--- Footnotes are numbered by where each label is first referenced: each
--- reference shows as its number in superscript (¹ ²), and the section, in a
--- dim grey under a short rule, as "1. text". A label referenced more than once
--- is one footnote. On the cursor's line, both show as typed.
+-- Footnotes are numbered in the order they're first referenced. A reference shows as a
+-- superscript number, and a definition as "1. text". Indented lines after a definition
+-- belong to it. Code, $math$ and \[^x] don't count as references, and neither do
+-- references inside definitions.
 --
--- After each edit (on leaving insert mode, or a normal-mode change) the section
--- is brought up to date: a stub "[^label]: " added for each new label, and
--- definitions put in the order of first reference (the blank lines above them
--- kept, however many; at least one). Text you wrote is never deleted: a
--- definition no longer referenced goes last, and one whose label has another
--- before it after that, both shown by their label instead of a number. Ones
--- without text are deleted. A definition anywhere else in the note is moved into
--- the section. The update is part of the edit that caused it, so one u undoes
--- both; and none is made after an undo, as it would leave nothing to redo.
+-- We keep the definitions in a section at the end of the note. After every edit:
 --
--- Indented lines right after a definition are more of its text.
+--   - A new label gets an empty definition, "[^label]: ".
+--   - Definitions are sorted by number, and ones elsewhere in the note are moved here.
+--   - Definitions without a reference go after those, and duplicates last. They show
+--     their label instead of a number.
+--   - Empty definitions that aren't referenced are deleted. Written text never is.
 --
--- Not in code (fenced, inline or >> blocks) or $math$, or after a \ ("\[^0-9]"), and
--- a reference in a definition's own text doesn't count.
+-- The update joins the edit's undo step, so a single u reverts both. After an undo we
+-- don't update, because that would make redo impossible.
 
 local M = {}
 
@@ -39,23 +33,23 @@ end
 
 M.superscript = superscript
 
--- Byte ranges (1-based, inclusive) of `code` in a line.
+-- The byte ranges (from 1, inclusive) of `code` in a line.
 local function code_spans(line)
   local ranges = {}
   for from, to in line:gmatch("()`+.-`+()") do ranges[#ranges + 1] = { from, to - 1 } end
   return ranges
 end
 
--- The note's footnotes, from a scan (blocks.lua):
+-- Reads the note's footnotes from a scan (blocks.lua). Rows and columns start from 0.
 --
---   refs     each reference as { row, col, end_col, label }, cols from 0
---   defs     each definition as { row, last, label, text, extra }: its rows, the text
---            on the first, and whether its label has another that counts
---   escaped  each \ before what would be a reference, as { row, col }
---   number   label to its number, by first reference
---   order    labels by number
---   section  first row of the definitions and blank lines ending the note
-local cache = setmetatable({}, { __mode = "k" }) -- by scan, made again after a change
+--   refs     references: { row, col, end_col, label }
+--   defs     definitions: { row, last (row), label, text (of the first row),
+--            extra (true for a duplicate) }
+--   escaped  each \ before a [^label], as { row, col }
+--   number   the number for each label
+--   order    the label for each number
+--   section  the row where the section at the end starts, with the blank lines above it
+local cache = setmetatable({}, { __mode = "k" }) -- keyed by scan; a change to the note makes a new one
 
 function M.read(scan)
   if cache[scan] then return cache[scan] end
@@ -89,7 +83,7 @@ function M.read(scan)
             if from >= span[1] and from <= span[2] then inside = true end
           end
           if inside then
-            -- (code or math)
+            -- In code or math, so not a reference.
           elseif line:sub(from - 1, from - 1) == "\\" then
             out.escaped[#out.escaped + 1] = { row = row, col = from - 2 }
           else
@@ -103,7 +97,7 @@ function M.read(scan)
       end
     end
   end
-  -- The one that counts is the first with text in it.
+  -- If a label is defined twice, use the first definition that has text.
   for _, defs in pairs(by_label) do
     local counts = defs[1]
     for _, def in ipairs(defs) do
@@ -119,10 +113,10 @@ function M.read(scan)
   return out
 end
 
--- Whether there's text in a definition.
+-- Whether a definition has any text.
 function M.written(def) return def.last > def.row or def.text:find("%S") ~= nil end
 
--- Bring the section up to date (see the top of this file).
+-- Updates the section at the end, as described at the top of this file.
 function M.sync(buf)
   if not vim.api.nvim_buf_is_valid(buf) or not vim.bo[buf].modifiable then return end
   local scan = require("notedown.blocks").scan(buf)
@@ -145,9 +139,8 @@ function M.sync(buf)
     end
   end
 
-  -- What the note should end with, from the first definition or blank line
-  -- of its end: the blank lines there before any definition (at least one
-  -- above definitions), then the definitions.
+  -- What the note should end with: the blank lines that are there now (at least one, if
+  -- there are definitions), then the definitions.
   local first = notes.section
   local old_tail = vim.list_slice(lines, first + 1, #lines)
   local gap = 0
@@ -157,7 +150,8 @@ function M.sync(buf)
   for i = 1, gap do tail[i] = "" end
   vim.list_extend(tail, section)
 
-  -- Definitions elsewhere, to delete (from the bottom, so rows stay right).
+  -- Definitions elsewhere, to delete. Last one first, so that the rows of the others
+  -- stay valid.
   local elsewhere = {}
   for _, def in ipairs(notes.defs) do
     if def.row < first then table.insert(elsewhere, 1, def) end
@@ -173,7 +167,7 @@ function M.sync(buf)
   end
 end
 
--- Called by render.lua on every render.
+-- Adds the marks for render.lua.
 function M.marks(scan, add)
   local notes = M.read(scan)
   for _, ref in ipairs(notes.refs) do
@@ -202,7 +196,7 @@ function M.marks(scan, add)
     for row = def.row + 1, def.last do
       add(row, 0, false, { end_col = #scan.lines[row + 1], hl_group = "NotedownFootnote", priority = 200 })
     end
-    -- A short rule over the blank line above the section.
+    -- A short line above the section.
     local above = def.row - 1
     if not ruled and def.row >= notes.section and above >= 0 and scan.lines[above + 1] == "" then
       ruled = true
@@ -211,7 +205,7 @@ function M.marks(scan, add)
   end
 end
 
--- Keep the buffer's section up to date (init.lua, for each note).
+-- Updates the section after each edit in the buffer.
 function M.attach(buf)
   vim.api.nvim_create_autocmd({ "InsertLeave", "TextChanged" }, {
     group = vim.api.nvim_create_augroup("notedown.footnotes." .. buf, { clear = true }),

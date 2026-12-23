@@ -1,11 +1,13 @@
--- The text of a note's paragraphs, headings and table cells, as nvim's markdown
--- parser reads it for what's inside a line (*emphasis*, `code`, links): the
--- root node of each, for finding things in (markdown.lua, images/find.lua).
--- Listed again only after a change.
+-- Finds *emphasis*, `code`, links and other markup inside lines of text.
+--
+-- Neovim's markdown parser builds a separate syntax tree for the text of each
+-- paragraph, heading and table cell. This module lists the root nodes of those trees,
+-- for markdown.lua and images/find.lua to search. The list is cached until the note
+-- changes.
 
 local M = {}
 
-local cache = setmetatable({}, { __mode = "k" }) -- by scan (blocks.lua), which is made again after a change
+local cache = setmetatable({}, { __mode = "k" }) -- keyed by scan (blocks.lua); a change to the note makes a new scan
 
 local function roots(buf, scan)
   if cache[scan] then return cache[scan] end
@@ -24,7 +26,7 @@ local function roots(buf, scan)
   return list
 end
 
--- The ones with a line that has any of the strings in it.
+-- The root nodes whose lines contain at least one of the given strings.
 function M.with(buf, scan, strings)
   local rows, any = {}, false
   for i, line in ipairs(scan.lines) do

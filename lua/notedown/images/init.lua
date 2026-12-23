@@ -1,38 +1,34 @@
--- Images in notes, in a terminal with kitty's graphics protocol (Ghostty,
+-- Shows images in notes, in terminals with kitty's graphics protocol (Ghostty and
 -- kitty):
 --
---   >> latex     the formulas typeset, one per line, centered
---   >> mermaid   the diagram
---   >> tikz      the drawing
---   >> video     the video, played by <Space> on it
+--   >> latex     formulas, one per line, centered
+--   >> mermaid   a diagram
+--   >> tikz      a drawing
+--   >> video     a video; Space plays and pauses it
+--   >> title     the note's title, large and centered
 --   # and ##     larger headings
---   >> title     the title, larger than those, centered
---   ![alt](...)  the picture, centered, with its alt text as a caption
---   $x$          inline math, typeset in the line
+--   ![alt](...)  a picture, centered, with its alt text as a caption
+--   $x$          math in a line of text
 --
--- Each hides the text under it, which shows while the cursor rests on it
--- (render.lua): a picture then shows below its line, the others not at all. A
--- heading being edited, or a formula or diagram in insert mode, isn't made into
--- an image until the cursor leaves it. A video stays while the cursor
--- is on it, below its text. What can't be made
--- shows as typed, with why below it (problems.lua). Where images can't be shown, the
--- text shows as typed. None show while rendering is off (:Notedown)
--- or in raw reading mode.
+-- An image replaces its text. With the cursor on it, the text shows instead
+-- (render.lua); a picture then moves below its line, and a video always stays there.
+-- Headings aren't made while the cursor is on them, and formulas and diagrams aren't
+-- while in insert mode. If an image can't be made, its text shows with the reason below
+-- (problems.lua). No images are shown when rendering is off (:Notedown) or in raw mode.
 --
--- Its parts:
+-- The parts:
 --
---   find      the images in a note
---   convert   making each one's PNG
---   problems  why one couldn't be made
---   cache     their files, and deleting old ones
---   store     the ones made, their sizes, and which the terminal has
---   layout    the marks that show one in place of its text
---   video     playing videos
---   terminal  kitty's graphics protocol
+--   find      finds the images in a note
+--   convert   makes the PNGs
+--   problems  explains why one couldn't be made
+--   cache     deletes old files
+--   store     keeps track of images, their sizes, and which the terminal has
+--   layout    makes the marks that show an image in place of its text
+--   video     plays videos
+--   terminal  speaks kitty's graphics protocol
 --
--- Those in the window, and a window's height above and below it, are drawn
--- (M.draw, by render.lua); once drawn they stay, so scrolling back finds them
--- in place.
+-- Images are drawn (M.draw) when they're in the window or within a window's height of
+-- it. They then stay, so that scrolling back is instant.
 
 local blocks = require("notedown.blocks")
 local cache = require("notedown.images.cache")
@@ -47,26 +43,26 @@ local M = {}
 
 local ns = vim.api.nvim_create_namespace("notedown.images")
 
--- Largest size of a picture or diagram: rows tall, and share of the window's
--- width; and rows of anything else, which can be as wide as the text. Each keeps
--- its shape.
+-- The largest size of a picture or diagram, in rows and as a part of the window's
+-- width. Other images can be as wide as the text, and MAX_ROWS tall.
 local PICTURE_ROWS, PICTURE_WIDTH = convert.VIDEO_ROWS, 0.8
 local MAX_ROWS = 40
 
--- How long after the window's last change of size to go by it, in ms, and after its text's.
+-- How long to wait after the last change of the window's size, or of the text's size
+-- (ms).
 local SETTLE, ZOOM_SETTLE = 300, 120
 
--- By buffer: { drawn, redraw }. drawn has the images drawn, by key (find.lua):
--- its marks' ids and rows, from the item's first, and what they were drawn for
--- (M.draw). redraw is what to call when one has been made.
+-- By buffer: { drawn, redraw, videos, space }. `drawn` has the drawn images by key
+-- (find.lua): the ids and rows of their marks, and what they were drawn for. `redraw`
+-- is called when an image has been made.
 local buffers = {}
 
--- Goes up when every image needs drawing again (the colorscheme changed).
+-- Goes up when all images have to be drawn again, as after a colorscheme change.
 local generation = 0
 
--- Room for the buffer's images, in the windows showing it: the text columns of
--- the narrowest (window.lua), the smallest width and height, and
--- the narrowest that wraps its lines.
+-- The space for images, if the buffer is in several windows: the narrowest text width
+-- (window.lua), the smallest width and height, and the narrowest width that wraps
+-- lines.
 local function room(buf)
   local size = { columns = require("notedown.window").columns(buf), width = vim.o.columns, height = vim.o.lines, wrap = math.huge }
   for _, w in ipairs(vim.fn.win_findbuf(buf)) do
@@ -88,8 +84,8 @@ local function limits(item, size, bars)
   return math.max(1, math.min(width, layout.MAX)), math.max(1, height)
 end
 
--- What says whether a row (from 0), or any from it to another, is one to draw:
--- those in the buffer's windows, and as many again either side.
+-- Returns a function that tells whether a row, or any row in a range (from 0), is in
+-- one of the buffer's windows or within a window's height of it.
 function M.near(buf)
   local ranges = {}
   for _, win in ipairs(vim.fn.win_findbuf(buf)) do
@@ -104,21 +100,22 @@ function M.near(buf)
   end
 end
 
--- The row (from 0) whose text shows: the cursor's, in the buffer you're in.
+-- The row (from 0) that shows as typed: the cursor's, if this is the current buffer.
+-- Else -1.
 local function typed_row(buf)
   if buf ~= vim.api.nvim_get_current_buf() or require("notedown.render").renders_cursor(buf) then return -1 end
   return vim.fn.line(".") - 1
 end
 
--- Whether an item the cursor is on may be about to change: each version of it
--- would be an image, made for nothing. (In normal mode a formula or diagram is
--- made while the cursor is still on it, so it's there when the cursor leaves.)
+-- Whether the user may be editing the item under the cursor. We then wait, since every
+-- version of it would become an image. In normal mode, formulas and diagrams are made
+-- right away, so they're ready when the cursor leaves.
 local function being_edited(item)
   return item.type == "heading" or item.type ~= "picture" and vim.fn.mode():find("^[iR]") ~= nil
 end
 
--- Whether the item's marks are still where they were drawn, on the rows it has
--- now: a change elsewhere in the note moves them along with its text.
+-- Whether the item's marks are still in the right rows. Changes elsewhere in the note
+-- move them along with the text.
 local function in_place(buf, item, drawn)
   for i, id in ipairs(drawn.ids) do
     if vim.api.nvim_buf_get_extmark_by_id(buf, ns, id, {})[1] ~= item.first + drawn.rows[i] then return false end
@@ -126,14 +123,14 @@ local function in_place(buf, item, drawn)
   return true
 end
 
--- Whether a video drawn in the buffer is on the screen.
+-- Whether a drawn video is on the screen.
 local function on_screen(buf, drawn)
   if not vim.api.nvim_buf_is_valid(buf) then return false end
   local row = vim.api.nvim_buf_get_extmark_by_id(buf, ns, drawn.ids[1], {})[1]
   if not row or require("notedown.folds").closed_at(buf, row) then return false end
   for _, win in ipairs(vim.fn.win_findbuf(buf)) do
     local info = vim.fn.getwininfo(win)[1]
-    -- (it's below its last line, where that mark is, and can be seen above the next)
+    -- The video is below its last line, so it can be visible even when that line isn't.
     if info.tabnr == vim.fn.tabpagenr() and row + 1 <= info.botline and row + 2 >= info.topline then
       return true
     end
@@ -141,9 +138,9 @@ local function on_screen(buf, drawn)
   return false
 end
 
--- Tell video.lua which videos are drawn in the buffer.
+-- Tells video.lua which videos are drawn in the buffer.
 local function sync_videos(buf, state, items)
-  -- (one whose image is only away while text shows as typed goes on from there after)
+  -- While the note shows as typed, pause the videos, so they can continue afterwards.
   if not require("notedown.render").shows(buf) then
     for _, one in ipairs(state.videos or {}) do one.visible = function() return false end end
     return video.sync(buf, state.videos or {})
@@ -167,8 +164,8 @@ local function sync_videos(buf, state, items)
   video.sync(buf, list)
 end
 
--- Whether the rows before and after the item are ones that always show, and have
--- no lines of their own added: blank, or before it a callout's first.
+-- Whether the rows before and after the item are always visible and have no lines added
+-- by others. That's the case for blank ones, and before it, for a callout's first line.
 local function beside(scan, item)
   local function blank(row) return row >= 0 and scan.lines[row + 1] ~= nil and not scan.lines[row + 1]:find("%S") end
   local before = blank(item.first - 1)
@@ -178,8 +175,8 @@ local function beside(scan, item)
   return before, blank(item.last + 1)
 end
 
--- What gives a picture's caption, its *bold*, math and so on as they show (layout.lua's
--- caption). Its math's images are put in drawn.math.
+-- Returns a function that gives a picture's caption with its styles and math (see
+-- `caption` in layout.lua). The images of its math are kept in drawn.math.
 local function caption(item, drawn, size, redraw)
   drawn.math = {}
   if not item.caption or item.type ~= "picture" then return nil end
@@ -199,11 +196,11 @@ local function caption(item, drawn, size, redraw)
   end
 end
 
--- Put the item's marks in the buffer, in place of the ones drawn before.
+-- Puts the item's marks in the buffer, replacing the old ones.
 local function put(buf, item, drawn, lines, callouts, size, before_shows, after_shows, redraw)
   local bars = layout.bars(callouts)
-  -- The widest line's width, how many lines from the first fit in the window, and
-  -- the rows they all take.
+  -- The width of the widest line, how many lines from the first fit in the window, and
+  -- how many rows all lines take.
   local widest, fitting, rows_typed = 0, 0, 0
   for i, line in ipairs(lines) do
     local width = vim.api.nvim_strwidth(line) + bars
@@ -222,7 +219,7 @@ local function put(buf, item, drawn, lines, callouts, size, before_shows, after_
     group = store.show(drawn.image, width, height),
     columns = size.columns,
     wraps = widest > size.wrap,
-    -- (a list's indent and a checkbox add up to 4 columns)
+    -- Add 4 columns for a list's indent and a checkbox.
     fitting = fitting,
     typed = rows_typed,
     before = before_shows,
@@ -243,9 +240,8 @@ local function put(buf, item, drawn, lines, callouts, size, before_shows, after_
   drawn.ids, drawn.rows, drawn.hides = ids, rows, hides
 end
 
--- Put what's wrong with an item that couldn't be made in the buffer: below its
--- lines, which show as typed. Math in a line of text is in the color of an error,
--- with that only while the cursor is on it.
+-- Shows why an item couldn't be made, below its text. Math in a line of text is colored
+-- as an error instead, and only shows the reason while the cursor is on it.
 local function put_problem(buf, item, drawn, callouts, size)
   for _, id in ipairs(drawn.ids) do vim.api.nvim_buf_del_extmark(buf, ns, id) end
   drawn.ids, drawn.rows, drawn.hides = {}, {}, false
@@ -269,8 +265,8 @@ local function put_problem(buf, item, drawn, callouts, size)
   add(item.last, 0, { virt_lines = lines })
 end
 
--- Whether the terminal has what's drawn, if it's an image; if it couldn't be made, whether
--- it isn't to be tried again.
+-- Whether the terminal still has the drawn images. For one that failed, whether it
+-- should stay that way instead of being tried again.
 local function there(drawn)
   for _, math in ipairs(drawn.math or {}) do
     if not store.sent(unpack(math)) then return false end
@@ -279,8 +275,8 @@ local function there(drawn)
   return drawn.size and store.sent(drawn.image, unpack(drawn.size))
 end
 
--- Draw the buffer's images, shown in win: the ones not drawn yet, or drawn for
--- a different text, window, or place of the cursor.
+-- Draws the images of the buffer, which is shown in `win`. Skips those already drawn
+-- for the same text, window and cursor position.
 function M.draw(buf, win)
   local state = buffers[buf]
   if not state or not terminal.supported(state.redraw) then return end
@@ -296,7 +292,7 @@ function M.draw(buf, win)
   local changed = false
 
   local function draw_item(item, drawn, hidden)
-    -- A video's file, which may have been saved again, and whether it plays.
+    -- For videos, check if the file has changed and whether it's playing.
     local version
     if item.type == "video" then
       version = convert.version(item.source.path)
@@ -312,8 +308,8 @@ function M.draw(buf, win)
     local lines = vim.list_slice(scan.lines, item.first + 1, item.last + 1)
     local callouts = blocks.callouts(scan, item.first)
     if item.title then callouts[#callouts + 1] = item.title end
-    -- All that its image and marks depend on, but for which rows it's on. (And
-    -- a picture's file, looked at again when the cursor goes on or off it.)
+    -- Everything the image and its marks depend on, except its row. (A picture's file
+    -- is checked again when the cursor enters or leaves it.)
     local before, after = beside(scan, item)
     local around = { window, item.col, item.end_col, tostring(before), tostring(after), table.concat(lines, "\n") }
     for _, callout in ipairs(callouts) do around[#around + 1] = callout.kind.bg end
@@ -333,7 +329,7 @@ function M.draw(buf, win)
       put_problem(buf, item, drawn, callouts, size)
     else
       put(buf, item, drawn, lines, callouts, size, before, after, function()
-        drawn.text = nil -- (math in its caption is made)
+        drawn.text = nil -- its caption's math is ready
         state.redraw()
       end)
     end
@@ -342,7 +338,7 @@ function M.draw(buf, win)
 
   local present = {}
   for _, item in ipairs(items) do
-    -- (a folded block's first line shows as text instead)
+    -- The first line of a folded block shows as text.
     local closed = folds.closed_at(buf, item.first)
     present[item.key] = not (closed and closed.first == item.first and item.type == "heading") or nil
     if not closed and is_near(item.first, item.last) then draw_item(item, state.drawn[item.key], item.last >= typed and item.first <= typed) end
@@ -355,13 +351,13 @@ function M.draw(buf, win)
     end
   end
   sync_videos(buf, state, items)
-  -- Nvim redraws only the lines whose marks changed, and gets the ones below
-  -- wrong when several change height at once with hidden lines between them: have
-  -- it redraw the window.
+  -- Neovim only redraws lines whose marks changed, and gets the ones below wrong if
+  -- several change height at once with hidden lines in between. So redraw the whole
+  -- window.
   if changed then vim.api.nvim__redraw({ buf = buf, valid = false }) end
 end
 
--- The item on the row whose image is drawn, and what's drawn.
+-- The item whose image is drawn on the row, and its state.
 local function drawn_at(buf, row)
   local state = buffers[buf]
   if not state or next(state.drawn) == nil then return nil end
@@ -371,19 +367,19 @@ local function drawn_at(buf, row)
   end
 end
 
--- Whether an image shows on the row, in place of its text.
+-- Whether an image replaces the text on the row.
 function M.shown_at(buf, row)
   local item, drawn = drawn_at(buf, row)
   return item ~= nil and item.type ~= "video" and not drawn.hidden
 end
 
--- Whether an image shows on the row with its lines hidden.
+-- Whether the row is hidden by an image.
 function M.hidden_at(buf, row)
   local item, drawn = drawn_at(buf, row)
   return item ~= nil and drawn.hides and not drawn.hidden
 end
 
--- The image of the video whose text the row is in.
+-- The image of the video whose text is on the row.
 function M.video_at(buf, row)
   local item, drawn = drawn_at(buf, row)
   return item and item.type == "video" and drawn.image or nil
@@ -391,7 +387,7 @@ end
 
 local cleaned = false
 
--- Show images in the buffer; redraw is called when there are more to draw.
+-- Starts showing images in the buffer. `redraw` is called when more are ready.
 function M.attach(buf, redraw)
   if not cleaned then
     cleaned = true
@@ -405,8 +401,8 @@ function M.detach(buf)
   video.sync(buf, {})
 end
 
--- <Space> plays and pauses the video the cursor is on, and is what it was
--- anywhere else. Called as the cursor moves.
+-- Maps Space to play and pause while the cursor is on a video, and restores it
+-- elsewhere. Called when the cursor moves.
 function M.map_space(buf)
   local state = buffers[buf]
   if not state then return end
@@ -433,7 +429,7 @@ local function redraw_all()
   for _, state in pairs(buffers) do state.redraw() end
 end
 
--- The colors images are made in changed: draw them all again.
+-- Draws all images again, after a change of colors.
 function M.recolor()
   store.recolor()
   generation = generation + 1
@@ -448,9 +444,8 @@ function M.setup()
     redraw_all()
   end
 
-  -- Ghostty can lose images when its window is resized (another pane opening
-  -- beside it, say): send them again once a resize settles. When it's its text that
-  -- changed size, make them for that once it stops changing.
+  -- Ghostty can lose images when its window is resized, so send them again once the
+  -- size stops changing. If the text size changed, make them again too.
   local settle = assert(vim.uv.new_timer())
   local zoomed = false
   local function resend()
@@ -472,16 +467,16 @@ function M.setup()
   })
   vim.api.nvim_create_autocmd("VimSuspend", { group = group, callback = video.wait_all })
   vim.api.nvim_create_autocmd("VimResume", { group = group, callback = resend })
-  -- What couldn't be downloaded is tried again on coming back to a note.
+  -- Try failed downloads again when returning to a note.
   vim.api.nvim_create_autocmd({ "BufEnter", "FocusGained" }, {
     group = group,
     callback = function(event)
       if (event.event == "FocusGained" or buffers[event.buf]) and store.retry() then redraw_all() end
     end,
   })
-  -- (a video's file may have been saved again meanwhile)
+  -- A video's file may have changed meanwhile.
   vim.api.nvim_create_autocmd({ "FocusGained", "TabEnter" }, { group = group, callback = redraw_all })
-  -- (scheduled, for highlights.lua to set the colors images are made in first)
+  -- Scheduled, so that highlights.lua sets the new colors first.
   vim.api.nvim_create_autocmd("ColorScheme", {
     group = group,
     callback = vim.schedule_wrap(M.recolor),

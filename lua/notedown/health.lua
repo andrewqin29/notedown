@@ -1,5 +1,5 @@
--- :checkhealth notedown: what images need, since a note shows as typed, and
--- says nothing, where one can't be made.
+-- :checkhealth notedown. Lists which optional programs are missing. Notes don't
+-- complain about them: whatever can't be drawn just shows as typed.
 
 local M = {}
 

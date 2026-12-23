@@ -1,48 +1,41 @@
--- The markdown notedown draws, found in nvim's tree-sitter parse of the note:
+-- Draws the markdown parts of a note, using Neovim's syntax tree:
 --
---   # headings   the #s hidden; from ### down, a bar in the heading's color
---                across the window (# and ## are images, images)
---   - lists      a bullet by how deeply the list is nested, and the list moved
---                in from the text around it; 1. 1. 1. numbered 1. 2. 3.
---   [x] [-]      a checked and an unchecked box, as icons: at the start of a
---                line, or after a bullet in place of it ("- [x] done")
---   > quotes     a bar for each >, on wrapped lines too
+--   # headings   hides the #s; from ### on, adds a colored bar (# and ## are images)
+--   - lists      a bullet for each level, indented; 1. 1. 1. shows as 1. 2. 3.
+--   [x] [-]      checkbox icons, at the start of a line or after a bullet
+--   > quotes     a bar for each >, also on wrapped lines
 --   ---          a line across the window
---   ==text==     highlighted
---   --text--     struck through: the -- right against the text, so "a -- b"
---                stays two dashes (typography.lua) and --help an option
+--   ==text==     highlight
+--   --text--     strikethrough
 --
--- None of it in >> blocks that aren't markdown (code, latex, tikz, mermaid) or on a
--- block's >> and << lines, and no headings in callouts (blocks.lua). In a
--- boxed block only what keeps the text's width: a heading is its text in the
--- heading's color, and there are no lists, quotes or lines.
+-- Skipped inside code, latex, tikz and mermaid blocks. Callouts can't contain headings.
+-- In boxed blocks, only what doesn't change the width of the text is drawn: headings
+-- get their color, but lists, quotes and lines show as typed.
 
 local M = {}
 
--- By nesting level, cycling: medium dots (Nerd Font octicons dot-fill and
--- dot), then medium squares (Material Design), each one column wide.
+-- Bullets by level, repeating: dots, then squares. Each is one column wide.
 local BULLETS = { "\u{f444}", "\u{f4c3}", "\u{f0a13}", "\u{f0a14}" }
--- Columns a list is moved in from the text around it.
+-- How far lists are indented.
 local LIST_INDENT = "  "
 local UNCHECKED = { "󰄱 ", "NotedownUnchecked" }
 local CHECKED = { "󰱒 ", "NotedownChecked" }
 local QUOTE = "▋"
 local DASH = "─"
--- The bar behind a heading, by level. None for # and ##, which are images.
+-- The color behind a heading, by level.
 local HEADING_BARS = { [3] = "NotedownH3Bg", [4] = "NotedownH4Bg", [5] = "NotedownH5Bg", [6] = "NotedownH6Bg" }
 
 local function heading(node, add)
   local marker = node:named_child(0)
   if not marker then return end
   local row, col, _, end_col = marker:range()
-  -- the #s and the space after them
+  -- The #s and the space after them.
   add(row, col, true, { end_col = end_col + 1, conceal = "" })
   local bar = HEADING_BARS[end_col - col]
   if bar then add(row, 0, true, { line_hl_group = bar }) end
 end
 
--- A heading in a boxed block: the #s and the space after them hidden, and
--- its text in the heading's color, over the box's own text color.
+-- A heading in a boxed block. Hides its #s and gives the text the heading's color.
 local function boxed_heading(buf, node, add)
   local marker = node:named_child(0)
   if not marker then return end
@@ -52,11 +45,11 @@ local function boxed_heading(buf, node, add)
   add(row, end_col, false, { end_col = #line, hl_group = "NotedownH" .. (end_col - col), priority = 201 })
 end
 
--- The last row of the item that its list's indent goes on (exclusive): up to
--- a list inside it, and not a blank line ending the whole list.
+-- The row where the indent for an item stops (exclusive): at a nested list, or before a
+-- blank line that ends the list.
 local function indent_end(buf, item, list, inset)
   for child in item:iter_children() do
-    -- (not one in a block in it)
+    -- Ignore lists inside a block in the item.
     if child:type() == "list" and inset[(child:range())] == inset[(item:range())] then return (child:range()) end
   end
   local _, _, end_row = item:range()
@@ -71,13 +64,13 @@ local function bullet(buf, item, marker, at, add)
   local text = vim.treesitter.get_node_text(marker, buf)
   local icon
   if marker:type() == "list_marker_dot" or marker:type() == "list_marker_parenthesis" then
-    -- the number as written, or the item's position for lists of 1. 1. 1.
+    -- Show the number as typed, or count up if they're all 1.
     local number = tonumber(vim.trim(text):sub(1, -2)) or 0
     icon = (number > 1 and number or at.position) .. "."
   else
     icon = BULLETS[(at.lists - 1) % #BULLETS + 1]
   end
-  -- (a marker can start with the indent before it: tree-sitter-markdown#127)
+  -- The marker can include the indent before it (tree-sitter-markdown#127).
   local shown = text:match("^%s*") .. icon
   local wider = vim.api.nvim_strwidth(shown) > vim.api.nvim_strwidth(text)
   local row, col, end_row, end_col = marker:range()
@@ -86,28 +79,27 @@ local function bullet(buf, item, marker, at, add)
     end_col = end_col,
     virt_text = { { shown, "NotedownBullet" } },
     virt_text_pos = wider and "inline" or "overlay",
-    hl_mode = "combine", -- (on a callout's tint)
+    hl_mode = "combine", -- keeps a callout's background
     conceal = wider and "" or nil,
   })
 
   local start = item:range()
   local _, list_col = at.list:range()
-  -- (not a block in the item: blocks.lua moves it)
+  -- Skip blocks inside the item, which blocks.lua indents.
   for r = start, indent_end(buf, item, at.list, at.inset) - 1 do
     if at.inset[r] == at.inset[start] then add(r, list_col, false, { virt_text = { { LIST_INDENT } }, virt_text_pos = "inline", priority = 100 }) end
   end
 end
 
--- Whether the line has a checkbox at the byte (from 0): true for [x], false
--- for [-], nil for none. A box is followed by a space or the line's end.
+-- Whether there's a checkbox at this byte (from 0): true for [x], false for [-], nil
+-- for none. It must be followed by a space or the end of the line.
 local function box_at(line, col)
   local mark = line:match("^%[([x%-])%]", col + 1)
   if mark and line:sub(col + 4, col + 4):match("^%s?$") then return mark == "x" end
 end
 
--- The bullet and box hidden, and the list's indent and the icon drawn in
--- their place; the space after the box stays, so the text starts as far in as
--- after a bullet.
+-- Replaces a bullet and checkbox with an icon. The space after it stays, so that the
+-- text lines up with other items.
 local function checkbox(buf, marker, checked, add)
   local text = vim.treesitter.get_node_text(marker, buf)
   local row, col, end_row, end_col = marker:range()
@@ -132,8 +124,7 @@ local function list_item(buf, item, at, add)
   end
 end
 
--- Checkboxes at the start of a line, without a bullet: the box and the space
--- after it drawn as the icon. (Lines in a box neither, as with lists.)
+-- Checkboxes without a bullet, at the start of a line. Not in boxed blocks.
 local function bare_checkboxes(scan, add)
   for i, line in ipairs(scan.lines) do
     local row = i - 1
@@ -150,8 +141,8 @@ local function bare_checkboxes(scan, add)
   end
 end
 
--- A bar over each > of the quote markers in node, as many as the quotes it's
--- in: a marker is one >, a continuation line's start has one per quote.
+-- Draws a bar over each >. A marker node has one >, but the start of a continuation
+-- line has one for each quote it's in.
 local function quote(buf, node, at, add)
   local row, col = node:range()
   local text = vim.treesitter.get_node_text(node, buf)
@@ -169,7 +160,7 @@ local function quote(buf, node, at, add)
   end
 end
 
--- Row and column of a byte offset in a node's text.
+-- The row and column of a byte offset in a node's text.
 local function locate(start_row, start_col, text, offset)
   local before = text:sub(1, offset)
   local _, newlines = before:gsub("\n", "")
@@ -177,12 +168,9 @@ local function locate(start_row, start_col, text, offset)
   return start_row + newlines, #before:match("[^\n]*$")
 end
 
--- Each --text-- in the text, as { from, to }: the bytes (1-based) where its
--- opening -- starts and after its closing -- ends. Like markdown's emphasis,
--- the opening -- is right before the text and not after a letter or digit,
--- the closing one right after the text and not before one, and the text has no
--- -- in it; all on one line. So "cup--or", "a -- b" and "--help" are left
--- alone (typography.lua draws them as dashes, or leaves them).
+-- Finds each --text--, as { from, to } in bytes from 1 (end exclusive). There can't be
+-- a space just inside the marks, or a letter or digit just outside. So "a--b", "a -- b"
+-- and "--help" don't count. Only within one line.
 function M.strikes(text)
   local list = {}
   local start = 1
@@ -203,12 +191,9 @@ function M.strikes(text)
   return list
 end
 
--- Each __text__ in the text, as { from, to } (bytes as in M.strikes), by
--- markdown's rules for _: the opening __ right before the text and not after a
--- letter, digit or _, the closing one right after it and not before one, and
--- no __ in the text; all on one line. Markdown's parser reads most of these
--- itself (queries.lua underlines those, and their marks aren't plain text, so
--- inline_marks leaves them), but not one ending in a digit ("__1, 3 or 9__").
+-- Finds each __text__, in the same form, by markdown's rules for _. Markdown's parser
+-- finds most of these itself (see queries.lua), but misses ones that end in a digit,
+-- like "__1, 3 or 9__".
 function M.underlines(text)
   local list = {}
   local start = 1
@@ -229,8 +214,8 @@ function M.underlines(text)
   return list
 end
 
--- Each ==text== in the text, as { from, to } (bytes as in M.strikes): the marks right
--- against the text, so "if a == b and c == d" is left alone, as is "a==b and c==d".
+-- Finds each ==text==, in the same form. There can't be a space just inside the marks,
+-- so "if a == b and c == d" doesn't count, and neither does "a==b and c==d".
 function M.highlights(text)
   local list = {}
   local start = 1
@@ -251,8 +236,8 @@ function M.highlights(text)
   return list
 end
 
--- Each *text* or _text_ in the text, by its mark, as { from, to } (bytes as in M.strikes),
--- for text that isn't a line of the note's: markdown's parser finds those.
+-- Finds each *text* or _text_, depending on `mark`, in the same form. For text that
+-- isn't part of the note itself, where markdown's parser can't be used.
 function M.emphasis(text, mark)
   local list = {}
   local start, char = 1, vim.pesc(mark)
@@ -275,10 +260,8 @@ function M.emphasis(text, mark)
   return list
 end
 
--- ==highlights==, --strikethroughs-- and the __underlines__ markdown's parser
--- missed, in a paragraph's (or heading's, or table cell's) text: the marks
--- hidden, the text colored. Only where they're plain text to markdown, not in
--- `code` or a link.
+-- Draws ==highlights==, --strikethrough-- and any __underlines__ the parser missed, in
+-- the text of a paragraph, heading or table cell. Not inside `code` or links.
 local function inline_marks(buf, scan, node, add)
   local text = vim.treesitter.get_node_text(node, buf)
   local start_row, start_col = node:range()
@@ -286,7 +269,7 @@ local function inline_marks(buf, scan, node, add)
     local at = node:named_descendant_for_range(row, col, row, col)
     return at and at:type() == "inline"
   end
-  -- (in_callout: the group in a callout, if it's another one)
+  -- `in_callout` is a different highlight to use inside callouts.
   local function mark(from, to, group, in_callout)
     local row, col = locate(start_row, start_col, text, from - 1)
     local end_row, end_col = locate(start_row, start_col, text, to - 1)
@@ -302,8 +285,8 @@ local function inline_marks(buf, scan, node, add)
   for _, under in ipairs(M.underlines(text)) do mark(under[1], under[2], "@markup.underline.notedown_inline") end
 end
 
--- `code` in a callout: a line's tint goes over any background its text has, so the
--- code is drawn over itself, on its own. A piece for each place nvim can wrap it.
+-- `code` in callouts. A callout's background covers the background of its text, so draw
+-- the code again on top. In pieces, one for each place where Neovim can wrap it.
 local function code_in_callouts(buf, scan, node, add)
   if node:type() ~= "code_span" then
     for child in node:iter_children() do code_in_callouts(buf, scan, child, add) end
@@ -325,27 +308,27 @@ local function code_in_callouts(buf, scan, node, add)
   end
 end
 
--- Blocks with nothing in them to draw, outside quotes (whose > marks can be
--- anywhere in them).
+-- Blocks that don't contain anything else to draw. Except in quotes, where they can
+-- contain > marks.
 local LEAVES = { paragraph = true, atx_heading = true, setext_heading = true, thematic_break = true,
   fenced_code_block = true, indented_code_block = true, html_block = true, pipe_table = true,
   link_reference_definition = true }
 
--- Draw a block and the ones in it. at is where it is: lists and quotes, how
--- many it's in; list, the outermost list; position, a list item's place in its
--- list. (Carried down, since finding a node's parents starts from the top of
--- the note each time.) Blocks the parser found an error in are left as typed.
+-- Draws a block and everything in it. `at` says where it is: lists and quotes (how many
+-- it's in), list (the outermost one) and position (its place in the list). We pass this
+-- down because looking up a node's parents is slow. Blocks with syntax errors show as
+-- typed.
 local function block_marks(buf, scan, node, at, add)
   local type, row = node:type(), node:range()
   if type == "list" then
-    -- (one in a block in a list item starts again)
+    -- A list inside a block in a list item starts at level 1 again.
     local inner = scan.inset[row] ~= (at.list and scan.inset[(at.list:range())])
     at = { lists = inner and 1 or at.lists + 1, quotes = at.quotes, list = not inner and at.list or node, inset = scan.inset }
   elseif type == "block_quote" then
     at = { lists = at.lists, quotes = at.quotes + 1, list = at.list, inset = scan.inset }
   elseif type == "atx_heading" then
     if node:has_error() then
-      -- (as typed)
+      -- Shows as typed.
     elseif scan.box[row] then
       boxed_heading(buf, node, add)
     elseif not scan.block[row] then
@@ -373,8 +356,8 @@ local function block_marks(buf, scan, node, at, add)
   end
 end
 
--- The note's <!-- comments -->, each line of one as { row, from, to } (bytes as in M.strikes):
--- not in code or fences.
+-- The note's <!-- comments --> outside code: { row, from, to } for each line, in bytes
+-- as in M.strikes.
 function M.comments(scan)
   local list, open = {}, false
   for i, line in ipairs(scan.lines) do
@@ -398,7 +381,7 @@ function M.comments(scan)
       end
     end
   end
-  -- (one that never ends isn't one)
+  -- A comment that is never closed doesn't count.
   if open then
     while #list > 0 do
       local last = table.remove(list)
@@ -408,7 +391,7 @@ function M.comments(scan)
   return list
 end
 
--- Called by render.lua on every render.
+-- Adds the marks for render.lua.
 function M.marks(buf, scan, add)
   for _, comment in ipairs(M.comments(scan)) do
     if comment[3] > comment[2] then
@@ -423,7 +406,8 @@ function M.marks(buf, scan, add)
     block_marks(buf, scan, tree:root(), { lists = 0, quotes = 0, inset = scan.inset }, add)
   end
   for _, node in ipairs(require("notedown.inline").with(buf, scan, { "==", "--", "__" })) do
-    -- (each mark checks its own rows: a paragraph can start on a block's <<)
+    -- inline_marks checks each row itself, since a paragraph can start on a block's <<
+    -- line.
     if not node:has_error() then inline_marks(buf, scan, node, add) end
   end
   if next(scan.note) then

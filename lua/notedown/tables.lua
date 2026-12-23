@@ -1,4 +1,4 @@
--- Tables, written as in markdown, however roughly:
+-- Tables:
 --
 --   | Group | Order |            ┌───────┬───────┐
 --   |--|--:|                     │ Group │ Order │
@@ -7,16 +7,14 @@
 --                                │ Z/6Z  │     6 │
 --                                └───────┴───────┘
 --
--- The second line says how each column is aligned: --: right, :-: centered,
--- else left. A table ends at a line without a |, or a list item, heading or quote. A |
--- inside $math$ or `code` is part of it, and \| is a | in the text. Cells beyond the first
--- line's are in columns of their own, without a heading.
+-- The second line aligns the columns: --: right, :-: center, anything else left. \| is
+-- a literal |, and a | inside $math$ or `code` doesn't split a cell.
 --
--- Columns are as wide as what shows in them. A table wider than the window has
--- its widest ones cut short, with a …. The row under the cursor shows as typed.
+-- If the table is wider than the window, its widest columns are cut short with …. The
+-- row under the cursor shows as typed.
 --
--- A row is drawn over its line if that fits in the window, and otherwise in place
--- of it (hidden.lua).
+-- A row is drawn over its line if the line fits in the window. If not, the line is
+-- hidden and the row is shown as a virtual line (hidden.lua).
 
 local blocks = require("notedown.blocks")
 local hidden = require("notedown.hidden")
@@ -27,7 +25,8 @@ local M = {}
 
 local BORDER, HEAD = "NotedownTableBorder", "NotedownTableHead"
 
--- A row's cells, as { from, to } bytes, from 1, without the space around them.
+-- Splits a row into cells, each { from, to } in bytes from 1, without the spaces around
+-- them.
 local function split(line)
   local bars, math, at = {}, pieces.math(line), 1
   for from, _, _, to in line:gmatch("()(`+)(.-)%2()") do math[#math + 1] = { from, to - 1 } end
@@ -63,7 +62,7 @@ local function split(line)
   return cells
 end
 
--- The columns' alignments, if the line is a table's second.
+-- If this is a table's second line, returns the columns' alignments.
 local function alignments(line)
   if not line:find("|", 1, true) or not line:find("^ ? ? ?[|:%-][|:%-%s]*$") then return nil end
   local list = {}
@@ -75,10 +74,10 @@ local function alignments(line)
   return #list > 0 and list or nil
 end
 
-local cache = setmetatable({}, { __mode = "k" }) -- by scan (blocks.lua), made again after a change
+local cache = setmetatable({}, { __mode = "k" }) -- keyed by scan (blocks.lua); a change to the note makes a new scan
 
--- The note's tables: { first, last, align, cells }, rows from 0, the cells of
--- each by row; and the table each row is in.
+-- Finds the note's tables, each { first, last, align, cells (by row) }. Also
+-- returns which table each row belongs to. Rows start from 0.
 function M.find(scan)
   if cache[scan] then return cache[scan].list, cache[scan].rows end
   local list, rows = {}, {}
@@ -112,7 +111,7 @@ function M.find(scan)
   return list, rows
 end
 
--- The pieces cut to a width, the last column of it a ….
+-- Cuts pieces to `width` columns, ending in ….
 local function cut(list, width)
   local out, left = {}, width - 1
   for _, piece in ipairs(list) do
@@ -138,7 +137,7 @@ local function cut(list, width)
   return out, used
 end
 
--- Take columns from the widest until the table fits.
+-- Narrows the widest columns until the table fits in `room`.
 local function fit(widths, room)
   local total = 1
   for _, width in ipairs(widths) do total = total + width + 3 end
@@ -159,8 +158,7 @@ local function rule(widths, left, middle, right)
   return { { left .. table.concat(parts, middle) .. right, BORDER } }
 end
 
--- The table's lines as they show, each a list of virtual text: top, bottom, and
--- by row.
+-- Draws a table as lines of virtual text: `top`, `bottom`, and one for each row.
 local function draw(scan, found, room, marks, pictures)
   local cells, widths = {}, {}
   for i in ipairs(found.align) do widths[i] = 1 end
@@ -201,12 +199,16 @@ local function draw(scan, found, room, marks, pictures)
   return shown
 end
 
--- Called by render.lua on every render, after the other parts. columns is the
--- window's, for text; by_row, the other parts' marks on tables' rows, which
--- aren't drawn if they'd replace text; editing, the row being typed on in insert
--- mode, whose table's math isn't made into images yet; near says whether a row is
--- near the window; again draws the note again. The table being typed in, if there
--- is one, to draw again when that ends.
+-- Adds the marks for render.lua. Runs after the other parts, since cells include their
+-- marks.
+--
+--   columns  the window's width
+--   by_row   the other parts' marks on table rows
+--   editing  the row being typed on in insert mode; math in that table isn't drawn yet
+--   near     whether a row is near the window
+--   again    draws the note again
+--
+-- Returns the table being typed in, if any, so that it can be drawn again afterwards.
 function M.marks(buf, scan, add, columns, by_row, editing, near, again)
   local unfinished
   for _, found in ipairs(M.find(scan)) do
@@ -229,8 +231,8 @@ function M.marks(buf, scan, add, columns, by_row, editing, near, again)
       at.lines[row], at.ends[row] = virtual(shown[row]), #line
       all = all and at.hidden[row]
     end
-    -- With every line hidden and nothing beside them to go by, the first stays,
-    -- and the lines it wraps onto are blank.
+    -- If every line is hidden, the virtual lines need a visible one beside the table.
+    -- If there isn't any, keep the first row visible.
     if all then at.before, at.after = hidden.beside(buf, scan, found.first, found.last) end
     if all and not at.before and not at.after or found.first == 0 then at.hidden[found.first] = false end
 

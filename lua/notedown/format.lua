@@ -1,17 +1,17 @@
--- gq in a note ('formatexpr'): nvim's own wrapping, on the paragraphs and list items only.
--- Blocks' >> and << lines and what isn't markdown in them, fences, tables, headings and
--- footnotes stay as they are, as joining their lines would break them.
+-- Makes gq safe in notes, through 'formatexpr'. Neovim does the wrapping, but only on
+-- paragraphs and list items. Tags, code, tables, headings and footnotes are left alone,
+-- since joining their lines would break them.
 --
--- (gw doesn't ask 'formatexpr'.)
+-- gw ignores 'formatexpr', so it isn't covered.
 
 local M = {}
 
--- The start of a list item, whose other lines go under its text. ('formatlistpat' is what
--- lines wrapped on the screen are moved in by: blocks.lua.)
+-- Matches the start of a list item, so that its other lines are indented to its text.
+-- ('formatlistpat' normally holds the pattern for on-screen wrapping, from blocks.lua.)
 local ITEM = [[^\s*\%(\d\+[.)]\|[-*+]\)\s\+]]
 
--- The parts of the rows from first to last to wrap, each { first, last }: a list's items
--- are one each.
+-- Splits the rows from first to last into the ranges to wrap, each { first, last }.
+-- Every list item is its own range.
 function M.parts(buf, first, last)
   local scan = require("notedown.blocks").scan(buf)
   local _, in_table = require("notedown.tables").find(scan)
@@ -35,19 +35,20 @@ function M.parts(buf, first, last)
 end
 
 function M.expr()
-  -- (while typing, with 'textwidth': nvim's)
+  -- While typing with 'textwidth' set, let Neovim wrap.
   if vim.fn.mode():find("^[iR]") then return 1 end
   local buf, first, count = vim.api.nvim_get_current_buf(), vim.v.lnum - 1, vim.v.count
   local parts = M.parts(buf, first, first + count - 1)
   local below = vim.api.nvim_buf_line_count(buf) - first - count
   local bo = vim.bo[buf]
   local expr, pattern, comments = bo.formatexpr, bo.formatlistpat, bo.comments
-  -- (a bullet that's a comment to nvim isn't an item)
+  -- Neovim's 'comments' would treat bullets as comments instead of list items.
   bo.formatexpr, bo.formatlistpat, bo.comments = "", ITEM, "n:>"
-  -- (nvim would count what's drawn before an item's text as part of its indent)
+  -- Clear our drawings, or Neovim counts text drawn before an item as part of its
+  -- indent.
   require("notedown.render").clear(buf)
   local ok, problem = pcall(function()
-    -- (from the bottom, so rows stay right)
+    -- Go from the bottom up, so that the row numbers above stay valid.
     for i = #parts, 1, -1 do
       vim.cmd(("keepjumps normal! %dGgq%dG"):format(parts[i][1] + 1, parts[i][2] + 1))
     end

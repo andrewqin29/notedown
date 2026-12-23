@@ -1,5 +1,5 @@
--- For a printer without color: black on white and grays, nothing dark over a large area.
--- What :export saves as, unless told otherwise (export.lua).
+-- For printing without color: black and gray on white, with no large dark areas. The
+-- default for :export (export.lua).
 return {
   name = "Print",
   bg = "#ffffff",

@@ -1,12 +1,13 @@
--- :export, a note as a PDF: a page of HTML, which Chrome prints. export_box.lua asks where to.
+-- Exports a note to PDF, for :export. We make an HTML page and Chrome prints it.
+-- export_box.lua asks where to save it.
 --
--- It's made of what the note shows, from the same parts: a line's text with their marks on it
--- (pieces.lua) in the groups' colors (highlights.lua), and formulas and drawings from the PDFs
--- their images are made from (images/convert.lua), so they're sharp at any size. It's in the
--- theme on, or in Print, which is black, white and grays.
+-- The page uses the same parts as the note on the screen: text with its marks
+-- (pieces.lua), the colors of highlight groups (highlights.lua), and the PDFs that
+-- formulas and drawings are made from (images/convert.lua), so they're sharp at any
+-- size. It uses the current theme, or Print, which is black, white and gray.
 --
--- The page is worked out twice: once to find what's to be made for it (asset), and again
--- once that's there.
+-- The page is made twice: first to find out which images it needs, then again with
+-- them.
 
 local convert = require("notedown.images.convert")
 local highlights = require("notedown.highlights")
@@ -15,13 +16,14 @@ local theorems = require("notedown.theorems")
 
 local M = {}
 
--- The programs that can print it.
+-- Programs that can print it.
 local BROWSERS = { "google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "brave", "microsoft-edge",
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium" }
 
--- A row of the terminal is this many times its font's size, and so is a line of math's PDF.
+-- The height of a terminal row relative to its font size. A line of math's PDF is as
+-- tall.
 local ROW = 1.32
-local EM = ROW / convert.LINE -- of a point of LaTeX's
+local EM = ROW / convert.LINE -- the size of one of LaTeX's points, in em
 
 local BULLETS = { "●", "○", "■", "□" }
 local CODE = "@markup.raw.notedown_inline"
@@ -32,7 +34,7 @@ function M.browser()
   end
 end
 
--- What's missing to export, if anything is.
+-- What's missing for exporting, or nil.
 function M.missing()
   if not M.browser() then return "needs Google Chrome or Chromium, which isn't installed" end
   if vim.fn.executable("pdftocairo") == 0 then return "needs pdftocairo (poppler), which isn't installed" end
@@ -42,7 +44,7 @@ local function escape(text) return (text:gsub("[&<>\"]", { ["&"] = "&amp;", ["<"
 
 local function hex(color) return color and ("#%06x"):format(color) end
 
--- The CSS of highlight groups, later ones over earlier.
+-- The CSS for a list of highlight groups. Later ones win.
 local function css(groups)
   local all = {}
   for _, name in ipairs(groups) do
@@ -58,13 +60,18 @@ end
 
 -- The page ------------------------------------------------------------------
 
--- What a page is worked out from: buf, scan (blocks.lua), marks (the parts' marks on its text, by
--- row), asset(source) (what's made for it, or nil while finding out), html, in pieces kept
--- out of the text (raw), and what couldn't be made (wrong).
+-- The state while making a page:
+--
+--   buf, scan      the note (blocks.lua)
+--   marks          the marks on its text, by row
+--   asset(source)  returns the image for a source, or nil in the first round
+--   raw            pieces of HTML that were replaced by a placeholder in the text
+--   wrong          what couldn't be made
 local Page = {}
 Page.__index = Page
 
--- HTML in the middle of text, as text: bytes that are in no note.
+-- Keeps HTML aside, and returns a placeholder for it made of bytes that notes don't
+-- contain.
 function Page:keep(html)
   self.raw[#self.raw + 1] = html
   return "\1" .. #self.raw .. "\2"
@@ -74,18 +81,19 @@ local function image(asset, style, alt)
   return ('<img src="%s" alt="%s" style="%s">'):format(vim.uri_from_fname(asset.path), escape(alt or ""), style)
 end
 
--- Math in text, in a color.
+-- Math in a line of text, in a color.
 function Page:math(tex, color)
   local asset = self.asset({ kind = "inline", text = tex }, color)
   if not asset then return { "$" .. tex .. "$", {}, 1, image = true } end
   if asset.problem then return { "$" .. tex .. "$", { "NotedownError" }, 1, image = true } end
-  -- (what's taller than a line is around the middle of it, as fractions are)
+  -- Center math that is taller than a line, like fractions.
   local tall = asset.height > convert.LINE + 0.5
   return { self:keep(image(asset, ("width:%.3fem;height:%.3fem;vertical-align:%s"):format(asset.width * EM, asset.height * EM,
     tall and "middle" or ("%.3fem"):format(-convert.DEPTH * EM)), tex)), {}, 1, image = true }
 end
 
--- Pieces (pieces.lua) as HTML. at is what they're in: kind, a callout's or theorem's.
+-- Converts pieces (pieces.lua) to HTML. `at` is what they're in, with the kind of the
+-- callout or theorem.
 function Page:pieces(list, at)
   local out = {}
   for _, piece in ipairs(list) do
@@ -93,7 +101,7 @@ function Page:pieces(list, at)
     if at.kind and vim.list_contains(groups, CODE) then groups = vim.list_extend(vim.list_slice(groups), { at.kind.shade }) end
     local style = #groups > 0 and css(groups) or ""
     local class = vim.list_contains(groups, CODE) and ' class="code"' or ""
-    -- (what's kept can start or end a link, so it goes between)
+    -- Handle placeholders separately, since they can start or end a link.
     for text, id in (piece[1] .. "\1\2"):gmatch("([^\1]*)\1(%d*)\2") do
       if text ~= "" then
         text = escape(text):gsub("\n", "<br>\n")
@@ -105,8 +113,8 @@ function Page:pieces(list, at)
   return table.concat(out)
 end
 
--- Text that's on the rows, as it shows: slices are { row, from, to } bytes, from 0. Lines stay
--- lines.
+-- The text of some rows as HTML. `slices` are { row, from, to }, in bytes from 0. Keeps
+-- the line breaks.
 function Page:text(slices, at)
   local text, marks, spans = "", {}, {}
   for _, slice in ipairs(slices) do
@@ -131,10 +139,10 @@ function Page:line(text, marks, spans, at)
   return (self:pieces(list, at):gsub("<br>\n$", ""):gsub("<br>\n(</span>)$", "%1"):gsub("<br>\n(</a>)$", "%1"))
 end
 
--- Text of its own, like a theorem's name.
+-- Text that isn't in the note's rows by itself, like a theorem's name.
 function Page:words(text, at) return self:line(text .. "\n", {}, pieces.math(text), at) end
 
--- Something shown on its own in the middle of the page.
+-- An image on its own, centered on the page.
 function Page:display(source, rows, at)
   local asset = self.asset(source, at.color)
   if not asset then return "" end
@@ -189,7 +197,7 @@ function Page:banner(source)
     source.scale, table.concat(out))
 end
 
--- A callout or a theorem.
+-- A callout or theorem.
 function Page:callout(block)
   local kind = block.kind
   local line = self.scan.lines[block.first + 1]
@@ -206,7 +214,7 @@ function Page:callout(block)
   end
   local inside = self:flow(block.first + 1, block.last - 1, { kind = kind })
   if kind.proof then
-    -- At the end of its last line, if that's text.
+    -- Put it at the end of the last line, if that's text.
     local before, after = inside:match("^(.*)(</p>%s*)$")
     local mark = '<span class="end">' .. theorems.END .. "</span>"
     inside = before and before .. mark .. after or inside .. '<p class="ending">' .. mark .. "</p>"
@@ -255,7 +263,8 @@ function Page:table(found, at)
   return "<table>" .. table.concat(out, "\n") .. "</tbody></table>"
 end
 
--- Lines of text, with the pictures in them below; a formula or picture alone is just that.
+-- Lines of text with their pictures below. A formula or picture on its own isn't in a
+-- paragraph.
 function Page:paragraph(slices, at, tag)
   local out, figures, left = {}, {}, {}
   local function finish()
@@ -291,25 +300,25 @@ function Page:paragraph(slices, at, tag)
   return table.concat(out, "\n")
 end
 
--- Whether it's a line across the page: ---, *** or ___.
+-- Whether the line is a horizontal line: ---, *** or ___.
 local function across(line)
   local bare = line:gsub("%s", "")
   return bare:find("^%-%-%-+$") or bare:find("^%*%*%*+$") or bare:find("^___+$")
 end
 
--- The rows as HTML, each part of them by what its first line is.
+-- Converts rows to HTML. The first line of each part decides what it is.
 function Page:flow(first, last, at)
   local lines, scan = self.scan.lines, self.scan
   local parse = require("notedown.lists").parse
-  -- open: the list's items the row is in, items being how many are in one so far; top, the same
-  -- for the list.
+  -- open: the list items around the row, with how many items each contains so far. top:
+  -- the same for the list itself.
   local out, open, top = {}, {}, {}
   local function starts(row)
     local line = lines[row + 1]
     return self.gone[row] or across(line) and not line:find("-", 1, true) or self.blocks[row] or scan.fenced[row] or self.tables[row] or self.definitions[row] or not line:find("%S")
       or line:find("^#+%s") and #line:match("^#+") <= 6 or line:find("^%s*>") or parse(line)
   end
-  -- The rows from one, up to the next that's something else.
+  -- The rows from `row` up to the next one that starts something else.
   local function lines_from(row, from)
     local slices = { { row, from, #lines[row + 1] } }
     while row < last and not starts(row + 1) do
@@ -329,7 +338,7 @@ function Page:flow(first, last, at)
       row = row + 1
     elseif block and block.last <= last then
       local html = self:block(block, at)
-      -- (in a list item, under its text)
+      -- In a list item, line it up with the item's text.
       local inside = block.shift > 0 or block.indent > 0 and #open > 0
       out[#out + 1] = inside and ('<div style="margin-left:%.1fem">%s</div>'):format(math.max(0, #open - 1) * 1.8 + 3, html) or html
       row = block.last + 1
@@ -364,7 +373,7 @@ function Page:flow(first, last, at)
       out[#out + 1] = ('<hr style="border-color:%s">'):format(hex(highlights.get("NotedownDash").fg) or "gray")
       row = row + 1
     elseif line:find("^%s*>") then
-      -- Lines as deep as the first.
+      -- Take the lines with as many > as the first.
       local slices, depth = {}, nil
       while row <= last and lines[row + 1]:find("^%s*>") and not self.blocks[row] do
         local marks = lines[row + 1]:match("^[%s>]*")
@@ -398,7 +407,7 @@ function Page:flow(first, last, at)
     else
       local slices
       slices, row = lines_from(row, indent)
-      -- (indented under an item, after a blank line)
+      -- Indented text after a blank line belongs to the list item.
       local inside = #open > 0 and ('<p style="margin-left:%.1fem">'):format((#open - 1) * 1.8 + 3) or nil
       out[#out + 1] = self:paragraph(slices, at, inside)
     end
@@ -406,7 +415,7 @@ function Page:flow(first, last, at)
   return table.concat(out, "\n")
 end
 
--- Every part's marks on text, by row, with where links go.
+-- Collects the marks on the text by row, and the targets of links.
 function Page:read()
   local buf, scan = self.buf, self.scan
   local function put(row, mark)
@@ -419,13 +428,13 @@ function Page:read()
   end
   require("notedown.markdown").marks(buf, scan, add)
   require("notedown.typography").marks(scan, function(row, col, typed, opts)
-    -- (without what fills the room of what was typed)
+    -- Remove the padding that fills the space of the typed text.
     local text = vim.trim(opts.virt_text[1][1])
     opts.virt_text = { { text == "——" and "—" or text } }
     opts.virt_text_pos = "inline"
     add(row, col, typed, opts)
   end)
-  -- (comments aren't for who reads it: rows of nothing else are left out)
+  -- Leave out comments, and rows that have nothing else.
   for _, comment in ipairs(require("notedown.markdown").comments(scan)) do
     local row, from, to = unpack(comment)
     add(row, from - 1, true, { end_col = to - 1, conceal = "" })
@@ -442,7 +451,7 @@ function Page:read()
     put(to_row, { col = to, opts = { virt_text = { { self:keep("</a>") } }, virt_text_pos = "inline" } })
   end
   for _, link in ipairs(links.list(buf, scan)) do
-    -- (not to files of yours, which aren't where the PDF goes)
+    -- Skip links to the user's files, which aren't there where the PDF is read.
     local url, row = links.place(buf, link)
     if link.row == link.end_row and (url or row) then around(link.row, link.col, link.row, link.end_col, url or "#r" .. row) end
   end
@@ -518,8 +527,8 @@ th, td { border: 0.75pt solid BORDER; padding: 0.25em 0.7em; vertical-align: top
 .footnote { font-size: 0.9rem; margin: 0.25em 0; padding-left: 2em; } .footnote .mark { display: inline-block; width: 2em; margin-left: -2em; }
 ]]
 
--- The page's HTML, in the theme on. asset gives what's made for a source in a color: { path, width,
--- height }, or { problem }, or nil if that isn't known yet.
+-- The page's HTML in the current theme. asset(source, color) returns { path, width,
+-- height }, { problem }, or nil if it isn't known yet.
 function M.html(buf, asset, gray)
   local page = setmetatable({ buf = buf, scan = require("notedown.blocks").scan(buf), asset = asset, gray = gray, marks = {}, raw = {},
     blocks = {}, tables = {}, definitions = {}, items = {}, inline = {}, gone = {}, rest = {} }, Page)
@@ -543,10 +552,10 @@ end
 
 -- What's on it ------------------------------------------------------------------
 
--- Colors of an SVG of pdftocairo's, changed: the ink, what formulas and drawings are in where they
--- set no color, to another; and for a gray page the rest to grays, light ones to dark if the
--- page they were chosen on was the other way round (flip). (Drawings are made for the page
--- they go on, convert.lua.)
+-- Changes the colors in an SVG from pdftocairo: `ink`, the default color of formulas
+-- and drawings, becomes `to`. With `gray`, other colors become grays, and with `flip`,
+-- light and dark are also swapped, for colors chosen on the opposite kind of page.
+-- (convert.lua already makes drawings for the page they're on.)
 function M.recolored(svg, ink, to, gray, flip)
   return (svg:gsub("rgb%(([%d.]+)%%, ([%d.]+)%%, ([%d.]+)%%%)", function(r, g, b)
     r, g, b = tonumber(r) * 2.55, tonumber(g) * 2.55, tonumber(b) * 2.55
@@ -581,8 +590,8 @@ local function png_size(path)
   return number(17), number(21)
 end
 
--- Make what's on the page for a source, in a coroutine: { svg, width, height } in points, or { path,
--- width, height } in pixels of a page, or { problem }.
+-- Makes the image for a source, in a coroutine. Returns { svg, width, height } in
+-- points, { path, width, height } in CSS pixels, or { problem }.
 local function make(source, base, gray, flip, in_theme)
   local run = convert.run
   local function picture(path, scale, negate)
@@ -597,7 +606,8 @@ local function make(source, base, gray, flip, in_theme)
   end
   if source.kind == "video" then
     if not vim.uv.fs_stat(source.path) then return { problem = "no file " .. source.path } end
-    -- Its first frame; or one halfway if that's blank, as an animation's often is.
+    -- Use a video's first frame, or one from the middle if that's blank, as in many
+    -- animations.
     local out = base .. ".png"
     local function frame(at)
       return run({ "ffmpeg", "-v", "error", "-y", "-ss", at, "-i", source.path, "-frames:v", "1", out })
@@ -609,7 +619,7 @@ local function make(source, base, gray, flip, in_theme)
       local _, length = run({ "ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", source.path })
       if tonumber(length) then frame(("%.2f"):format(tonumber(length) / 2)) end
     end
-    -- (a dark one is mostly ink)
+    -- A dark picture would use a lot of ink.
     local _, light = run({ "magick", out, "-format", "%[fx:mean]", "info:" })
     return picture(out, 1, (tonumber(light) or 1) < 0.25)
   elseif source.kind == "picture" then
@@ -635,7 +645,7 @@ local function make(source, base, gray, flip, in_theme)
   local width, height = svg:match('width="([%d.]+)[pt]*" height="([%d.]+)')
   width, height = tonumber(width), tonumber(height)
   if source.kind ~= "inline" then
-    -- Only what's drawn on it, in white too.
+    -- Crop it to what's drawn, including anything white.
     local _, _, box = run({ "gs", "-q", "-dBATCH", "-dNOPAUSE", "-sDEVICE=bbox", "-c",
       "<</WhiteIsOpaque true>> setpagedevice", "-f", original })
     local x1, y1, x2, y2 = (box or ""):match("%%%%HiResBoundingBox: ([%d.-]+) ([%d.-]+) ([%d.-]+) ([%d.-]+)")
@@ -649,8 +659,9 @@ local function make(source, base, gray, flip, in_theme)
   return { svg = svg, width = width, height = height }
 end
 
--- Save the note as a PDF at path, in Print or, with that nil, the theme on, and call done with nil,
--- or why it couldn't be, and how many things on it show as typed since they couldn't be made.
+-- Saves the note as a PDF at `path`, in the Print theme, or in the current one if
+-- `print` is nil. Calls done(problem, count): the problem is nil if it worked, and
+-- count is how many images couldn't be made and show as typed.
 function M.save(buf, path, print, done)
   local missing = M.missing()
   if missing then return done(missing) end
@@ -705,7 +716,7 @@ function M.save(buf, path, print, done)
     if not ok then return finish(tostring(text)) end
     write(dir .. "/note.html", text)
     coroutine.wrap(function()
-      -- (its own profile: not yours, which may be open)
+      -- Use a separate profile, since the user's may be open.
       local printed, _, errors, why = convert.run({ M.browser(), "--headless", "--disable-gpu", "--no-first-run",
         "--user-data-dir=" .. dir .. "/profile", "--no-pdf-header-footer", "--generate-pdf-document-outline",
         "--print-to-pdf=" .. dir .. "/note.pdf", vim.uri_from_fname(dir .. "/note.html") })

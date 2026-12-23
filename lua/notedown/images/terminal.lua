@@ -1,20 +1,20 @@
--- The terminal's side of images: kitty's graphics protocol
--- (https://sw.kovidgoyal.net/kitty/graphics-protocol), as Ghostty and kitty
--- have it. An image is sent once, under a number; a placement gives it a size
--- in cells; and text made of placeholder characters, colored with the image's
--- number, shows it (layout.lua). As text, it scrolls and
--- is cut off at a window's edge like any other.
+-- Shows images in the terminal, using kitty's graphics protocol, which Ghostty has too:
+-- https://sw.kovidgoyal.net/kitty/graphics-protocol
 --
--- Works through tmux, and over ssh, where the image is sent rather than the
--- path of its file.
+-- An image is sent once, with an id. A placement gives it a size in cells. Special
+-- placeholder characters, colored with the image's id, then show it (layout.lua).
+-- Because these are text, the image scrolls and is cut off at window edges like any
+-- text.
+--
+-- Works in tmux, and over ssh, where we send the image itself instead of its path.
 
 local M = {}
 
 local CHUNK = 4096 -- the most data in one message
 
-local supported -- once known
-local waiting -- to call once it is, while asking
-local passthrough = false -- in tmux
+local supported -- nil until known
+local waiting -- functions to call with the answer, while we're asking
+local passthrough = false -- true in tmux
 
 function M.write(data)
   if passthrough then data = "\27Ptmux;" .. data:gsub("\27", "\27\27") .. "\27\\" end
@@ -30,7 +30,7 @@ local function has_images(name)
   return name:find("ghostty", 1, true) ~= nil or name:find("kitty", 1, true) ~= nil
 end
 
--- The terminal's name, asked of it: for one $TERM doesn't name.
+-- Asks the terminal for its name, when $TERM doesn't tell.
 local function ask()
   waiting = {}
   local function answer(known)
@@ -56,8 +56,8 @@ local function ask()
   M.write("\27[>q")
 end
 
--- Whether the terminal shows images. While that isn't known yet, false, and
--- known is called once it is.
+-- Whether the terminal can show images. If that isn't known yet, returns false and
+-- calls `known` later.
 function M.supported(known)
   if supported == nil and not waiting then
     if not vim.iter(vim.api.nvim_list_uis()):any(function(ui) return ui.stdout_tty end) then return false end
@@ -78,18 +78,18 @@ function M.supported(known)
 end
 
 local cell
-local heights = {} -- by cell width: the height last found for it
+local heights = {} -- the last height found for each cell width
 
--- Cells are whole pixels, but the size the terminal gives is the window's, with what's left
--- over from the last row or column. In a window of few rows that can be a pixel a row: a
--- height known for this width is taken if it fits.
+-- Finds a cell's size from the window's. The window can have a few pixels left over,
+-- which in a window with few rows can add a whole pixel per row. So if we already know
+-- a height for this cell width, and it fits, use that.
 local function whole(total, count, known)
   if known and known <= total / count and known > total / (count + 1) then return known end
   return math.floor(total / count)
 end
 
--- A cell's width and height in pixels, and how many pixels one of a page's (96
--- to the inch) takes, guessed from them.
+-- A cell's width and height in pixels, and a guess of how many screen pixels make up
+-- one CSS pixel (1/96 inch).
 function M.cell()
   if cell then return cell end
   local width, height = 9, 18
@@ -111,17 +111,17 @@ function M.cell()
   return cell
 end
 
--- The window changed size, and its cells may have.
+-- Called when the window changes size, since the cells may have too.
 function M.resized() cell = nil end
 
 local function message(control, data)
   M.write("\27_Gq=2," .. control .. (data and ";" .. data or "") .. "\27\\")
 end
 
--- Whether the terminal is on another computer, and can't read files here.
+-- Whether the terminal is on another computer, so that it can't read our files.
 function M.remote() return (vim.env.SSH_CONNECTION or vim.env.SSH_CLIENT) ~= nil end
 
--- Send a PNG file's image, as number id.
+-- Sends a PNG file as the image with this id.
 function M.send(id, file)
   if not M.remote() then
     message(("a=t,t=f,f=100,i=%d"):format(id), vim.base64.encode(file))
@@ -135,27 +135,26 @@ function M.send(id, file)
   end
 end
 
--- Place image id, as placement number, over width by height cells of
--- placeholders.
+-- Creates a placement of an image: `width` by `height` cells of placeholders.
 function M.place(id, number, width, height)
   message(("a=p,U=1,C=1,i=%d,p=%d,c=%d,r=%d"):format(id, number, width, height))
 end
 
--- Put a frame of width by height pixels, 3 bytes each, in image id: over its
--- frame number (from 1, the image as sent), or without one, after its last. The
--- terminal deletes the file.
+-- Adds a video frame to an image: width by height pixels, 3 bytes each. It replaces
+-- frame `number` (from 1, the original image), or is added at the end if that's nil.
+-- The terminal deletes the file.
 function M.frame(id, file, width, height, number)
   local over = number and (",r=%d,X=1"):format(number) or ""
   message(("a=f,t=t,f=24,i=%d,s=%d,v=%d%s"):format(id, width, height, over), vim.base64.encode(file))
 end
 
--- Show that frame of the image, and stay on it.
+-- Shows one frame of the image.
 function M.show_frame(id, number) message(("a=a,i=%d,s=1,c=%d"):format(id, number)) end
 
--- Take away the image's placements, but keep it.
+-- Removes the image's placements, but keeps the image.
 function M.unplace(id) message(("a=d,d=i,i=%d"):format(id)) end
 
--- Forget the image and its placements.
+-- Deletes the image and its placements.
 function M.delete(id) message(("a=d,d=I,i=%d"):format(id)) end
 
 return M

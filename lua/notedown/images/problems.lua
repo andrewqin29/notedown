@@ -1,9 +1,9 @@
--- Why an image couldn't be made, in a few words, from what the program that makes
--- it says: common mistakes in plain ones, and anything else as it puts it.
+-- Turns the errors of the programs that make images into short messages. Common
+-- mistakes are explained in plain words, and anything else is quoted.
 
 local M = {}
 
--- How many {s in LaTeX aren't closed, less than 0 for }s that close nothing.
+-- How many { aren't closed. Negative if there are too many }.
 local function open_braces(tex)
   tex = tex:gsub("\\\\", ""):gsub("\\[{}]", ""):gsub("%%[^\n]*", "")
   local _, opened = tex:gsub("{", "")
@@ -11,7 +11,7 @@ local function open_braces(tex)
   return opened - closed
 end
 
--- The start of LaTeX's message, and what it means; %1 is what the pattern caught.
+-- LaTeX's messages and what to say instead. %1 is the part the pattern captured.
 local LATEX = {
   { "^LaTeX Error: Environment (%S+) undefined", "LaTeX doesn't know the environment %1" },
   { "^LaTeX Error: \\begin{(.-)} on input line %d+ ended by", "\\begin{%1} has no \\end{%1}" },
@@ -32,7 +32,7 @@ local LATEX = {
   { "^Package pgf Error: No shape named [`']?(.-)' is known", "there's no node named %1" },
 }
 
--- From LaTeX's log, for that source.
+-- The message for a LaTeX log. `source` is what was typed.
 function M.latex(log, source)
   local open = open_braces(source)
   if open > 0 then return "a } is missing" end
@@ -42,7 +42,7 @@ function M.latex(log, source)
     local message = line:match("^! (.+)")
     if message then
       if message:find("^Undefined control sequence") then
-        -- (the text up to it, and on the next line, what's after)
+        -- The log breaks the line right after the unknown command.
         local command = (lines[i + 1] or ""):match("(\\%a+)%s*$") or (lines[i + 1] or ""):match("(\\.)%s*$")
         return command and "LaTeX doesn't know " .. command or "LaTeX doesn't know a command in it"
       end
@@ -59,11 +59,11 @@ function M.latex(log, source)
   return "LaTeX couldn't typeset it"
 end
 
--- From what mermaid-cli printed, for that source.
+-- The message for mermaid-cli's output.
 function M.mermaid(output, source)
   local number = tonumber(output:match("[Ee]rror on line (%d+)"))
   if number then
-    -- (what's wrong with a line can show only on the ones after it)
+    -- Mermaid can report a line after the one with the mistake, but never a blank one.
     local lines = vim.split(source, "\n")
     for i = math.min(number, #lines), 1, -1 do
       if lines[i]:find("%S") then return ("can't read line %d: %s"):format(i, vim.trim(lines[i])) end
@@ -73,7 +73,7 @@ function M.mermaid(output, source)
   return message and "mermaid: " .. message or "mermaid couldn't draw it"
 end
 
--- From what ffmpeg printed.
+-- The message for ffmpeg's output.
 function M.ffmpeg(output)
   local lines = vim.split(vim.trim(output), "\n")
   local message = lines[1]:gsub("^%[[^%]]*%]%s*", ""):gsub("^.*: ", "")

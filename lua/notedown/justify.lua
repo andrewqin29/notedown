@@ -1,26 +1,16 @@
--- Justified paragraphs in rendered notes, as in a newspaper: a wrapped line
--- that's at least THRESHOLD full is stretched to the window's right edge by
--- spreading extra spaces between its words. Emptier lines than that are left
--- alone, so gaps stay small.
+-- Justifies paragraphs by adding spaces between words, as virtual text. A line less
+-- than THRESHOLD full isn't stretched, so the gaps stay small.
 --
--- Where lines break is chosen for the whole paragraph at once, the way TeX
--- does (Knuth and Plass): of all the ways to break it, the one whose lines are
--- most evenly full, so one line taking a word early can spare another a wide
--- gap. A paragraph never ends with one word alone on its last line when moving
--- a second word down can avoid it.
+-- Line breaks are chosen for the whole paragraph at once, as TeX does (the Knuth-Plass
+-- algorithm), so that all its lines are about equally full. It also avoids leaving one
+-- word alone on the last line.
 --
--- Nvim can't justify, so this plans where each line breaks and puts the extra
--- spaces in as virtual text. Every planned line, stretched or not, is made
--- exactly one column short of the window, so nvim's word wrap ('linebreak')
--- breaks exactly there: the space after the last word takes the last column.
--- That keeps the plan right without measuring the screen.
+-- Neovim still does the wrapping, with 'linebreak'. Every line is planned to end
+-- exactly one column before the window's edge, which makes Neovim break it at the same
+-- place.
 --
--- Only plain paragraphs, in >> note blocks too: not lists, quotes, headings,
--- tables, indented lines, >> code, latex, tikz or mermaid blocks, and not lines with
--- markup whose rendered width differs from its text (emphasis, code, links,
--- math, ==highlights==, --strikethroughs--, HTML); those with math that wrap are in
--- paragraphs.lua. The line under the cursor shows as typed.
--- Called by render.lua on every render.
+-- Only plain paragraphs are justified. Lines with markup are skipped, since their shown
+-- width differs from the typed one; paragraphs.lua handles those with math.
 
 local memo = require("notedown.memo")
 
@@ -28,7 +18,7 @@ local M = {}
 
 M.THRESHOLD = 0.8
 
--- Characters notedown hides or replaces, or that start markdown blocks.
+-- Characters of markup that notedown hides or replaces.
 local MARKUP = "[%*_`%[%]%$<>|\\~\t]"
 
 local function eligible(line)
@@ -39,10 +29,9 @@ local function eligible(line)
     and #require("notedown.markdown").strikes(line) == 0
 end
 
--- The line as tokens nvim may break after: a word up to a space, or up to a
--- 'breakat' character followed by a non-'breakat' one (nvim can break after
--- the "-" in "machine-language"). Each has its width, the spaces after it,
--- and the byte where those spaces start.
+-- Splits a line into the pieces Neovim can break between: words, and parts of words
+-- after a 'breakat' character, such as "machine-" in "machine-language". Each has w
+-- (its width), gap (the spaces after it) and gap_byte (where they start).
 local function tokens(line)
   local breakat = vim.o.breakat
   local function is_break(char) return char ~= "" and breakat:find(char, 1, true) ~= nil end
@@ -72,10 +61,9 @@ local function tokens(line)
   return list
 end
 
--- Cost of a line break plan, per line: how unevenly full it is. A line's
--- spare columns, shared out over its gaps, squared, so one wide gap costs more
--- than several narrow ones. A line with no gap to stretch costs more again.
-local WIDOW = 1000 -- a last line of one word, when the paragraph has more
+-- The cost of a line in a plan: its spare columns, squared, divided over its gaps. One
+-- wide gap costs more than several narrow ones, and a line without gaps costs the most.
+local WIDOW = 1000 -- a last line of a single word
 local function line_cost(used, gaps, fit, last, words, total)
   if last then return (words == 1 and total > 1) and WIDOW or 0 end
   local spare = fit - used
@@ -83,9 +71,8 @@ local function line_cost(used, gaps, fit, last, words, total)
   return spare * spare / gaps
 end
 
--- The paragraph's tokens split into lines: the plan with the lowest total cost
--- among all whose lines fit in fit columns.
--- With greedy, each line just takes the words that fit, as nvim's do.
+-- Splits the tokens into lines of at most `fit` columns, at the lowest total cost. With
+-- `greedy`, each line takes as many words as fit, like Neovim's own wrapping.
 function M.break_lines(list, fit, greedy)
   local n = #list
   if greedy then
@@ -104,13 +91,13 @@ function M.break_lines(list, fit, greedy)
     best[j] = math.huge
     local used, gaps = 0, 0
     for i = j, 1, -1 do
-      -- The line list[i..j]: its width, without the spaces after its last token.
+      -- The width of a line from token i to j, without the spaces at its end.
       used = used + list[i].w
       if i < j then
         used = used + list[i].gap
         if list[i].gap > 0 then gaps = gaps + 1 end
       end
-      if used > fit and i < j then break end -- a lone over-long word still gets a line
+      if used > fit and i < j then break end -- a word too long for any line gets its own
       local cost = best[i - 1] + line_cost(used, gaps, fit, j == n, j - i + 1, n)
       if cost < best[j] then
         best[j], from[j] = cost, i
@@ -125,8 +112,8 @@ function M.break_lines(list, fit, greedy)
   return lines
 end
 
--- The spaces to add after each token of a line, by its place in it, for the line to
--- be fit columns wide: nil if it's too short to stretch. And how many it's short.
+-- How many spaces to add after each token to make the line `fit` columns wide, or nil
+-- if it's too short to stretch. Also returns how many columns it's short.
 function M.stretch(list, fit)
   local used, gaps = 0, {}
   for k, token in ipairs(list) do
@@ -139,7 +126,7 @@ function M.stretch(list, fit)
   local missing = fit - used
   if missing <= 0 then return {}, 0 end
   if #gaps == 0 or used / fit < M.THRESHOLD then return nil, missing end
-  -- Spread evenly along the line, not bunched at its start.
+  -- Spread them along the line, rather than bunched at the start.
   local extra = {}
   for i, k in ipairs(gaps) do
     extra[k] = math.floor(i * missing / #gaps + 0.5) - math.floor((i - 1) * missing / #gaps + 0.5)
@@ -147,8 +134,8 @@ function M.stretch(list, fit)
   return extra, missing
 end
 
--- Extra spaces for one line: { byte, count } pairs, none for a line that isn't
--- a paragraph wider than width.
+-- The spaces to add to a line, as { byte, count } pairs. Empty if it isn't a paragraph
+-- that wraps.
 local function plan(line, width)
   local fit = width - 1
   if #line <= fit or not eligible(line) or vim.api.nvim_strwidth(line) <= fit then return {} end
@@ -157,24 +144,22 @@ local function plan(line, width)
 
   local extra = {}
   for n, toks in ipairs(lines) do
-    -- Every line ends a column short of the window, the same column even when
-    -- it breaks inside a word (after a "-"), with no space after it.
+    -- Every line ends at the same column, even one that breaks after a "-".
     local spaces, missing = M.stretch(toks, fit)
     if spaces then
       for k, token in ipairs(toks) do
         if (spaces[k] or 0) > 0 then extra[#extra + 1] = { token.gap_byte, spaces[k] } end
       end
     elseif n < #lines then
-      -- Too short to stretch: fill the end with spaces, so the line still
-      -- breaks where planned.
+      -- Too short to stretch. Add the spaces at its end, so that it still breaks here.
       extra[#extra + 1] = { toks[#toks].gap_byte, missing }
     end
   end
   return extra
 end
 
--- plan, remembered by width (and 'breakat', which it follows) and line. A few
--- widths are kept: a window being resized goes through many.
+-- plan(), cached by width, 'breakat' and line. Only a few widths are kept, since
+-- resizing a window goes through many.
 local plans, widths = {}, 0
 local function planned(line, width)
   local key = width .. vim.o.breakat
@@ -185,14 +170,14 @@ local function planned(line, width)
   return plans[key](line)
 end
 
--- Marks for render.lua. Not in fences, lines that aren't markdown or boxed
--- blocks (scan, blocks.lua). A line in a >> note block starts after its bars on every
--- screen line, and its added spaces are on the block's tint.
+-- Adds the marks for render.lua. In a >> note, lines are narrower and the added spaces
+-- have the block's background.
 function M.marks(buf, scan, add)
   local win = require("notedown.window").of(buf)
   if not win or not vim.wo[win].wrap or not vim.wo[win].linebreak then return end
-  -- In windows of other widths the lines break elsewhere, and the spaces would be in the
-  -- middle of them: then none are added. (One column more is too little for another word.)
+  -- In a window of another width the lines break elsewhere, and the added spaces would
+  -- show in the middle of them. So nothing is justified then. A difference of one
+  -- column is fine.
   local width, widest = require("notedown.window").columns(buf)
   if width < 20 or widest > width + 1 then return end
 

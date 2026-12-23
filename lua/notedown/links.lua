@@ -1,33 +1,36 @@
--- Links: [text](address), and web addresses on their own. Enter on one opens it:
+-- Links, written [text](address) or as a bare web address. Enter opens the one under
+-- the cursor:
 --
---   [docs](https://neovim.io)      the browser
---   [rings](algebra/rings.nd)      the note, or any text file, here; a note that
---                                  doesn't exist is a new one, there once saved
---   [ideals](rings.nd#Ideals)      the note at that heading
---   [above](#Ideals)               that heading in this note
---   [paper](papers/galois.pdf)     whatever the system opens PDFs, pictures...
---                                  with
+--   [docs](https://neovim.io)      in the browser
+--   [rings](algebra/rings.nd)      here, as any text file; a note that doesn't exist
+--                                  is created when it's first saved
+--   [ideals](rings.nd#Ideals)      the note, at that heading
+--   [above](#Ideals)               a heading in this note
+--   [paper](papers/galois.pdf)     with the system's program for PDFs, pictures, etc.
 --   @lagrange                      the theorem with that label (theorems.lua)
 --
--- A path is from the note's folder, or starts with / or ~. It can have spaces.
--- Links to a note or heading that isn't there are dimmed. Those to web pages and other
--- notes are underlined.
+-- Paths are relative to the note's folder, unless they start with / or ~. They can
+-- contain spaces. Links to a missing file or heading are dimmed, and links to web pages
+-- and notes are underlined.
 
 local theorems = require("notedown.theorems")
 
 local M = {}
 
-local cache = setmetatable({}, { __mode = "k" }) -- by scan (blocks.lua), made again after a change
+local cache = setmetatable({}, { __mode = "k" }) -- keyed by scan (blocks.lua); a change to the note makes a new scan
 
--- Inside these, brackets and web addresses are only text.
+-- Inside these, brackets and web addresses are just text.
 local OPAQUE = { code_span = true, latex_block = true, image = true, inline_link = true, uri_autolink = true,
   html_tag = true }
 
--- Every link in the note, in no order: { row, col, end_row, end_col, address },
--- rows and bytes from 0, the end after its last. text is the bytes of its text
--- if it's all on row; spaces, whether markdown's parser doesn't take it for a
--- link, since its path has spaces; titled, whether it has a "title", which is hidden; bare, a web address on its own; theorem, the block a reference is to, which has
--- no address.
+-- All links in the note, in any order. Each has row, col, end_row and end_col (from 0,
+-- end exclusive), address, and some of:
+--
+--   text     the byte range of its text, if on one row
+--   spaces   true if its path has spaces, so markdown's parser doesn't see it as a link
+--   titled   true if it has a "title", which we hide
+--   bare     true for a web address on its own
+--   theorem  the block a reference points to (it has no address)
 function M.list(buf, scan)
   if cache[scan] then return cache[scan] end
   local list = {}
@@ -82,7 +85,8 @@ function M.list(buf, scan)
         end
       end
       for from, address in line:gmatch("()(https?://[^%s<>]+)") do
-        -- Up to a ) with no ( before it: "(see https://en.wikipedia.org/wiki/Group_(mathematics))".
+        -- Stop at an unmatched ), as in "(see
+        -- https://en.wikipedia.org/wiki/Group_(mathematics))".
         local depth = 0
         for at, bracket in address:gmatch("()([()])") do
           depth = depth + (bracket == "(" and 1 or -1)
@@ -107,19 +111,18 @@ function M.list(buf, scan)
   return list
 end
 
--- A heading as it's compared: "The Third Theorem!" as the-third-theorem, which
--- is also how other programs write links to it.
+-- Headings are compared in this form: "The Third Theorem!" is the-third-theorem. Other
+-- programs write links to headings this way too.
 local slug = theorems.slug
 
--- The row of the heading, from 0.
+-- The row of a heading (from 0), or nil.
 local function find_heading(buf, name)
   for _, heading in ipairs(require("notedown.headings").list(buf)) do
     if slug(heading.text) == slug(name) then return heading.row end
   end
 end
 
--- What an address in the note is: { url }, or { path, heading }, either of
--- which can be missing.
+-- Parses an address into { url }, or { path, heading } with either part optional.
 local function target(buf, address)
   if address:find("^%a[%w+.-]+://") and not address:find("^file://") or address:find("^mailto:") then
     return { url = address }
@@ -130,7 +133,7 @@ local function target(buf, address)
     if not path:find("^[/~]") then path = vim.fs.dirname(vim.api.nvim_buf_get_name(buf)) .. "/" .. path end
     return vim.fs.normalize(path)
   end
-  -- (a file can have a # in its name)
+  -- Check the whole address first, since a file name can contain a #.
   if address:sub(1, 1) ~= "#" and vim.uv.fs_stat(full(address)) then return { path = full(address) } end
   local path, heading = address:match("^([^#]*)#?(.*)$")
   return { path = path ~= "" and full(path) or nil, heading = heading ~= "" and heading or nil }
@@ -143,21 +146,21 @@ local function missing(buf, link)
   return to.heading ~= nil and find_heading(buf, to.heading) == nil
 end
 
--- Whether it goes to a web page or another note.
+-- Whether the link goes to a web page or another note.
 local function leaves(buf, link)
   if link.theorem then return false end
   local to = target(buf, link.address)
   return to.url ~= nil or to.path ~= nil and to.path:find("%.nd$") ~= nil
 end
 
--- Where a link goes, for export.lua: a web address, or the row in this note, from 0.
+-- For export.lua: the web address a link opens, or the row in this note it jumps to.
 function M.place(buf, link)
   if link.theorem then return nil, link.theorem.first end
   local to = target(buf, link.address)
   return to.url, not to.url and not to.path and to.heading and find_heading(buf, to.heading) or nil
 end
 
--- Called by render.lua on every render.
+-- Adds the marks for render.lua.
 function M.marks(buf, scan, add)
   for _, link in ipairs(M.list(buf, scan)) do
     if link.bare then
@@ -177,14 +180,14 @@ function M.marks(buf, scan, add)
       add(link.row, link.text[1], false, { end_col = link.text[2], hl_group = "@markup.link.label.notedown_inline" })
     end
     if link.titled and link.text and link.row == link.end_row then
-      -- (the space before its title too)
+      -- Also hides the space before the title.
       add(link.row, link.text[2], true, { end_col = link.end_col, conceal = "" })
     end
     local from, to = link.col, link.end_col
     if link.text then
       from, to = link.text[1], link.text[2]
     elseif not link.bare then
-      from, to = from + 1, to - 1 -- (<https://...>)
+      from, to = from + 1, to - 1 -- leave out the < and >
     end
     if leaves(buf, link) and link.row == link.end_row then
       add(link.row, from, false, { end_col = to, hl_group = "NotedownLinkUnderline" })
@@ -196,7 +199,7 @@ function M.marks(buf, scan, add)
   end
 end
 
--- Whether a link's file has come or gone since the last render.
+-- Whether a linked file was created or deleted since the last render.
 function M.outdated(buf)
   for _, link in ipairs(M.list(buf, require("notedown.blocks").scan(buf))) do
     if link.missing ~= nil and link.missing ~= missing(buf, link) then return true end
@@ -222,15 +225,15 @@ local function go_to(row, opened)
   vim.cmd("normal! zv")
 end
 
--- Ctrl-o comes back from it, unless the note was just opened: then it goes back
--- to the note before.
+-- Adds to the jump list, so Ctrl-o comes back. If the note was just opened it doesn't,
+-- so that Ctrl-o goes to the previous note.
 local function go_to_heading(name, opened)
   local row = find_heading(vim.api.nvim_get_current_buf(), name)
   if not row then return warn("no heading " .. name) end
   go_to(row, opened)
 end
 
--- Whether nvim can show the file as text.
+-- Whether the file is text that Neovim can show.
 local function is_text(path)
   local file = io.open(path, "rb")
   local start = file and file:read(1024) or ""
@@ -250,7 +253,7 @@ local function open_file(to)
   if stat then
     if to.heading then go_to_heading(to.heading, true) end
   else
-    -- (its folder may not be there either)
+    -- Create the new note's folder too, when it's saved.
     vim.api.nvim_create_autocmd("BufWritePre", {
       buffer = 0,
       once = true,
@@ -259,7 +262,7 @@ local function open_file(to)
   end
 end
 
--- Open the link under the cursor. Whether there is one.
+-- Opens the link under the cursor. False if there isn't one.
 function M.follow()
   local buf = vim.api.nvim_get_current_buf()
   local link = under_cursor(buf)
@@ -280,7 +283,7 @@ function M.follow()
   return true
 end
 
--- Enter, or Shift-Enter, where it does nothing of notedown's: what it is elsewhere.
+-- Does what Enter or Shift-Enter normally does, for when notedown has no use for it.
 function M.otherwise(key)
   local count = vim.v.count > 0 and vim.v.count or ""
   for _, map in ipairs(vim.api.nvim_get_keymap("n")) do
@@ -296,7 +299,7 @@ end
 
 function M.attach(buf)
   vim.keymap.set("n", "<CR>", function()
-    -- (a link in a folded line is hidden, or opens once it's unfolded)
+    -- Check folds first, since a link in a folded line can't be seen.
     local folds = require("notedown.folds")
     if vim.fn.foldclosed(".") ~= -1 and folds.toggle() then return end
     if not (M.follow() or folds.toggle()) then M.otherwise("<CR>") end

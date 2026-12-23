@@ -1,32 +1,34 @@
--- Folding a proof, an example or a code block's output to its first line, with nvim's own
--- folds: Enter anywhere in it folds it, and on the folded line unfolds it (links.lua). A
--- note opens with nothing folded but long outputs.
+-- Folds proofs, examples and code output to their first line. Enter inside one folds
+-- it, and Enter on the folded line opens it (links.lua). Only long outputs start
+-- folded.
 --
--- Nvim shows a folded line with what notedown draws on it, but for lines added below
--- it. So its text shows at normal size, not as an image (images/), with how many lines
--- are folded after it, and a proof's □. It shows rendered with the cursor on it too.
+-- These are Neovim's own folds. It draws a folded line with our marks on it, except
+-- virtual lines and anything at its end. So while folded, a title shows as normal text
+-- instead of an image, followed by the number of lines folded.
 --
--- Nvim asks for each line's fold level after a change, line by line: it gets the ones
--- worked out at the last render, moved along with the text, and is asked to look again
--- once they're worked out anew, if they changed.
+-- Neovim asks for the fold level of each line right after a change, before we've read
+-- the note again. We answer with the old levels, shifted along with the text, and have
+-- it ask again if the new levels turn out different.
 
 local M = {}
 
--- An output with more lines than this starts folded.
+-- Outputs with more lines than this start folded.
 M.LONG = 15
 
 local ns = vim.api.nvim_create_namespace("notedown.folds")
 local EXPR = "v:lua.require'notedown.folds'.level()"
 
--- By buffer: { levels, tick, list, closed }. levels has 'foldexpr's value for each line;
--- list, M.list's folds; closed, the closed ones in the window drawn last, { first, last } rows, those inside others left out.
+-- State by buffer: levels ('foldexpr' for each line), tick (changedtick they're for),
+-- list (from M.list) and closed (the outermost closed folds in the last drawn window,
+-- each { first, last, fold }).
 local buffers = {}
 
--- The note's folds, { first, last, count, proof } rows from 0, outer ones first.
+-- The note's folds in order, outer ones first: { first, last, count, proof, output }.
+-- Rows start from 0.
 function M.list(buf)
   local list = {}
   for _, block in ipairs(require("notedown.blocks").scan(buf).blocks) do
-    -- (an output of nothing has nothing to fold)
+    -- An empty output has nothing to fold.
     if block.kind.folds and not (block.kind.output and block.last == block.first + 1) then
       list[#list + 1] = { first = block.first, last = block.last, count = block.last - block.first - 1,
         proof = block.kind.proof and block or nil, output = block.kind.output }
@@ -36,7 +38,7 @@ function M.list(buf)
   return list
 end
 
--- 'foldexpr's value for each line.
+-- The value of 'foldexpr' for each line.
 local function levels(list, count)
   local out, open, at = {}, {}, 1
   for row = 0, count - 1 do
@@ -54,7 +56,7 @@ function M.level()
   local buf = vim.api.nvim_get_current_buf()
   local state = buffers[buf]
   if not state then return "0" end
-  -- (asked before the note is drawn: by a session, which then closes the folds that were)
+  -- Asked before the first draw. This happens when a session restores its closed folds.
   if not state.tick then
     state.tick, state.list = vim.api.nvim_buf_get_changedtick(buf), M.list(buf)
     state.levels = levels(state.list, vim.api.nvim_buf_line_count(buf))
@@ -63,7 +65,7 @@ function M.level()
   return state.levels[vim.v.lnum] or "0"
 end
 
--- Rows were added or removed: the levels after them move along.
+-- Shifts the levels when lines are added or removed.
 local function moved(state, row, col, old, new)
   local at = col > 0 and row + 2 or row + 1
   local list = state.levels
@@ -82,7 +84,7 @@ local function local_option(win, name, value)
   vim.api.nvim_set_option_value(name, value, { scope = "local", win = win })
 end
 
--- Nvim's options for folds, for the note in the window.
+-- Sets the window's fold options.
 local function set_options(win)
   local wo = vim.wo[win]
   if wo.diff then return end
@@ -90,12 +92,13 @@ local function set_options(win)
     local_option(win, "foldexpr", EXPR)
     local_option(win, "foldmethod", "expr")
     local_option(win, "foldlevel", 99)
-    local_option(win, "foldenable", true) -- (off in some configs)
+    local_option(win, "foldenable", true) -- off in some configs
     local_option(win, "foldminlines", 0)
   end
-  -- The line itself. (On its own: a session, as :restart's, brings back the others and not this.)
+  -- Empty means that the line itself is shown. Checked separately, because a restored
+  -- session brings back the other options but not this one.
   if wo.foldtext ~= "" then local_option(win, "foldtext", "") end
-  -- (no dots after the line, and no background of its own)
+  -- No dots after the line, and no background color.
   for name, value in pairs({ fillchars = "fold: ", winhighlight = "Folded:NotedownFolded" }) do
     if not wo[name]:find(value, 1, true) then
       local_option(win, name, wo[name] .. (wo[name] == "" and "" or ",") .. value)
@@ -103,7 +106,7 @@ local function set_options(win)
   end
 end
 
--- The closed folds in the window, as state.closed.
+-- The window's closed folds, in the form of state.closed.
 local function read_closed(win, state)
   local closed = {}
   vim.api.nvim_win_call(win, function()
@@ -126,15 +129,15 @@ local function same(a, b)
   return true
 end
 
--- The closed fold holding the row, in the window drawn last.
+-- The closed fold containing the row, in the last drawn window.
 function M.closed_at(buf, row)
   for _, fold in ipairs(buffers[buf] and buffers[buf].closed or {}) do
     if row >= fold.first and row <= fold.last then return fold end
   end
 end
 
--- Have nvim look at every line of the window again, for new levels. A fold that's now in
--- another would open: what was closed is closed again.
+-- Makes Neovim ask for all the levels again. That can open a closed fold that is now
+-- inside another, so close those again.
 local function look_again(before, new)
   local closed = {}
   for line, level in ipairs(before) do
@@ -148,8 +151,8 @@ local function look_again(before, new)
   end
 end
 
--- Called by render.lua before it draws the buffer, shown in win: the folds after a
--- change, and which are closed.
+-- Called by render.lua before drawing. Updates the folds after a change, and notes
+-- which are closed in `win`.
 function M.update(buf, win)
   local state = buffers[buf]
   if not state then return end
@@ -168,7 +171,8 @@ function M.update(buf, win)
       vim.api.nvim_win_call(w, function() look_again(before, state.levels) end)
     end
   end
-  -- A window's first look at the note: long outputs are folded, unless a session has its folds.
+  -- The first time a window shows the note, fold long outputs, unless a session
+  -- restored its folds.
   for _, w in ipairs(vim.fn.win_findbuf(buf)) do
     if vim.w[w].notedown_folded ~= buf and vim.wo[w].foldmethod == "expr" then
       vim.w[w].notedown_folded = buf
@@ -181,7 +185,7 @@ function M.update(buf, win)
   state.closed = read_closed(win, state)
 end
 
--- Close the fold that starts on the row, in the window, or open it.
+-- Closes or opens the fold starting on the row, in one window.
 function M.close_in(win, row, close)
   vim.api.nvim_win_call(win, function()
     if (vim.fn.foldclosed(row + 1) == row + 1) == close then return end
@@ -189,7 +193,8 @@ function M.close_in(win, row, close)
   end)
 end
 
--- The same in every window of the buffer: for run.lua, which has just changed it.
+-- Does that in every window showing the buffer. Used by run.lua, right after it changes
+-- the output.
 function M.close(buf, row, close)
   if not buffers[buf] then return end
   local wins = vim.fn.win_findbuf(buf)
@@ -198,8 +203,8 @@ function M.close(buf, row, close)
   for _, win in ipairs(wins) do M.close_in(win, row, close) end
 end
 
--- Called by render.lua after that: what's after a folded line. rendered is whether the
--- note's text is.
+-- Called by render.lua after drawing. Adds the number of folded lines and a proof's □
+-- to folded lines. `rendered` is false when the note shows as typed.
 function M.draw(buf, rendered)
   local state = buffers[buf]
   if not state then return end
@@ -208,7 +213,7 @@ function M.draw(buf, rendered)
   for _, closed in ipairs(state.closed) do
     local count, proof = closed.fold.count, closed.fold.proof
     if count > 0 then
-      -- (in the line: nvim draws nothing after a folded one's end)
+      -- Inline, because Neovim draws nothing after the end of a folded line.
       local line = vim.api.nvim_buf_get_lines(buf, closed.first, closed.first + 1, false)[1]
       vim.api.nvim_buf_set_extmark(buf, ns, closed.first, #line, {
         virt_text = { { (closed.fold.output and " · %d line%s" or " … %d line%s"):format(count, count == 1 and "" or "s"), "NotedownFold" } },
@@ -225,8 +230,8 @@ function M.draw(buf, rendered)
   end
 end
 
--- Unfold the cursor's line, or fold the proof or example it's in, the innermost. Whether
--- it's in any.
+-- Opens the fold on the cursor's line, or closes the innermost one around it. False if
+-- there's none.
 function M.toggle()
   local buf = vim.api.nvim_get_current_buf()
   local state = buffers[buf]
@@ -247,7 +252,7 @@ function M.toggle()
   return true
 end
 
--- Called by render.lua for each note.
+-- Starts folding in a note. Called by render.lua.
 function M.attach(buf)
   if buffers[buf] then return end
   buffers[buf] = { levels = {}, list = {}, closed = {} }
@@ -261,7 +266,7 @@ function M.attach(buf)
       if buffers[buf] then buffers[buf].tick = nil end
     end,
   })
-  -- Nvim doesn't tell when a fold opens or closes: see once it's done with a key.
+  -- Neovim has no event for opening or closing a fold, so check after each key.
   vim.api.nvim_create_autocmd("SafeState", {
     group = vim.api.nvim_create_augroup("notedown.folds." .. buf, { clear = true }),
     callback = function()
@@ -281,8 +286,8 @@ function M.detach(buf)
 end
 
 function M.setup()
-  -- A search opens the fold it ends in only if its Enter was typed, and init.lua maps
-  -- that: open it here.
+  -- A search opens the fold it lands in only if Enter was typed directly. init.lua maps
+  -- Enter, so do it here.
   vim.api.nvim_create_autocmd("CmdlineLeave", {
     group = vim.api.nvim_create_augroup("notedown.folds", { clear = true }),
     pattern = { "/", "\\?" },

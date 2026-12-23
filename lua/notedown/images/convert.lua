@@ -1,23 +1,19 @@
--- Making the PNG files that notes' images are shown from:
+-- Makes the PNG files that notes show:
 --
---   latex    typeset with pdflatex
---   inline   math in a line of text, the same, on a canvas one row tall
---   tikz     drawn with pdflatex and TikZ
---   mermaid  drawn by mermaid-cli (mmdc), in the color of math (assets/mermaid)
---   heading  # or ## text drawn larger with ImageMagick, in the terminal's
---            font, bold, in the heading's color: a terminal draws all text at
---            one size. Math in it is typeset as inline math is
---   banner   a >> title block's lines the same way, larger, each centered, in a
---            box if it has one, with the >> subtitles in it
---   title    a theorem's first line the same way, its first word on a
---            background and the rest underlined, with its number at
---            the right as large as the text
---   video    a video file's first frame, with ffmpeg (video.lua plays it)
---   picture  a file or URL: a PNG as it is, others with ImageMagick
+--   latex    formulas, with pdflatex
+--   inline   math in a line of text, also with pdflatex, one row tall
+--   tikz     drawings, with pdflatex and TikZ
+--   mermaid  diagrams, with mermaid-cli (mmdc) and the settings in assets/mermaid/
+--   heading  # and ## headings, with ImageMagick, since a terminal has only one text size.
+--            Bold, in the terminal's font.
+--   banner   >> title blocks: larger, centered, with their subtitles and box
+--   title    a theorem's first line: its name on a background, the rest underlined, and its
+--            number on the right
+--   video    a video's first frame, with ffmpeg (video.lua plays it)
+--   picture  a file or URL. PNGs are used as they are, others go through ImageMagick.
 --
--- Each is made once and kept (cache.lua), named by a hash of all that it depends
--- on. A PNG's density (pixels per centimetre) says how large to show it
--- (store.lua).
+-- Files are kept (cache.lua) and named by a hash of everything they depend on. A PNG's
+-- density says how large to show it (store.lua).
 
 local cache = require("notedown.images.cache")
 local highlights = require("notedown.highlights")
@@ -26,27 +22,27 @@ local terminal = require("notedown.images.terminal")
 
 local M = {}
 
--- The most rows a video is tall.
+-- The most rows a video can be tall.
 M.VIDEO_ROWS = 20
 
--- Programs run at once, and the longest one may take (ms).
+-- How many programs can run at once, and how long each may take (ms).
 local AT_ONCE, TIMEOUT = math.max(3, math.min(6, math.floor(vim.uv.available_parallelism() / 2))), 30000
 
--- # is 1.5x the size of normal text and ## 1.25x, both at least two rows tall.
+-- Text size of # and ## compared to normal text, and the least rows a heading takes.
 local HEADING_SCALE, HEADING_ROWS = { 1.5, 1.25 }, 2
 local HEADING_FONT, TEXT_FONT = "JetBrainsMono Nerd Font:bold", "JetBrainsMono Nerd Font"
--- JetBrains Mono's characters are 0.6 of the font size wide, so the size
--- normal text is drawn at follows from the terminal's cell width.
+-- The width of JetBrains Mono's characters, relative to the font size. With this, we
+-- can get the size of normal text from the width of the terminal's cells.
 local GLYPH_WIDTH = 0.6
--- And its text's baseline is this far below its top, and a line under it.
+-- How far below the top of the text its baseline and an underline are, relative to its
+-- size.
 local BASELINE, UNDERLINE = 1.02, 1.12
 
--- ImageMagick writes the density it read an image at with this, rather than
--- converting it to a PNG's units.
+-- Makes ImageMagick write an image's density unchanged, instead of converting its unit.
 local KEEP_DENSITY = { "-set", "units", "PixelsPerCentimeter" }
 
--- The plugin's own directory, for its assets.
-local ROOT = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":h:h:h:h")
+-- Settings for mermaid's style, and for the browser it uses.
+local MERMAID = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":h:h:h:h") .. "/assets/mermaid/"
 
 -- Programs ---------------------------------------------------------------
 
@@ -59,11 +55,11 @@ local function start_next()
   end
 end
 
--- Run a program from a coroutine, which waits for it. Whether it succeeded, its
--- output, and what else it printed. One that isn't installed, or takes too long, is
--- the problem of the image being made, by its coroutine.
+-- Runs a program and waits for it. Call it from a coroutine. Returns whether it
+-- succeeded, its output and its errors. If the program isn't installed or takes too
+-- long, `stopped` has the reason, by coroutine.
 local stopped = setmetatable({}, { __mode = "k" })
--- (LaTeX's log in whole lines)
+-- Keep LaTeX from breaking lines in its log.
 local ENV = { max_print_line = "1000", error_line = "254", half_error_line = "238" }
 
 local function run(command, cwd)
@@ -98,15 +94,18 @@ end
 
 -- Kinds of image ---------------------------------------------------------
 
--- By kind, from what find.lua found: what the image depends on, as a string;
--- make(out, base), called in a coroutine, which writes the PNG out and says
--- whether it could, and if not, why (problems.lua); and what it's an image of, whatever the
--- size of the terminal's text, as a string, if one of another size can stand in for it
--- (store.lua). base starts the names of files make needs on the way, which are deleted after.
+-- A function for each kind of image. It gets a source (find.lua) and returns:
 --
--- Images are made at the size they're shown, on a canvas of whole cells: the terminal
--- scaling one would blur it, or lose thin lines. So a new size of text needs new ones, and
--- what takes long, LaTeX's PDF and a diagram, is kept for that.
+--   1. a string with everything the image depends on
+--   2. make(out, base), which writes the PNG to `out` and returns whether it could, and if
+--      not, why. It runs in a coroutine. `base` is the start of the names for its temporary
+--      files.
+--   3. a string for what the image shows, regardless of text size. While a new size is made,
+--      an older image with the same string can be shown (store.lua).
+--
+-- Images are made in the exact size they're shown, on whole cells, because scaling by
+-- the terminal blurs them and loses thin lines. So each text size needs new images. The
+-- slow parts, LaTeX's PDFs and the diagrams, are kept and used for every size.
 local kinds = {}
 
 local function hex(group)
@@ -124,19 +123,20 @@ local LATEX = [[
 \end{document}
 ]]
 
--- How wide LaTeX's page is, and the most to widen it by, in points.
+-- LaTeX's page width, and the most it can be widened by, in points.
 local PAGE, MOST_OVER = 390, 5000
 
--- Loaded for drawings only: it takes about as long as typesetting a formula.
+-- Only loaded for drawings, since it takes as long as typesetting a formula.
 local TIKZ = [[
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta, automata, backgrounds, calc, cd, decorations.markings, decorations.pathmorphing,
   decorations.pathreplacing, fit, intersections, matrix, patterns, positioning, shapes.geometric}
 ]]
 
--- A drawing's own colors, for a light page if it was made for a dark one: its black is the
--- page's color, its white the ink's, and the grays the other way round. It was if it fills
--- with a dark gray or black, or writes in white (but not on a color, which works on both).
+-- Swaps the colors of a drawing made for a dark page when the page is light: black
+-- becomes the page's color, white the text's, and grays are reversed. We assume it was
+-- made for a dark page if it fills with black or dark gray, or if it writes in white
+-- without any colored fills.
 local GRAYS = { darkgray = true, black = true, gray = true, lightgray = true, white = true, none = true }
 function M.turned(text)
   local page = highlights.page()
@@ -153,8 +153,8 @@ function M.turned(text)
   return table.concat(lines)
 end
 
--- An image from ImageMagick's arguments, no larger than most (columns and rows) and in the
--- middle of whole cells, at a density that shows it at its own size.
+-- Draws ImageMagick's arguments `drawn`, no larger than `most` (columns, rows),
+-- centered on whole cells, with the density that shows it in its real size.
 local function on_cells(drawn, most, out)
   local cell = terminal.cell()
   local limit = most and { "-resize", ("%dx%d>"):format(most[1] * cell.width, most[2] * cell.height) } or {}
@@ -163,21 +163,21 @@ local function on_cells(drawn, most, out)
     "-units", "PixelsPerCentimeter", "-density", tostring(96 * cell.scale), out)
 end
 
--- What an image made by on_cells depends on, besides what it's of.
+-- What an image made by on_cells depends on, besides its content.
 local function cells_key(most)
   local cell = terminal.cell()
   return table.concat({ cell.width, cell.height, cell.scale, most and most[1] or "", most and most[2] or "" }, " ")
 end
 
--- By PDF's path: why its LaTeX can't be typeset, so it isn't tried again for each size.
+-- Why a PDF couldn't be made, by its path, so that it isn't tried again for each size.
 local wrong = {}
 
--- Typeset text after the packages, in the color of a highlight group, or in the color of
--- the formulas. With an error in it LaTeX would leave out what's wrong and typeset
--- the rest, which can look right: it isn't shown. source is what of the text is the note's.
--- The document, and what gives its PDF: the path, or nil and why there's none.
+-- Typesets `text` in a highlight group's color (by default, that of formulas). Returns
+-- the document, and a function that returns the path of its PDF, or nil and the
+-- problem. `source` is the part the user wrote. If there's an error, we show nothing,
+-- since LaTeX would skip the wrong part and the result could look right.
 local function typeset(packages, text, source, color)
-  local ink = hex(color or "NotedownMath") -- (now: the theme can be another by the time it's typeset)
+  local ink = hex(color or "NotedownMath") -- get the color now, since the theme can change before it's typeset
   local function document(width) return LATEX:format(width, packages, ink, text) end
   return document(""), function(base)
     local pdf = cache.DIR .. "/pdf-" .. vim.fn.sha256(document("")):sub(1, 24) .. ".pdf"
@@ -190,7 +190,8 @@ local function typeset(packages, text, source, color)
     local command = { "pdflatex", "-interaction=nonstopmode", "-no-shell-escape", base .. ".tex" }
     write(base .. ".tex", document(""))
     local ok = run(command, cache.DIR)
-    -- What's wider than the page is cut off at its edge: again, on one that wide.
+    -- Anything wider than the page would be cut off, so typeset it again on a wider
+    -- page.
     local log = vim.fn.filereadable(base .. ".log") == 1 and vim.fn.readfile(base .. ".log") or {}
     if not ok then
       local problem = problems.latex(table.concat(log, "\n"), source)
@@ -210,7 +211,7 @@ local function typeset(packages, text, source, color)
   end
 end
 
--- A formula or drawing, cropped to what's on the page.
+-- A formula or drawing, cropped to its content.
 local function page(packages, source, most)
   local document, typeset_pdf = typeset(packages, source.text, source.text)
   return document .. "\n4 " .. cells_key(most), function(out, base)
@@ -222,20 +223,20 @@ end
 
 function kinds.latex(source, _, most) return page("", source, most) end
 
--- Math in a line of text, as large as the text and on its baseline. A row of the
--- terminal is LINE points of LaTeX's 12pt type, DEPTH of them below the baseline:
--- so capitals are as tall as the terminal font's (0.73 of its size to 0.68). The
--- canvas is one row by whole cells; math taller than a row is shrunk to it.
+-- Inline math is as large as the text and on the same baseline. A row of the terminal
+-- is LINE points in LaTeX's 12pt font, with DEPTH of them below the baseline. This
+-- makes capitals as tall as the terminal font's. Math that is taller than a row is
+-- shrunk to fit.
 local LINE, DEPTH = 15.3, 3.3
 local STRUT = ("\\rule[-%.1fpt]{0pt}{%.1fpt}"):format(DEPTH, LINE)
 
--- For export.lua, which shows the PDF: its line's height and depth, in points.
+-- Also used by export.lua, which shows the PDF itself.
 M.LINE, M.DEPTH = LINE, DEPTH
 
--- What typesets it in a line of its own size.
+-- Typesets inline math in a line of that height.
 local function in_line(tex, color) return typeset("", "\\hbox{" .. STRUT .. "$" .. tex .. "$}", tex, color) end
 
--- A PNG's width and height, in pixels.
+-- A PNG's width and height in pixels.
 local function png_size(path)
   local file = assert(io.open(path, "rb"))
   local data = file:read(24)
@@ -247,11 +248,11 @@ local function png_size(path)
   return number(17), number(21)
 end
 
--- How many times its size tall math is drawn, to be made smaller from there.
+-- Tall math is drawn this many times larger, then shrunk.
 local LARGER = 8
 
--- What typesets it, for a row that many pixels tall, on a canvas of whole cells
--- of width if it's given.
+-- Makes inline math for a row of `height` pixels. If `width` is given, the image is
+-- padded to a multiple of it (the width of a cell).
 local function line_math(tex, height, width, color)
   local document, typeset_pdf = in_line(tex, color)
   return document, function(out, base)
@@ -266,9 +267,9 @@ local function line_math(tex, height, width, color)
     local ok = magick("-density", ("%.2f"):format(density), "-background", "none", pdf .. "[0]",
       "-gravity", "center", "-extent", cells .. ("%%[fx:max(h,%d)]"):format(height), out)
     if not ok or select(2, png_size(out)) <= height then return ok end
-    -- Taller than the row. Made smaller from this it would blur: so from a large one, without
-    -- the room around it, which may be all that's too tall, and its thin strokes made stronger
-    -- (and what that leaves around them taken away).
+    -- It's too tall for the row. Shrinking this image would blur it, so start from a
+    -- much larger one. Trim it first, since only the space around it may be too tall.
+    -- Then strengthen the thin lines and remove the faint halo that leaves.
     return magick("-density", ("%.2f"):format(density * LARGER), "-background", "none", pdf .. "[0]", "-trim", "+repage",
       "-filter", "Box", "-resize", ("x%%[fx:min(max(1,round(h/%d)),%d)]"):format(LARGER, height),
       "-channel", "A", "-unsharp", "0x0.7+0.8+0", "-level", "8%,88%", "-gamma", "1.15", "+channel",
@@ -284,8 +285,8 @@ end
 
 function kinds.tikz(source, _, most) return page(TIKZ .. M.turned(source.text), source, most) end
 
--- Its config, whose colors are white on black: made the color of math on the page's,
--- and the grays as far between them.
+-- Mermaid's settings. The file has white on black, which we change to the color of math
+-- on the page's color, with the grays in between.
 local mermaid_config
 local function mermaid_colors()
   local ink, page = highlights.get("NotedownMath").fg or 0xffffff, highlights.page()
@@ -295,13 +296,13 @@ local function mermaid_colors()
   return (config:gsub('"darkMode": true', '"darkMode": ' .. tostring(not highlights.is_light(page))))
 end
 
--- How many times larger than on a page a diagram is drawn, to be made smaller from there.
+-- Diagrams are drawn this many times larger, then shrunk.
 local DIAGRAM = 3
 
--- The diagram at that size, on a transparent page: what it depends on, and what makes it.
+-- Draws a diagram on a transparent page. Returns what it depends on, and a function
+-- that makes it.
 local function diagram(source)
-  local assets = ROOT .. "/assets/mermaid/"
-  mermaid_config = mermaid_config or table.concat(vim.fn.readfile(assets .. "config.json"), "\n")
+  mermaid_config = mermaid_config or table.concat(vim.fn.readfile(MERMAID .. "config.json"), "\n")
   local config = mermaid_colors()
   local what = config .. "\n" .. source.text
   return what, function(base)
@@ -312,7 +313,7 @@ local function diagram(source)
       write(base .. ".mmd", source.text)
       write(base .. ".json", config)
       local ok, printed, errors = run({ "mmdc", "-i", base .. ".mmd", "-o", base .. ".drawn.png", "-b", "transparent",
-        "-s", tostring(DIAGRAM), "-p", assets .. "puppeteer.json", "-c", base .. ".json" })
+        "-s", tostring(DIAGRAM), "-p", MERMAID .. "puppeteer.json", "-c", base .. ".json" })
       ok = ok and vim.uv.fs_rename(base .. ".drawn.png", drawn)
       if not ok then return nil, problems.mermaid(errors .. "\n" .. printed, source.text) end
     end
@@ -325,7 +326,7 @@ function kinds.mermaid(source, _, most)
   return what .. "\n4 " .. cells_key(most), function(out, base)
     local drawn, problem = draw(base)
     if not drawn then return false, problem end
-    -- (a third larger than its own size, to read as large as the text)
+    -- Show it a third larger, so that its text is about as large as the note's.
     local cell, width, height = terminal.cell(), png_size(drawn)
     local scale = cell.scale / DIAGRAM * 4 / 3
     if most then scale = math.min(scale, most[1] * cell.width / width, most[2] * cell.height / height) end
@@ -334,7 +335,7 @@ function kinds.mermaid(source, _, most)
   end, what
 end
 
--- Words of text in lines of at most width columns.
+-- Wraps text into lines of at most `width` columns.
 function M.wrap(text, width)
   local lines, line = {}, ""
   for word in text:gmatch("%S+") do
@@ -349,7 +350,7 @@ function M.wrap(text, width)
   return lines
 end
 
--- The file of a font.
+-- The path of a font's file.
 local font_files = {}
 local function font_file(name)
   if not font_files[name] then
@@ -359,13 +360,13 @@ local function font_file(name)
   return font_files[name]
 end
 
--- ImageMagick's arguments to draw text, label's its own way and pango's by Pango, which has
--- markup and finds another font for what one lacks. (As a setting: in the name of what it
--- reads, a [2] or [3x3] at the end, % and a first @ mean something.)
+-- ImageMagick's arguments to draw text, either with "label" or with "pango", which
+-- supports styles and takes missing characters from other fonts. We pass the text as a
+-- setting because %, @ and [2] can have a special meaning in a file name.
 local function read_text(by, text) return { "-define", "notedown:text=" .. text, by .. ":%[notedown:text]" } end
 local function label(text) return read_text("label", text) end
 
--- Whether ImageMagick has Pango.
+-- Whether ImageMagick was built with Pango.
 local pango
 local function has_pango()
   if pango == nil then
@@ -375,7 +376,7 @@ local function has_pango()
   return pango
 end
 
--- Whether a font's file has all of a text's characters.
+-- Whether a font has every character of a text.
 local charsets = {}
 local function covers(file, text)
   if not text:find("[\128-\255]") then return true end
@@ -395,11 +396,11 @@ local function covers(file, text)
   return true
 end
 
--- A heading's text without where its styles are (headings.lua).
+-- A heading's text without its style markers (headings.lua).
 local function unstyled(text) return (text:gsub("\2%a", ""):gsub("\3", "$")) end
 
--- Pango's markup for text with styles, on being those it starts with, changed to those it ends
--- with. size is in pixels.
+-- Converts text with style markers to Pango's markup. `on` has the styles active at its
+-- start, and is updated to those at its end. `size` is in pixels.
 local function markup(text, on, size)
   local high = highlights.get("NotedownHighlight")
   local fg, bg = high.fg, high.bg
@@ -418,8 +419,8 @@ local function markup(text, on, size)
   return ('<span font_desc="%s Bold %dpx">%s</span>'):format(HEADING_FONT:match("^[^:]+"), size, table.concat(out))
 end
 
--- How text in a font's file, a color and a size is drawn, for with_math: ImageMagick's
--- arguments, and by them what they're from.
+-- ImageMagick's arguments for text in a font, color and size. drawn_with keeps those
+-- values for with_math.
 local drawn_with = setmetatable({}, { __mode = "k" })
 local function text_style(font, color, size)
   local style = { "-background", "none", "-fill", color, "-font", font, "-pointsize", tostring(size), "-gravity", "center" }
@@ -427,20 +428,23 @@ local function text_style(font, color, size)
   return style
 end
 
--- A heading, as arguments for ImageMagick: its lines, each of its
--- text and its math side by side, no wider than room. style is how its text is
--- drawn (text_style), each is ImageMagick's arguments to draw on each line, and tag what goes before
--- the first: { its arguments, width }; align is where lines go, left if it isn't given. And how many lines,
--- and their height. nil if the math can't be typeset.
+-- Lays out a heading's text and math in lines no wider than `room`. Returns
+-- ImageMagick's arguments, the number of lines and their height, or nil if the math
+-- can't be typeset.
+--
+--   style  from text_style
+--   each   arguments to draw on every line, such as an underline
+--   tag    { arguments, width } of what goes before the first line
+--   align  where lines go, by default "west" (left)
 local function with_math(text, spans, style, glyph, room, color, base, files, each, tag, align)
   local ok, height = run(vim.list_extend({ "magick", unpack(style) }, { "label:X", "-format", "%h", "info:" }))
   height = ok and tonumber(height)
   if not height then return nil end
-  -- (without Pango: no styles, and nothing for text the font lacks some of)
+  -- Without Pango we can't draw styles, or characters the font doesn't have.
   local with = drawn_with[style]
   local plain = not has_pango()
   if plain and not covers(with.font, unstyled(text)) then return nil end
-  -- Words: { text or file, width, whether a space is before it }.
+  -- Each is { text or file, width, space }; space is whether there's one before it.
   local words = {}
   local function add_text(from, to)
     for space, word in text:sub(from, to):gmatch("(%s*)(%S*)") do
@@ -461,7 +465,7 @@ local function with_math(text, spans, style, glyph, room, color, base, files, ea
   end
   add_text(at, #text)
 
-  -- What can't be parted: up to a space.
+  -- Group words that have no space in between, since a line can't break there.
   local parts = {}
   for _, word in ipairs(words) do
     if #parts == 0 or word.space then parts[#parts + 1] = { width = 0 } end
@@ -488,18 +492,18 @@ local function with_math(text, spans, style, glyph, room, color, base, files, ea
   if tag then line, used = {}, tag[2] end
   local typed, on = "", {}
   local function flush()
-    -- (label: drops spaces before its text)
+    -- label: drops spaces at the start, so add them as an empty image.
     local spaces = #typed:match("^ *")
     if spaces > 0 then
       vim.list_extend(line, { "-size", ("%dx%d"):format(math.floor(spaces * glyph + 0.5), height), "xc:none", "+size" })
     end
     local shown = typed:sub(spaces + 1)
     if shown == "" then
-      -- (only spaces)
+      -- nothing but spaces
     elseif plain or not shown:find("\2") and next(on) == nil and covers(with.font, shown) then
       vim.list_extend(line, label(unstyled(shown)))
     else
-      -- (as tall as a label: the other font can be taller, below)
+      -- Cut it to the height of a label, since other fonts can be taller.
       vim.list_extend(line, { "(", "-fill", with.color })
       vim.list_extend(line, read_text("pango", markup(shown, on, with.size)))
       vim.list_extend(line, { "-gravity", "northwest", "-extent", "%[fx:w]x" .. height, "-gravity", "center", ")" })
@@ -529,8 +533,7 @@ local function with_math(text, spans, style, glyph, room, color, base, files, ea
   return vim.list_extend(out, { "-gravity", align or "west", "-append" }), count, height
 end
 
--- A heading wider than the window (columns) wraps onto more lines rather than
--- being drawn smaller.
+-- A heading that is wider than the window wraps, instead of getting smaller.
 function kinds.heading(source, columns)
   local cell = terminal.cell()
   local scale = HEADING_SCALE[source.level]
@@ -541,7 +544,7 @@ function kinds.heading(source, columns)
   return key, function(out, base)
     local font = font_file(HEADING_FONT)
     if not font then return false end
-    -- Exactly whole cells, at a density that shows it at its own size.
+    -- Fill whole cells exactly, with the density that shows it in its real size.
     local width = ("%%[fx:ceil(ceil(w/%f)*%f)]"):format(cell.width, cell.width)
     local height = ("%%[fx:floor(max(%d,ceil(h/%f))*%f)]"):format(HEADING_ROWS, cell.height, cell.height)
     local style = text_style(font, color, size)
@@ -550,7 +553,7 @@ function kinds.heading(source, columns)
       return with_math(source.text, spans, style, size * GLYPH_WIDTH, (columns - 1) * cell.width,
         "NotedownH" .. source.level, base, files)
     end
-    -- (with its math as typed, if that can't be typeset)
+    -- If its math can't be typeset, show it as typed.
     local drawn = draw(require("notedown.pieces").math(source.text)) or draw({})
     local ok = drawn and magick(style, drawn, "-gravity", "west", "-extent", width .. "x" .. height,
       "-units", "PixelsPerCentimeter", "-density", tostring(96 * cell.scale), out)
@@ -559,12 +562,12 @@ function kinds.heading(source, columns)
   end, table.concat({ source.level, color, source.text, high }, "\n")
 end
 
--- What draws a title (find.lua's banner) in the room, its lines centered under each
--- other and the subtitles in it the same way, as one image: ImageMagick's arguments.
+-- ImageMagick's arguments to draw a title block (find.lua): its lines, centered, and
+-- its subtitles the same way.
 local function banner(source, font, color, room, base, files)
   local size = math.floor(terminal.cell().width / GLYPH_WIDTH * source.scale + 0.5)
   local style = text_style(font, color, size)
-  -- The box: its lines' width, and the room in it beside the text and over it.
+  -- The box: the thickness of its line, and the space beside and above the text.
   local line, beside, over = math.max(1, math.floor(size / 14 + 0.5)), math.floor(size * 0.8), math.floor(size * 0.2)
   if source.boxed then room = room - 2 * (line + beside) end
   local out = { "(" }
@@ -577,9 +580,9 @@ local function banner(source, font, color, room, base, files)
       local function draw(spans)
         return with_math(part, spans, style, size * GLYPH_WIDTH, room, "NotedownTitle", name, files, nil, nil, "center")
       end
-      -- (with its math as typed, if that can't be typeset)
+      -- If its math can't be typeset, show it as typed.
       drawn = draw(require("notedown.pieces").math(part)) or draw({})
-      -- (its style again: a subtitle before it leaves its own)
+      -- Set the style again, since a subtitle before it changes it.
       drawn = drawn and vim.list_extend(vim.list_extend({ "(" }, style), vim.list_extend(drawn, { ")" }))
     end
     if not drawn then return nil end
@@ -587,7 +590,7 @@ local function banner(source, font, color, room, base, files)
   end
   vim.list_extend(out, { "-gravity", "center", "-append" })
   if source.boxed then
-    -- (Copy: a border is otherwise put behind what's transparent too)
+    -- Without Copy, the border's color would also fill the transparent parts.
     vim.list_extend(out, { "-compose", "Copy", "-bordercolor", "none", "-border", beside .. "x" .. over,
       "-bordercolor", color, "-border", tostring(line), "-compose", "Over" })
   end
@@ -618,7 +621,7 @@ function kinds.title(source, columns)
   local size = math.floor(text_size * source.size + 0.5)
   local color = "#" .. hex(source.color)
   local width = math.max(1, columns - source.bars)
-  -- (reversed: its text color is its background)
+  -- This group is reversed, so its text color is the background.
   local tag_colors = highlights.get("NotedownTheoremTag")
   local back, ink = ("#%06X"):format(tag_colors.fg), ("#%06X"):format(tag_colors.bg)
   local key = table.concat({ source.tag, source.text, source.number, size, color, back, ink, width, cell.width, cell.height, cell.scale,
@@ -627,11 +630,11 @@ function kinds.title(source, columns)
     local font, text_font = font_file(HEADING_FONT), font_file(TEXT_FONT)
     if not font or not text_font then return false end
     local style = text_style(font, color, size)
-    -- (wider than any line, which cuts it off)
+    -- The underline is longer than any line, and gets cut off at the end.
     local under = math.floor(size * UNDERLINE + 0.5)
     local line = { "-draw", ("rectangle 0,%d 99999,%d"):format(under, under + math.max(1, math.floor(size / 16 + 0.5)) - 1) }
     local room = math.max(size, (width - 3 - #source.number) * cell.width)
-    -- The tag on its background, with room around it, and a gap after it.
+    -- The theorem's name on its background, with space around it.
     local pad = math.floor(size * GLYPH_WIDTH / 2 + 0.5)
     local tag = { vim.iter({ "-background", back, "-fill", ink, label(source.tag),
       "-bordercolor", back, "-border", pad .. "x0", "-background", "none", "-fill", color,
@@ -649,7 +652,7 @@ function kinds.title(source, columns)
       local top = math.floor((height - count * line_height) / 2)
       local number = {}
       if source.number ~= "" then
-        -- On the first line's baseline, a column from the edge.
+        -- On the baseline of the first line, one column from the edge.
         number = vim.iter({ "(", "-font", text_font, "-pointsize", ("%.2f"):format(text_size), label(source.number), ")",
           "-gravity", "northeast", "-geometry",
           ("+%d+%d"):format(math.floor(cell.width), math.floor(top + BASELINE * (size - text_size) + 0.5)), "-composite" }):flatten():totable()
@@ -662,14 +665,14 @@ function kinds.title(source, columns)
   end, table.concat({ source.tag, source.text, source.number, source.size, color, back, ink }, "\n")
 end
 
--- What a file is known by: one saved again is a new image.
+-- Identifies a file's content, so that a changed file gives a new image.
 local function version(path)
   local stat = vim.uv.fs_stat(path)
   return stat and table.concat({ path, stat.mtime.sec, stat.mtime.nsec, stat.size }, "\n") or path
 end
 M.version = version
 
--- No taller than it can be shown, as every frame is then sent at this size.
+-- Shrink it to the height it's shown at, because every frame is sent in this size.
 function kinds.video(source)
   local height = math.floor(M.VIDEO_ROWS * terminal.cell().height + 0.5)
   return version(source.path) .. "\n" .. height, function(out)
@@ -715,9 +718,9 @@ end
 
 -- Files ------------------------------------------------------------------
 
--- What a formula or drawing's image is made from, for export.lua: the path of its PDF, or a
--- diagram's PNG, M.DIAGRAM times its size; or nil and why there's none. Called in a coroutine.
--- A drawing is in the colors there are in within(fn).
+-- For export.lua: the PDF of a formula or drawing, or the PNG of a diagram (M.DIAGRAM
+-- times its size), or nil and the problem. Call it from a coroutine. Drawings use the
+-- colors that are set inside within(fn).
 M.DIAGRAM = DIAGRAM
 function M.original(source, within)
   local what, get
@@ -737,8 +740,8 @@ function M.original(source, within)
   return path, stopped[coroutine.running()] or problem
 end
 
--- Run a program from a coroutine, in turn with those making images: whether it succeeded,
--- its output, and what else it printed; and if it couldn't be run, why.
+-- Runs a program from a coroutine, sharing the limit with those that make images.
+-- Returns whether it succeeded, its output, its errors, and why it couldn't run, if so.
 function M.run(command)
   local ok, output, errors = run(command)
   return ok, output, errors, stopped[coroutine.running()]
@@ -751,15 +754,15 @@ local function is_png(path)
   return start == "\137PNG\r\n\26\n"
 end
 
--- Delete the files made on the way to an image.
+-- Deletes the temporary files of an image.
 function M.clean(base)
   for _, ext in ipairs({ ".tex", ".pdf", ".aux", ".log", ".mmd", ".json", ".data", ".drawn.png", ".part.png" }) do vim.uv.fs_unlink(base .. ext) end
 end
 
--- The PNG for what find.lua found, in a window with that many columns for
--- text, no larger than most, { columns, rows }: its path; a key naming its content; unless
--- it's there already, make(done), which makes it and calls done with whether it could, and
--- if not, why; and what it's of, at any size, if one of another can stand in for it.
+-- The PNG for a source (find.lua), in a window with `columns` for text, no larger than
+-- `most` { columns, rows }. Returns its path, a key for its content, and if it isn't
+-- made yet, make(done), which calls done with whether it worked and why not. The last
+-- value is what it shows, if an image in another size can stand in for it.
 function M.png(source, columns, most)
   local depends, make, what = kinds[source.kind](source, columns, most)
   what = what and source.kind .. "\n" .. what
@@ -771,8 +774,8 @@ function M.png(source, columns, most)
   return path, path, function(done)
     coroutine.wrap(function()
       vim.fn.mkdir(cache.DIR, "p")
-      -- Moved into place once whole, so one cut short is never shown. Named
-      -- for this nvim, as another may be making the same one.
+      -- Write to a temporary file first, so that an unfinished image is never shown.
+      -- Its name has our process id, since another Neovim may be making the same image.
       local work = base .. "-" .. vim.fn.getpid()
       local out = work .. ".part.png"
       local ok, problem = make(out, work)

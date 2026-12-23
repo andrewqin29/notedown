@@ -1,6 +1,6 @@
--- fn(key), remembered: after a change to a note most of its lines are as they
--- were, so what was worked out for each before is used again. All of it is
--- forgotten at LIMIT keys, so it can't keep growing.
+-- Wraps fn(key) so that it remembers its results. Most lines stay the same when a note
+-- changes, so work done per line can be reused. At LIMIT results, all are forgotten, to
+-- keep memory use bounded.
 
 local LIMIT = 20000
 

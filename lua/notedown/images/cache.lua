@@ -1,32 +1,33 @@
--- The images made (convert.lua), and the PDFs and diagrams they're drawn from, kept in DIR so a note opens with them at once. The
--- ones shown longest ago are deleted when they take more than LIMIT.
+-- Keeps finished images on disk in DIR, with the PDFs and diagrams they're made from,
+-- so that notes open quickly. When they take up more than LIMIT, the ones shown longest
+-- ago are deleted. If they're needed again, they're made again.
 --
--- When a file was last shown is its modification time, set as it's shown: many
--- systems don't keep when one was last read. One deleted is made again when it's next
--- needed.
+-- We set a file's modification time whenever it's shown, since many systems don't
+-- record when a file was last read.
 
 local M = {}
 
 M.DIR = vim.fn.stdpath("cache") .. "/notedown"
 
--- In bytes, on the disk.
+-- In bytes on disk.
 M.LIMIT = 20 * 1024 * 1024
 
--- How long after an image is made to look at the size, in ms, for others being made
--- to be done too; how often one that's showing is marked as shown, and how old a file
--- left by an nvim that was stopped while making an image is, in seconds.
+-- WAIT: how long after making an image to check the size (ms), so that a batch is
+-- checked once. AGAIN: how often to update the time of an image being shown (seconds).
+-- LEFT: the age at which unfinished files, left by a Neovim that was closed, are
+-- deleted (seconds).
 local WAIT, AGAIN, LEFT = 5000, 600, 24 * 60 * 60
 
--- Whether a name in DIR is an image, or a file made on the way to one: anything
--- else isn't touched.
+-- Whether a file in DIR is a finished image or an unfinished one. We don't touch
+-- others.
 local function kind_of(name)
   if name:find("^%l+%-%x+%.png$") or name:find("^%l+%-%x+%.pdf$") then return "image" end
   if name:find("^%l+%-%x+%-%d+[%d.-]*%.[%l.]+$") then return "work" end
 end
 
-local shown = {} -- by path: when it was last marked
+local shown = {} -- when each path's time was last updated
 
--- Called when the image is shown. (One that's the user's own file isn't in DIR.)
+-- Called when an image is shown. Ignores the user's own files, which aren't in DIR.
 function M.used(path)
   local now = os.time()
   if vim.fs.dirname(path) ~= M.DIR or now - (shown[path] or 0) < AGAIN then return end
@@ -34,7 +35,7 @@ function M.used(path)
   vim.uv.fs_utime(path, now, now)
 end
 
--- Delete the images shown longest ago until the rest are within LIMIT.
+-- Deletes the images shown longest ago until the rest fit in LIMIT.
 function M.clean()
   local images, total, now = {}, 0, os.time()
   for name, type in vim.fs.dir(M.DIR) do
@@ -58,7 +59,7 @@ function M.clean()
   end
 end
 
--- Clean up soon: called when an image has been made, and when the first note opens.
+-- Runs clean() after WAIT. Called when an image is made, and when the first note opens.
 local timer
 function M.clean_soon()
   timer = timer or assert(vim.uv.new_timer())

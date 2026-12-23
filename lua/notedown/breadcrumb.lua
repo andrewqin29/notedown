@@ -1,11 +1,10 @@
--- A breadcrumb at the top of notes' windows (the winbar): the note's name,
--- then the headings above where the cursor is, each in its heading color, and
--- on the right which section of how many, how far through the note, and how
--- many columns the text has (and of how many, with :setwidth on; width.lua):
+-- The bar at the top of a note's window (its winbar). On the left is the note's name
+-- and the headings the cursor is under. On the right is the section number, how far
+-- through the note the cursor is, and the width of the text:
 --
 --   󰈙 ch1  ›  1.1 Information is Bits  ›  Bits and bytes   2/4 · 38% · 120 cols
 --
--- Long titles are cut short with … so it always fits.
+-- Long titles are shortened with … to fit.
 
 local M = {}
 
@@ -24,7 +23,7 @@ function M.render()
   local row = vim.api.nvim_win_get_cursor(win)[1] - 1
   local index = headings.current(list, row)
 
-  -- The heading of each level above the cursor.
+  -- The headings the cursor is under, one for each level.
   local path = {}
   for i = 1, index or 0 do
     local heading = list[i]
@@ -58,7 +57,7 @@ function M.render()
       if w > longest then longest, at = w, i end
     end
     if not at or longest <= 4 then break end
-    -- (in columns: a character can take two)
+    -- Measured in columns, since some characters are two wide.
     local cut, most = titles[at]:gsub("…$", ""), longest - 1 - vim.api.nvim_strwidth("…")
     while vim.api.nvim_strwidth(cut) > most do cut = vim.fn.strcharpart(cut, 0, vim.fn.strchars(cut) - 1) end
     titles[at] = cut .. "…"
@@ -75,8 +74,8 @@ end
 
 local EXPR = "%!v:lua.require'notedown.breadcrumb'.render()"
 
--- Windows showing a note get the breadcrumb, and a window showing
--- something else again loses it. Not floating windows.
+-- Adds the breadcrumb to a window showing a note, and removes it when the window shows
+-- something else. Floating windows don't get one.
 function M.update(win)
   if not vim.api.nvim_win_is_valid(win) then return end
   local buf = vim.api.nvim_win_get_buf(win)

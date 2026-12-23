@@ -1,16 +1,16 @@
--- The windows showing a note, and how wide its text is. Marks belong to a buffer, not to
--- a window, so a note in several windows is drawn once for all of them: everything that
--- depends on the width goes by these, never by a window of its own choosing.
+-- Finds the windows showing a note, and how wide its text can be.
 --
--- (Text is measured with vim.api.nvim_strwidth throughout, not strdisplaywidth,
--- which measures as if in the current window: with 'linebreak' and
--- 'breakindent' on, text wider than the window counts the indent of each
--- wrapped line too.)
+-- What we draw belongs to the buffer, so a note open in several windows looks the same
+-- in all of them. Code that depends on the width must use these functions rather than
+-- pick a window itself.
+--
+-- Measure text with nvim_strwidth, never strdisplaywidth. The latter adds the indent of
+-- wrapped lines when 'linebreak' and 'breakindent' are on.
 
 local M = {}
 
--- The window whose cursor and options count: the current one when it shows the buffer, else
--- the first showing it. nil when no window shows it.
+-- The window whose cursor and options to use: the current one if it shows the buffer,
+-- otherwise the first that does. nil if none do.
 function M.of(buf)
   local win = vim.api.nvim_get_current_win()
   if vim.api.nvim_win_get_buf(win) == buf then return win end
@@ -18,8 +18,9 @@ function M.of(buf)
   return first ~= -1 and first or nil
 end
 
--- The columns for text in the narrowest of the windows showing the buffer, which what's
--- drawn has to fit, and in the widest: of those in this tab page, if there are any.
+-- The number of text columns in the narrowest and the widest window showing the buffer.
+-- Drawings have to fit the narrowest. Only looks at this tab page if the note is open
+-- in it.
 function M.columns(buf)
   local here, narrowest, widest = false, nil, nil
   local tab = vim.api.nvim_get_current_tabpage()

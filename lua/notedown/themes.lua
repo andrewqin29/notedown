@@ -1,12 +1,11 @@
--- Themes: colors for notes, and nothing else in nvim. :theme opens a list of them in
--- the middle of the screen: j/k shows each on the note behind it, Enter keeps it, and
--- Esc or q goes back to the one before. :theme winter turns that one on. The one kept is
--- on again the next time.
+-- Themes set the colors of notes, and nothing else in Neovim. :theme lists them: j/k
+-- previews, Enter keeps, Esc or q goes back. ":theme winter" picks one directly. The
+-- choice is remembered between sessions.
 --
--- Each is a file of colors, lua/notedown/themes/<name>.lua: here, or in nvim's config or
--- any plugin (themes/README.md). Default is none: the colorscheme's colors.
--- highlights.lua makes highlight groups of them, in a namespace that only the windows
--- here use: notes', the space beside them (width.lua), and notedown's popups.
+-- A theme is a file, lua/notedown/themes/<name>.lua, in this plugin, your config or
+-- another plugin (see themes/README.md). "Default" uses the colorscheme. highlights.lua
+-- turns a theme into highlight groups, in a namespace that's only set on notedown's
+-- windows.
 
 local highlights = require("notedown.highlights")
 
@@ -14,23 +13,23 @@ local M = {}
 
 local DEFAULT = "default"
 
--- Listed first, in this order; then the others, by name.
+-- The order these are listed in. Any others follow, by name.
 local ORDER = { "winter", "spring", "summer", "autumn", "paper", "sepia", "nord", "print" }
 
--- How long, in ms, after the last change of theme images are drawn again: moving
--- through the list doesn't make each one's.
+-- How long to wait (ms) before redrawing images in the new colors, so that scrolling
+-- through the list doesn't redraw them for every theme.
 local SETTLE = 200
 
 local COLORS = { "bg", "fg", "title", "strong", "dim", "link", "note", "tip", "important", "warning", "caution",
   "highlight", "code", "selection" }
 
--- The one on.
+-- The current theme.
 M.current = DEFAULT
 
--- Where its name is kept.
+-- The file that remembers the choice.
 local function file() return vim.fn.stdpath("state") .. "/notedown/theme" end
 
--- What's wrong with a theme, if anything is.
+-- Returns what's wrong with a theme, or nil if it's fine.
 local function problem(theme)
   if type(theme) ~= "table" then return "it doesn't return a table" end
   local function bad(value) return value ~= nil and not (type(value) == "string" and value:find("^#%x%x%x%x%x%x$")) end
@@ -48,8 +47,8 @@ local function problem(theme)
   end
 end
 
--- Every theme: { id, name, theme }, Default first, read from their files each time, so
--- one being made can be looked at again. Those that can't be used are left out, with a
+-- All themes, as { id, name, theme }, with Default first. The files are read every
+-- time, so you can edit a theme and try it right away. Broken ones are skipped with a
 -- warning.
 function M.list()
   local found = {}
@@ -84,9 +83,9 @@ local function wants(win)
   return vim.bo[buf].filetype == "notedown" and vim.bo[buf].buftype == ""
 end
 
--- The cursor is often white, in the terminal's color: on a light page it's in the text's.
--- Not in the command line, which is in the colorscheme's colors.
--- Only this is added to 'guicursor' and taken out of it: other plugins change it too.
+-- The cursor is often white, which can't be seen on a light page, so there it gets the
+-- text's color. Not on the command line, which keeps the colorscheme's colors. Other
+-- plugins change 'guicursor' too, so only add and remove our own part.
 local CURSOR = "a:NotedownCursor"
 local function cursor()
   local light = vim.api.nvim_get_mode().mode:sub(1, 1) ~= "c"
@@ -99,7 +98,7 @@ local function cursor()
   vim.o.guicursor = table.concat(parts, ",")
 end
 
--- Give the window the theme, or its own colors back.
+-- Applies the theme to a window that should have it, and removes it from others.
 function M.window(win)
   if not vim.api.nvim_win_is_valid(win) then return end
   local wanted, has = wants(win), vim.w[win].notedown_theme == true
@@ -108,13 +107,13 @@ function M.window(win)
     vim.w[win].notedown_theme = true
   elseif has then
     vim.api.nvim_win_set_hl_ns(win, -1)
-    -- (which takes its place)
+    -- Setting 'winhighlight' again makes Neovim use it instead of the namespace.
     vim.wo[win].winhighlight = vim.wo[win].winhighlight
     vim.w[win].notedown_theme = nil
   end
 end
 
--- The same for one of notedown's popups.
+-- Applies the theme to one of notedown's popups.
 function M.popup(win)
   vim.w[win].notedown_popup = true
   M.window(win)
@@ -125,7 +124,7 @@ end
 
 local settle
 
--- Show one (of M.list) from now on, until nvim closes.
+-- Switches to a theme from M.list(), without remembering it.
 local function show(entry)
   if entry.id == M.current and entry.id == DEFAULT then return end
   M.current = entry.id
@@ -143,7 +142,8 @@ local function keep()
   end
 end
 
--- Turn one on, by its file's name or its own, and keep it. Whether there is one.
+-- Switches to a theme by file name or display name, and remembers it. False if there's
+-- no such theme.
 function M.set(name)
   for _, entry in ipairs(M.list()) do
     if entry.id == name:lower() or entry.name:lower() == name:lower() then
@@ -161,7 +161,7 @@ end
 local ns = vim.api.nvim_create_namespace("notedown.themes")
 local SAMPLE = "██"
 
--- Each theme's line: its name, and a sample of its colors after it.
+-- Writes the list: each theme's name and a sample of its colors.
 local function draw(buf, list, kept)
   local widest = 0
   for _, entry in ipairs(list) do widest = math.max(widest, vim.api.nvim_strwidth(entry.name)) end
@@ -245,7 +245,7 @@ function M.open()
 end
 
 function M.setup()
-  -- The one kept.
+  -- Restore the remembered theme.
   local ok, saved = pcall(vim.fn.readfile, file())
   if ok and saved[1] and saved[1] ~= DEFAULT then
     for _, entry in ipairs(M.list()) do
@@ -257,7 +257,7 @@ function M.setup()
     group = group,
     callback = function()
       M.window(vim.api.nvim_get_current_win())
-      -- (after it: for a buffer in no window, or another one, that isn't where the cursor is)
+      -- Scheduled, because these events can fire for a window the cursor isn't in.
       vim.schedule(cursor)
     end,
   })

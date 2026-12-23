@@ -1,15 +1,13 @@
--- Indenting code as it's typed in a >> block: a new line (lists.lua's Enter and o) goes in
--- after "if x:" or "{", and "}", "else" or "end" goes back out, by the rules nvim comes with
--- for the block's language.
--- They also say what to look at the line again for once it's typed, as "|" in OCaml.
+-- Indents code in >> blocks while typing. A new line after "if x:" or "{" is indented,
+-- and typing "}", "else" or "end" moves the line back out.
 --
--- Those work on a whole buffer of the language, so the code is put in one of its own, out
--- of sight, which has the language's settings but isn't of its filetype: that would start
--- language servers and the like.
+-- This uses the indent rules that come with Neovim for each language. They only work on
+-- a whole buffer of that language, so we copy the code into a hidden one. Its
+-- 'filetype' isn't set, since that would start language servers.
 
 local M = {}
 
-local hidden = {} -- by filetype
+local hidden = {} -- buffers by filetype
 
 local function buffer_for(filetype)
   if hidden[filetype] and vim.api.nvim_buf_is_valid(hidden[filetype]) then return hidden[filetype] end
@@ -20,14 +18,15 @@ local function buffer_for(filetype)
   vim.api.nvim_buf_call(buf, function()
     vim.bo.expandtab, vim.bo.shiftwidth, vim.bo.softtabstop, vim.bo.tabstop = true, width, width, 8
     if not filetype:find("^[%w_-]+$") then return end
-    -- (its width and whether it has tabs, as nvim ships them; and what tells strings from code)
+    -- Neovim's own settings for the language: indent width, tabs, and syntax, which
+    -- some rules use to recognize strings.
     for _, ending in ipairs({ ".vim", ".lua" }) do
       local file = vim.env.VIMRUNTIME .. "/ftplugin/" .. filetype .. ending
       if vim.uv.fs_stat(file) then pcall(vim.cmd.source, vim.fn.fnameescape(file)) end
     end
     pcall(function() vim.bo.syntax = filetype end)
     vim.b.did_indent = nil
-    -- (what sets python's defaults, else loaded by the first use)
+    -- Load python's defaults now, since otherwise the first use would.
     if filetype == "python" then pcall(vim.cmd, "runtime autoload/python.vim") end
     pcall(vim.cmd, ("runtime! indent/%s.vim indent/%s.lua"):format(filetype, filetype))
   end)
@@ -35,7 +34,7 @@ local function buffer_for(filetype)
   return buf
 end
 
--- The code block the row is in, not on its >> or <<.
+-- The code block containing the row, not counting its >> and << lines.
 local function block_at(row)
   for _, block in ipairs(require("notedown.blocks").scan(0).blocks) do
     if block.kind.code and block.first < row and row < block.last then return block end
@@ -45,12 +44,12 @@ end
 -- Whether the cursor is in a code block.
 function M.here() return block_at(vim.api.nvim_win_get_cursor(0)[1] - 1) ~= nil end
 
--- What goes back out as soon as it's typed at the start of a line, in any language.
+-- Words that move a line back out when it starts with them, in any language.
 local OUT = {}
 for word in ("else elif elsif elseif except finally rescue ensure catch end until fi done esac"):gmatch("%a+") do OUT[word] = true end
 
--- For a language nvim has no rules for: in after what opens something, and back out for what
--- ends it.
+-- For languages Neovim has no rules for: indent after a line that ends with one of
+-- these.
 local OPENS = { "[%[({:=]$", "[-=]>$", "%f[%w_]do$", "%f[%w_]then$", "%f[%w_]else$", "%f[%w_]of$", "%f[%w_]where$", "%f[%w_]begin$",
   "%f[%w_]try$" }
 
@@ -60,7 +59,7 @@ local function plain(code, at)
   local columns = vim.fn.indent(before)
   local text = vim.trim(code[before])
   for _, pattern in ipairs(OPENS) do
-    -- (all of a Haskell file is in its module)
+    -- Haskell code isn't indented under its module line.
     if text:find(pattern) and not text:find("^module%f[^%w_]") then
       columns = columns + vim.fn.shiftwidth()
       break
@@ -71,19 +70,19 @@ local function plain(code, at)
   return math.max(columns, 0)
 end
 
--- How far in the code's line should be, in columns, and the buffer it's in; nil if nothing says.
+-- The indent the line should have, in columns, and the hidden buffer. nil if unknown.
 local function wanted(filetype, code, at)
   local buf = buffer_for(filetype)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, code)
-  -- As wide as what's there already is.
+  -- Use the same indent width as the existing code.
   local width
   for i, line in ipairs(code) do
     local space = #line:match("^ *")
     if i ~= at and space > 1 and space <= 8 and line:find("%S") then width = math.min(width or space, space) end
   end
   vim.bo[buf].shiftwidth = width or vim.b[buf].width
-  -- (python's goes in twice after a bracket, and has what closes it under what's inside, unless
-  -- it's told: here it is, for this only)
+  -- By default, python's rules indent twice after an open bracket. Change that to once
+  -- while we ask, unless the user has their own setting.
   local python = filetype == "python" and vim.g.python_indent
   local once = python and type(python.open_paren) == "string" and python.open_paren:gsub("%s", "") == "shiftwidth()*2"
   if once then vim.g.python_indent = vim.tbl_extend("force", python, { open_paren = "shiftwidth()", closed_paren_align_last_line = false }) end
@@ -104,12 +103,12 @@ local function wanted(filetype, code, at)
   if columns >= 0 then return columns, buf end
 end
 
--- The line last indented here: { buf, row, space (what it was given), why (what on it that was
--- for, nil for a new one), hand (what it was indented by hand to before) }.
+-- The line we indented last: { buf, row, space (the indent we gave it), why (the text
+-- that caused it, nil for a new line), hand (the user's own indent before that) }.
 local given
 
--- Indent the cursor's line, if it's code: a new one, or with typed one with something on it,
--- "again" or only further "out" than it is.
+-- Indents the cursor's line if it's in a code block. `typed` is nil for a new line. For
+-- one with text it's "again", or "out" to only allow less indent.
 function M.line(typed)
   local row, col = unpack(vim.api.nvim_win_get_cursor(0))
   row = row - 1
@@ -117,11 +116,11 @@ function M.line(typed)
   if not block then return end
   local code, lines = {}, require("notedown.blocks").scan(0).lines
   for i = block.first + 1, block.last - 1 do
-    -- (in a list item, without the item's spaces)
+    -- Leave out the indent of the list item the block is in.
     code[#code + 1] = lines[i + 1]:sub(math.min(block.indent, #lines[i + 1]:match("^ *")) + 1)
   end
   local at = row - block.first
-  -- A line left with only the spaces it was given has none.
+  -- Remove the spaces we gave the line above if it was left empty.
   if not typed and at > 1 and lines[row]:find("^%s+$") then
     vim.api.nvim_buf_set_lines(0, row - 1, row, false, { "" })
     code[at - 1] = ""
@@ -129,7 +128,7 @@ function M.line(typed)
   local columns, buf = wanted(block.kind.code, code, at)
   local space = code[at]:match("^%s*")
   if not columns then
-    -- (as it is)
+    -- No rule: leave it as it is.
     if not typed then given = { buf = vim.api.nvim_get_current_buf(), row = row + 1, space = lines[row + 1]:match("^%s*") } end
     return
   end
@@ -143,16 +142,17 @@ function M.line(typed)
   vim.api.nvim_win_set_cursor(0, { row + 1, math.max(#new, col + #new - now) })
 end
 
--- What the language's own rules look at a line again for, once it's there: what it starts with
--- (OCaml's "|", a shell's "esac", C's "}"), and a character typed anywhere (the ")" of a shell's
--- "*)", the ":" of C's "case 1:", the ">" of an HTML tag). They say in 'indentkeys', or 'cinkeys' for those that go by 'cindent' (:help indentkeys-format).
+-- The text that makes a language's rules re-indent a line. `starts` has what a line can
+-- start with, such as "|" in OCaml or "esac" in shell. `ends` has characters that count
+-- anywhere, such as ":" in C. From 'indentkeys', or 'cinkeys' for languages that use
+-- 'cindent' (see :help indentkeys-format).
 local function keys_of(filetype)
   local bo = vim.bo[buffer_for(filetype)]
   local starts, ends = {}, {}
   local keys = bo.indentexpr == "" and bo.cindent and bo.cinkeys or bo.indentkeys
   for _, key in ipairs(vim.split((keys:gsub("\\(.)", "%1")), ",", { plain = true })) do
     local what = key:match("^0?=~?(.+)$") or key:match("^0(.+)$")
-    -- (a # is a comment in many)
+    -- Skip "#", which starts a comment in many languages.
     if what and what ~= "#" then starts[vim.trim(what)] = true end
     local character = key:match("^<(%p)>$") or key:match("^%p$")
     if character then ends[character] = true end
@@ -160,9 +160,9 @@ local function keys_of(filetype)
   return starts, ends
 end
 
--- What of the line, as far as it's typed, it's to be looked at again for, if anything. A word
--- of the language's own counts once it's whole ("in" may become "init"): with something after
--- it, or with done, at Enter.
+-- The part of the typed text that calls for re-indenting the line, if any. A keyword
+-- only counts once it's complete, since "in" could become "init". That's when something
+-- follows it, or when `done` is set, on Enter.
 local function reason(text, filetype, done)
   if text:find("^[%]})]") then return text:sub(1, 1) end
   local word, after = text:match("^([%a_][%w_]*)(.?)")
@@ -175,9 +175,8 @@ local function reason(text, filetype, done)
   return ends[text:sub(-1)] and text:sub(-1) or nil
 end
 
--- Indent the line again when what's typed on it starts or stops calling for that: "fi" ends a
--- block, and "final" doesn't. One indented by hand is only moved out, as that's typed and
--- nothing more, and back.
+-- Re-indents the line when the typed text starts or stops calling for it: "fi" ends a
+-- block, but "final" doesn't. A line the user indented by hand is only ever moved out.
 function M.again(done)
   local buf = vim.api.nvim_get_current_buf()
   local row, col = unpack(vim.api.nvim_win_get_cursor(0))
@@ -201,9 +200,9 @@ function M.again(done)
   given = { buf = buf, row = row, space = vim.api.nvim_get_current_line():match("^%s*"), why = why, hand = hand }
 end
 
--- 'indentexpr' in a note: what it was, but nothing for code. (nvim-treesitter's goes by the
--- note, and would move the line again after a : or a }. The rules here can't be used from it:
--- nvim allows no changes to buffers there.)
+-- 'indentexpr' for notes. It keeps the previous one, except in code blocks. There,
+-- nvim-treesitter's would treat the code as markdown and undo our indent. We can't use
+-- our rules here, because Neovim doesn't allow changing buffers in 'indentexpr'.
 local EXPR = "v:lua.require'notedown.indent'.expr()"
 
 function M.expr()
@@ -226,7 +225,7 @@ function M.attach(buf)
     buffer = buf,
     callback = function() M.again() end,
   })
-  -- (once whatever sets it has)
+  -- On InsertEnter, because by then other plugins have set theirs.
   vim.api.nvim_create_autocmd("InsertEnter", { group = group, buffer = buf, callback = function() take(buf) end })
 end
 

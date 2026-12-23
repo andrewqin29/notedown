@@ -1,32 +1,29 @@
--- The images in a note, in order, each:
+-- Finds the images in a note, in order. Each has:
 --
 --   source        what to make it from (convert.lua)
 --   type          "math", "chart", "video", "picture" or "heading"
 --   first, last   its rows, from 0
---   col, end_col  the byte its text starts at in the first, and ends at in
---                 the last
---   block         for a >> block
---   title         a theorem's block, whose first line it is
---   cell          for math in a table, which tables.lua draws: here only for what's
---                 wrong with it
---   caption       a picture's
---   key           the same for the same image after a change to the note
+--   col, end_col  where its text starts in the first row and ends in the last, in bytes
+--   block         true for a >> block
+--   title         the theorem block, if it's the first line of one
+--   cell          true for math in a table, which tables.lua draws. Only here for errors.
+--   caption       a picture's caption
+--   key           identifies the image, even after other parts of the note change
 --
--- >> latex, >> tikz, >> mermaid and >> video blocks (blocks.lua), # and ## headings
--- (headings.lua), and, by markdown's parser, ![pictures](...) and inline
--- $math$ (pieces.lua says what is): not in code or on a block's >> and << lines. ```math, $$...$$ and
--- ```mermaid aren't part of the format (queries.lua). Worked out again only
--- after a change.
+-- Images come from >> blocks (blocks.lua), # and ## headings (headings.lua), theorem
+-- titles (theorems.lua), ![pictures](...), and $math$ (pieces.lua). Code is skipped, as
+-- are >> and << lines. ```math, $$...$$ and ```mermaid aren't part of the format
+-- (queries.lua). The result is cached until the note changes.
 
 local pieces = require("notedown.pieces")
 
 local M = {}
 
--- Directories a picture is looked for in, beside the note's own and nvim's.
+-- Folders to look for pictures in, inside the note's folder and Neovim's current one.
 local PICTURE_DIRS = { "img", "images", "assets", "static", "public", "media", "attachments" }
 
--- The file or URL a picture's or video's address means: a file is looked for from nvim's
--- directory and the note's, and in PICTURE_DIRS in each.
+-- The file or URL for a picture's or video's address. Looks in the note's folder and
+-- Neovim's current one, and in the PICTURE_DIRS of each.
 local function resolve(buf, address)
   if address:find("^data:") then return address end
   address = address:gsub("|.*", ""):gsub("^<", ""):gsub(">$", "")
@@ -43,17 +40,16 @@ local function resolve(buf, address)
   return vim.fs.normalize(address)
 end
 
--- Environments that are formulas of their own, or text: not for in one, as aligned, cases
--- and array are.
+-- Environments that are a formula of their own, or text. Others, like aligned or cases,
+-- can only be used inside a formula.
 local DISPLAYS = {}
 for name in ("equation align gather multline flalign alignat eqnarray displaymath math tabular center itemize enumerate"):gmatch("%S+") do
   DISPLAYS[name] = true
 end
 
--- A >> latex block's lines as one display: each line its own centered formula, but for
--- those from a \begin to its \end, which are one. A display of its own among them (align,
--- gather, ...) is typeset as it is, between them. A \\ at the end of a formula is the
--- line break there is anyway, and a % comment ends with its line, not with the next one's.
+-- Turns the lines of a >> latex block into LaTeX. Each line is a centered formula, and
+-- so is everything from a \begin to its \end. Environments in DISPLAYS are used as they
+-- are. A \\ at the end of a line isn't needed, and a % comment ends with its line.
 local function display(lines)
   local formulas, depth = {}, 0
   for _, line in ipairs(lines) do
@@ -71,7 +67,7 @@ local function display(lines)
   local out, group = {}, {}
   local function finish()
     if #group == 0 then return end
-    -- (\\[2pt] stays, but for the last)
+    -- Keep a \\[2pt], except after the last one.
     for i, tex in ipairs(group) do
       local start, space = tex:match("^(.-)%s*\\\\(%[[^%]]*%])$")
       if not start then start = tex:match("^(.-)%s*\\\\%*?$") end
@@ -92,20 +88,19 @@ local function display(lines)
   return #out > 0 and table.concat(out, "\n") or nil
 end
 
--- A >> tikz block's lines as a drawing: the commands of a tikzpicture, or as it
--- is if it already has a \begin{tikzpicture}, \begin{tikzcd} or the like.
+-- Turns the lines of a >> tikz block into a drawing. Adds the tikzpicture environment,
+-- unless there's already one, such as tikzcd.
 local function drawing(lines)
   local text = table.concat(lines, "\n")
   if not text:find("%S") then return nil end
-  -- (a blank line ends a paragraph, an error in some of TikZ's commands)
+  -- A blank line ends a paragraph, which is an error in some TikZ commands.
   text = text:gsub("\n%s*\n", "\n%%\n")
   if text:find("\\begin{tikz") then return text end
   return "\\begin{tikzpicture}\n" .. text .. "\n\\end{tikzpicture}"
 end
 
--- A >> video block: the file on its first line that isn't blank, and after the
--- tag, whether it plays by itself, again when it ends, and without its sound
--- (">> video auto loop mute").
+-- Adds a >> video block. Its first line with text is the file. After the tag there can
+-- be auto (play by itself), loop, and mute.
 local function video(buf, scan, block, add)
   local address
   for row = block.first + 1, block.last - 1 do
@@ -126,9 +121,8 @@ local function video(buf, scan, block, add)
   }, address)
 end
 
--- A >> title or >> subtitle block, or nil if it's blank: its lines as they show, and
--- the subtitles in it, the same, in order (parts); all its text; and what tells it
--- from others (id).
+-- Reads a >> title or >> subtitle block, or returns nil if it's empty: its lines and
+-- subtitles in order (parts), all of its text, and an id that depends on its content.
 local function banner(scan, block)
   local plain = require("notedown.headings").plain
   local inner = {}
@@ -203,7 +197,7 @@ local function headings(buf, scan, add)
   end
   for _, heading in ipairs(require("notedown.headings").list(buf)) do
     if heading.level <= 2 and heading.text ~= "" then
-      -- (its footnotes as their numbers)
+      -- Show footnotes as their numbers.
       local line = scan.lines[heading.row + 1]
       for _, ref in ipairs(refs[heading.row] or {}) do
         line = line:sub(1, ref.col) .. require("notedown.footnotes").superscript(notes.number[ref.label]) .. line:sub(ref.end_col + 1)
@@ -220,7 +214,7 @@ local function headings(buf, scan, add)
   end
 end
 
--- A theorem's first line (theorems.lua), as wide as the text.
+-- Adds the first line of each theorem (theorems.lua), which is as wide as the text.
 local function titles(buf, scan, add)
   local width = require("notedown.blocks").BAR_WIDTH
   for _, block in ipairs(require("notedown.theorems").list(buf, scan)) do
@@ -238,7 +232,7 @@ local function titles(buf, scan, add)
   end
 end
 
--- An Obsidian link, ![[picture.png]], too.
+-- Also finds Obsidian's ![[picture.png]].
 local inline_query
 local INLINE_QUERY = [[
   (image [
@@ -247,13 +241,13 @@ local INLINE_QUERY = [[
   ]) @picture
 ]]
 
--- What $s are only text in, and brackets.
+-- Inside these, $ is just text, and so are brackets.
 local OPAQUE = { code_span = true, image = true, link_destination = true, link_title = true, uri_autolink = true,
   html_tag = true }
 
 local function pictures(buf, scan, add, in_table)
   local function picture(row, col, last, end_col, address)
-    -- (code; and tables.lua draws what's in cells)
+    -- Skip code, and tables, which tables.lua draws.
     if scan.verbatim[row] or scan.fenced[row] or in_table[row] then return end
     local alt = vim.trim(scan.lines[row + 1]:sub(col + 1):match("^!%[(.-)%]") or "")
     add({ first = row, last = last, col = col, end_col = end_col, type = "picture",
@@ -269,7 +263,8 @@ local function pictures(buf, scan, add, in_table)
       starts[first .. " " .. col] = true
       picture(first, col, last, end_col, vim.treesitter.get_node_text(found.address, buf))
     end
-    -- One whose path has spaces isn't a picture to the parser, as with links (links.lua).
+    -- Markdown's parser doesn't find pictures with spaces in their path (see
+    -- links.lua).
     local first, _, last = root:range()
     for row = first, last do
       for from, address, to in (scan.lines[row + 1] or ""):gmatch("()!%[[^%[%]]*%]%(([^()]*)%)()") do
@@ -304,7 +299,7 @@ local function math_in_text(buf, scan, add, in_table)
       local first, col = place(span[1] - 1)
       local last, end_col = place(span[2])
       local line = scan.lines[first + 1]
-      -- (a heading is an image itself, its math in it)
+      -- Skip headings, which are images themselves, including their math.
       if not (scan.verbatim[first] or scan.fenced[first] or opaque(first, col)
         or not scan.block[first] and line:find("^ ? ? ?##?%s")) then
         local tex = vim.trim(span[3]:gsub("^`", ""):gsub("`$", ""))
@@ -341,7 +336,7 @@ function M.items(buf)
     if a.first ~= b.first then return a.first < b.first end
     return a.col < b.col
   end)
-  -- The same image twice in a note: told apart by their order.
+  -- If the same image is in the note twice, their order tells them apart.
   local seen = {}
   for _, item in ipairs(items) do
     local nth = (seen[item.key] or 0) + 1
@@ -358,8 +353,8 @@ function M.items(buf)
   return items
 end
 
--- The rows with an image that isn't math in a line of text, or a theorem's title,
--- whose line always shows.
+-- The rows that have an image, except for math inside text and theorem titles, whose
+-- lines are always visible.
 function M.rows(buf)
   M.items(buf)
   return cache[buf].rows

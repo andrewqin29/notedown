@@ -1,11 +1,11 @@
--- Paragraphs and list items with inline $math$, longer than the window is wide.
--- Nvim would wrap them by the math as typed, much longer than it shows, so their
--- lines would end early. These are wrapped here instead, and justified like other
--- paragraphs (justify.lua; list items aren't), and drawn in place of the line,
--- which is hidden (hidden.lua).
+-- Wraps paragraphs and list items that contain $math$.
 --
--- With the cursor on it, the line shows as typed. One with a picture in it, or with
--- no line beside it that always shows, is left to nvim.
+-- Neovim wraps by the typed text, and math is much longer typed than shown, so lines
+-- would end too early. We wrap such lines ourselves, justify the paragraphs
+-- (justify.lua), and show the result in place of the hidden line (hidden.lua).
+--
+-- The cursor's line shows as typed. Neovim still wraps lines that contain a picture, or
+-- that have no visible line next to them to attach to.
 
 local blocks = require("notedown.blocks")
 local hidden = require("notedown.hidden")
@@ -16,12 +16,12 @@ local terminal = require("notedown.images.terminal")
 
 local M = {}
 
--- What a line's text can start after, in columns its other lines are moved in by.
+-- Line starts that the rest of the text is indented past, such as bullets.
 local PREFIXES = { "^%s*[-*+]%s+%[[x-]%]%s", "^%s*%d+[.)]%s+", "^%s*%[[x-]%]%s", "^%s*[-*+]%s+", "^%s*" }
 
--- The groups of lines next to each other to draw: { first, last, before, after },
--- before and after as hidden.lua takes them; and by row, the math in each, as in
--- pieces.lua.
+-- Finds the lines to draw. Returns groups of adjacent lines, { first, last, before,
+-- after } (before and after as in hidden.lua), and the math in each row, in the form
+-- pieces.lua uses.
 function M.find(buf, scan, columns, again)
   local formulas, other = {}, {}
   for _, item in ipairs(require("notedown.images.find").items(buf)) do
@@ -33,7 +33,7 @@ function M.find(buf, scan, columns, again)
       for r = item.first, item.last do other[r] = true end
     end
   end
-  -- (a reference shows as other text than what's typed, too)
+  -- References like @lagrange also show as something other than what's typed.
   for _, link in ipairs(require("notedown.links").list(buf, scan)) do
     if link.theorem then formulas[link.row] = formulas[link.row] or {} end
   end
@@ -44,8 +44,7 @@ function M.find(buf, scan, columns, again)
   local function wraps(row)
     local line = scan.lines[row + 1]
     if not formulas[row] or other[row] or in_table[row] or scan.box[row] or line:find("^%s*[#>]") then return false end
-    -- (a list is moved in, and what's hidden still counts when nvim wraps the line,
-    -- beside what shows in its place)
+    -- 4 is a margin for list indents and for hidden text, which Neovim still counts.
     return vim.api.nvim_strwidth(line) + 4 >= columns - (scan.indent[row] or 0)
   end
   local row = 0
@@ -65,9 +64,8 @@ function M.find(buf, scan, columns, again)
   return groups, rows
 end
 
--- The words of some pieces: { w, gap, space, pieces }, w and gap being the columns
--- it and the spaces after it take, and space those spaces' highlights. One wider
--- than fit is cut where it has to be.
+-- Splits pieces into words, each { w (its width), gap (spaces after it), space (their
+-- highlight), pieces }. A word wider than `fit` is cut.
 local function words(list, fit)
   local out, word = {}, nil
   local function put(text, groups, width, image)
@@ -102,8 +100,7 @@ local function words(list, fit)
   return out
 end
 
--- Pieces (pieces.lua) of a text in lines of at most that many columns: each its pieces, and
--- its width.
+-- Wraps pieces (pieces.lua) to the given width. Returns lines of { pieces, width }.
 function M.lines(list, columns)
   local out = {}
   for n, line in ipairs(justify.break_lines(words(list, columns), columns, true)) do
@@ -121,8 +118,8 @@ function M.lines(list, columns)
   return out
 end
 
--- A line as it shows, in lines of at most that many columns.
--- (without skip bytes at its start, a list item's: blocks.lua)
+-- Wraps a line as it's shown. `skip` is the number of bytes to leave out at its start
+-- (blocks.lua).
 local function wrap(line, skip, columns, marks, formulas, picture)
   local start = 0
   for _, pattern in ipairs(PREFIXES) do
@@ -135,7 +132,7 @@ local function wrap(line, skip, columns, marks, formulas, picture)
   local prefix, hang = pieces.render(line, skip + 1, start, marks, {}, picture)
   local text = pieces.render(line, start + 1, #line, marks, formulas, picture)
   local plain = start == skip
-  -- (a column short of the window, where other paragraphs end)
+  -- One column short of the window, like other paragraphs.
   local fit = math.max(1, columns - hang - 1)
   local out = {}
   local lines = justify.break_lines(words(text, fit), fit, not plain)
@@ -153,7 +150,7 @@ local function wrap(line, skip, columns, marks, formulas, picture)
   return out
 end
 
--- All that how a line shows depends on, but for its math's images.
+-- A cache key of everything that affects how a line shows, except its math images.
 local function key(line, columns, marks)
   local parts = { columns, line }
   for _, mark in ipairs(marks) do
@@ -164,8 +161,8 @@ local function key(line, columns, marks)
   return table.concat(parts, "\n")
 end
 
--- Called by render.lua on every render, with what M.find gave; the rest as for
--- tables.lua's.
+-- Adds the marks for render.lua. `groups` and `formulas` are from M.find; the other
+-- arguments are the same as in tables.lua.
 function M.marks(buf, scan, add, columns, groups, formulas, by_row, editing, near, again)
   local unfinished
   local ends = #groups > 0 and theorems.ends(buf, scan) or {}
