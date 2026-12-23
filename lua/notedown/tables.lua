@@ -7,8 +7,9 @@
 --                                │ Z/6Z  │     6 │
 --                                └───────┴───────┘
 --
--- The second line aligns the columns: --: right, :-: center, anything else left. \| is
--- a literal |, and a | inside $math$ or `code` doesn't split a cell.
+-- The second line aligns the columns: --: right, :-: center, anything else left. Colons
+-- around the whole line, as in :|--|--:|:, center the table. \| is a literal |, and a |
+-- inside $math$ or `code` doesn't split a cell.
 --
 -- If the table is wider than the window, its widest columns are cut short with …. The
 -- row under the cursor shows as typed.
@@ -62,21 +63,24 @@ local function split(line)
   return cells
 end
 
--- If this is a table's second line, returns the columns' alignments.
+-- If this is a table's second line, returns the columns' alignments and whether the
+-- table is centered.
 local function alignments(line)
   if not line:find("|", 1, true) or not line:find("^ ? ? ?[|:%-][|:%-%s]*$") then return nil end
+  local around = line:match("^%s*:%s*(|.*|)%s*:%s*$")
+  line = around or line
   local list = {}
   for i, cell in ipairs(split(line) or {}) do
     local left, right = line:sub(cell[1], cell[2]):match("^(:?)%-+(:?)$")
     if not left then return nil end
     list[i] = right == ":" and (left == ":" and "center" or "right") or "left"
   end
-  return #list > 0 and list or nil
+  if #list > 0 then return list, around ~= nil end
 end
 
 local cache = setmetatable({}, { __mode = "k" }) -- keyed by scan (blocks.lua); a change to the note makes a new scan
 
--- Finds the note's tables, each { first, last, align, cells (by row) }. Also
+-- Finds the note's tables, each { first, last, align, center, cells (by row) }. Also
 -- returns which table each row belongs to. Rows start from 0.
 function M.find(scan)
   if cache[scan] then return cache[scan].list, cache[scan].rows end
@@ -88,11 +92,13 @@ function M.find(scan)
   local row = 0
   while row < #scan.lines - 1 do
     local line = scan.lines[row + 1]
-    local align = line:find("|", 1, true) and line:find("^ ? ? ?[^%s#>]") and text(row) and text(row + 1)
-      and alignments(scan.lines[row + 2])
+    local align, center
+    if line:find("|", 1, true) and line:find("^ ? ? ?[^%s#>]") and text(row) and text(row + 1) then
+      align, center = alignments(scan.lines[row + 2])
+    end
     local head = align and split(line)
     if head and #head == #align then
-      local found = { first = row, last = row + 1, align = align, cells = { [row] = head } }
+      local found = { first = row, last = row + 1, align = align, center = center, cells = { [row] = head } }
       while text(found.last + 1) do
         local next_line = scan.lines[found.last + 2]
         local cells = not next_line:find("^%s*[-*+]%s") and not next_line:find("^%s*%d+[.)]%s")
@@ -219,6 +225,13 @@ function M.marks(buf, scan, add, columns, by_row, editing, near, again)
     local shown = draw(scan, found, columns - indent, by_row, function(row)
       return shows and pieces.pictures(buf, row, columns, near, again) or function() end
     end)
+    -- Not while typing in it, since the row being edited shows as typed, at the left.
+    if found.center and not typing then
+      local before = math.floor((columns - indent - vim.api.nvim_strwidth(shown.top[1][1])) / 2)
+      if before > 0 then
+        for _, line in pairs(shown) do table.insert(line, 1, { (" "):rep(before) }) end
+      end
+    end
     local callouts = blocks.callouts(scan, found.first)
     local function virtual(line) return pieces.in_callouts(callouts, indent, { line }) end
 

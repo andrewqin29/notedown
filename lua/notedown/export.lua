@@ -260,7 +260,7 @@ function Page:table(found, at)
       if row == found.first then out[#out] = "<thead>" .. out[#out] .. "</thead><tbody>" end
     end
   end
-  return "<table>" .. table.concat(out, "\n") .. "</tbody></table>"
+  return (found.center and '<table class="center">' or "<table>") .. table.concat(out, "\n") .. "</tbody></table>"
 end
 
 -- Lines of text with their pictures below. A formula or picture on its own isn't in a
@@ -521,7 +521,7 @@ pre { font: inherit; font-size: 0.9rem; line-height: 1.45; white-space: pre-wrap
   vertical-align: -0.1em; font-weight: bold; }
 .quote { border-left: 2pt solid; padding-left: 0.9em; margin: 0.7em 0; } .quote .quote { margin: 0; }
 hr { border: 0; border-top: 0.75pt solid; margin: 1.4em 0; }
-table { border-collapse: collapse; margin: 0.9em 0; } tr { break-inside: avoid; }
+table { border-collapse: collapse; margin: 0.9em 0; } table.center { margin-left: auto; margin-right: auto; } tr { break-inside: avoid; }
 th, td { border: 0.75pt solid BORDER; padding: 0.25em 0.7em; vertical-align: top; }
 .rule { width: 8em; border-top: 0.75pt solid DIM; margin: 2em 0 0.7em; break-after: avoid; }
 .footnote { font-size: 0.9rem; margin: 0.25em 0; padding-left: 2em; } .footnote .mark { display: inline-block; width: 2em; margin-left: -2em; }

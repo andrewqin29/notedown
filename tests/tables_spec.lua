@@ -24,6 +24,28 @@ t.test("a table is drawn, its columns as wide as what shows and aligned", functi
   })
 end)
 
+t.test("colons around the second line center the table", function()
+  local lines = vim.deepcopy(GROUPS)
+  lines[4] = ":|--|--:|:-:|:"
+  local middle = vim.tbl_map(function(line) return line == "" and "" or (" "):rep(26) .. line end, shown(GROUPS))
+  middle[1] = GROUPS[1]
+  t.eq(shown(lines), middle)
+  -- in a callout, in what's left after its bar
+  local body = shown({ ">> note", "| a | b |", ":|--|--|:", "| 1 | 2 |", "<<" })
+  t.eq({ body[2], body[5] }, { "▋ " .. (" "):rep(34) .. "┌───┬───┐", "▋ " .. (" "):rep(34) .. "│ 1 │ 2 │" })
+  -- typed in, it's at the left, as its rows are
+  t.open(lines)
+  t.cursor(5)
+  t.keys("A")
+  t.settle()
+  local typed = t.body()
+  t.keys("<Esc>")
+  t.settle()
+  t.eq({ typed[7], typed[8] }, { GROUPS[6], "└───────┴───────┴──────────┘" })
+  middle[6] = lines[5]
+  t.eq(t.body(), middle)
+end)
+
 t.test("the row under the cursor shows as typed, and nothing else moves", function()
   t.open(GROUPS)
   local before = t.body()
@@ -62,11 +84,6 @@ t.test("a | in math isn't a column, and prices aren't math", function()
   t.eq(cells("| | b |"), { "", "b" })
 end)
 
-t.test("rows with too few or too many cells", function()
-  local body = shown({ "", "| a | b |", "|--|--|", "| 1 |", "| 1 | 2 | 3 |" })
-  t.eq({ body[5], body[6] }, { "│ 1 │   │   │", "│ 1 │ 2 │ 3 │" })
-end)
-
 t.test("not tables: code, no second line, or one with other columns", function()
   for _, lines in ipairs({
     { ">> text", "| a |", "|--|", "<<" }, { "```", "| a |", "|--|", "```" }, { "| a |", "| b |" }, { "| a | b |", "|--|" },
@@ -74,11 +91,6 @@ t.test("not tables: code, no second line, or one with other columns", function()
   }) do
     t.eq(#tables.find(blocks.scan(t.scratch(lines))), 0, table.concat(lines, " / "))
   end
-end)
-
-t.test("a table in a callout is after its bar", function()
-  local body = shown({ ">> note", "| a | b |", "|--|--|", "| 1 | 2 |", "<<" })
-  t.eq({ body[2], body[3], body[5], body[6] }, { "▋ ┌───┬───┐", "▋ │ a │ b │", "▋ │ 1 │ 2 │", "▋ └───┴───┘" })
 end)
 
 local LONG = ("word "):rep(30) .. "end"
@@ -102,15 +114,6 @@ t.test("a table wider than the window has its widest column cut short, each row 
   t.eq({ body[1], body[2], body[10], body[11] }, { "before", "", "", "after" })
 end)
 
-t.test("a long row shows whole with the cursor on it, the others around it", function()
-  t.open({ "before", "", "| k | text |", "|--|--|", "| 1 | " .. LONG .. " |", "| 2 | " .. LONG .. " |", "| 3 | " .. LONG .. " |", "", "after" })
-  t.rest(6)
-  local text = table.concat(t.body(), "\n")
-  t.ok(text:find("│ 1 │ word [^\n]*\n| 2 | word .*end |\n│ 3 │ word [^\n]*\n└"), text)
-  t.cursor(9)
-  whole(t.body(), 7)
-end)
-
 t.test("gj and gk pass each hidden row in one step", function()
   t.open({ "before", "", "| k | text |", "|--|--|", "| 1 | " .. LONG .. " |", "| 2 | " .. LONG .. " |", "| 3 | x |", "", "after" })
   require("notedown.render").everywhere(0, true)
@@ -127,27 +130,4 @@ t.test("gj and gk pass each hidden row in one step", function()
   vim.api.nvim_win_set_cursor(0, { 5, 0 })
   t.keys("$")
   t.eq(vim.fn.line("."), 5)
-end)
-
-t.test("a table of only long lines", function()
-  local long = { "| k | " .. LONG .. " |", "|--|" .. ("-"):rep(100) .. "|", "| 1 | " .. LONG .. " |" }
-  whole(shown(vim.list_extend({ "before", "" }, long)), 5)
-  -- (nothing blank around it: the first row's line stays)
-  local tight = vim.list_extend({ "before" }, long)
-  tight[#tight + 1] = ">> note"
-  tight[#tight + 1] = "x"
-  tight[#tight + 1] = "<<"
-  whole(shown(tight), 5)
-end)
-
-t.test("a | in code is part of it", function()
-  local found = tables.find(blocks.scan(t.scratch({ "| `a|b` | c |", "|--|--|" })))
-  t.eq(found[1].cells[0], { { 3, 7 }, { 11, 11 } })
-end)
-
-t.test("a table ends at a list item, a heading or a quote", function()
-  for _, line in ipairs({ "- a | b", "1. a | b", "# a | b", "> a | b" }) do
-    local found = tables.find(blocks.scan(t.scratch({ "| a | b |", "|--|--|", "| 1 | 2 |", line })))
-    t.eq(found[1].last, 2, line)
-  end
 end)

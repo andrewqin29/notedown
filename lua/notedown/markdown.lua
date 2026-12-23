@@ -264,7 +264,19 @@ end
 -- the text of a paragraph, heading or table cell. Not inside `code` or links.
 local function inline_marks(buf, scan, node, add)
   local text = vim.treesitter.get_node_text(node, buf)
-  local start_row, start_col = node:range()
+  local start_row, start_col, last_row = node:range()
+  -- Markdown reads a centered table as a paragraph. Blank out the -- in its second
+  -- line.
+  local _, in_table = require("notedown.tables").find(scan)
+  for row = start_row, last_row do
+    local found = in_table[row]
+    if found and found.center and row == found.first + 1 then
+      local lines = vim.split(text, "\n", { plain = true })
+      local at = row - start_row + 1
+      if lines[at] then lines[at] = (" "):rep(#lines[at]) end
+      text = table.concat(lines, "\n")
+    end
+  end
   local function plain(row, col)
     local at = node:named_descendant_for_range(row, col, row, col)
     return at and at:type() == "inline"

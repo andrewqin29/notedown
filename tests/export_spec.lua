@@ -46,6 +46,7 @@ t.test("tables, footnotes, code and links", function()
   has(html, 'href="#f1"')
   has(html, 'href="https://x.org"')
   has(html, "&lt;")
+  has(page({ "| A | B |", ":|--|--:|:", "| 1 | 2 |" }), '<table class="center">')
 end)
 
 t.test("drawings change color: their ink, and the rest to grays", function()

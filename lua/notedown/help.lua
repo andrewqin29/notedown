@@ -31,7 +31,7 @@ local SECTIONS = {
     { "*bold* _italic_ __underline__", "bold, italic, underlined" },
     { "==highlight== --struck--", "highlighted, struck through" },
     { "![caption](picture.png)", "the picture, centered, with its caption" },
-    { "| a | b |", "a table; its second line, |--|--:|, aligns each column (--: right, :-: center)" },
+    { "| a | b |", "a table; its second line, |--|--:|, aligns each column (--: right, :-: center); :|--|--:|: centers it" },
     { "[text](address)", "a link: a web page, note.nd, note.nd#Heading or #Heading" },
     { "[^label]", "a numbered footnote, its stub added at the end" },
   },
