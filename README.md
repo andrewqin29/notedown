@@ -60,8 +60,10 @@ run `:checkhealth notedown` for more info.
 
 ## Use
 
-Notes are files that end in `.nd`. The tag `>>` is the fundamental building block for notedown format. `>>` and a
+Notedown files end in `.nd`. The tag `>>` is the fundamental building block for notedown format. `>>` and a
 name opens a tag, and `<<` closes it. 
+
+### General tags
 
 ```
 >> note
