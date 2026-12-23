@@ -31,6 +31,7 @@
 --   locked       protects the output of code from edits
 --   folds        Enter folds proofs, examples and outputs
 --   reading      :read, reading mode, and :raw, which shows the note as typed
+--   live         :live, a live preview beside the note as typed
 --   scroll       smooth scrolling in reading mode
 --   toc          :toc, a table of contents
 --   export       :export, saves the note as a PDF
@@ -45,12 +46,15 @@ local function note(buf)
   -- How far the wrapped lines of a list item are indented (see list_pattern in
   -- blocks.lua).
   vim.bo[buf].formatlistpat = require("notedown.blocks").list_pattern
-  require("notedown.footnotes").attach(buf)
   require("notedown.links").attach(buf)
-  require("notedown.lists").attach(buf)
   require("notedown.run").attach(buf)
-  require("notedown.locked").attach(buf)
-  require("notedown.complete").setup()
+  -- The others change the text, which in a live preview only live.lua does.
+  if not vim.b[buf].notedown_live then
+    require("notedown.footnotes").attach(buf)
+    require("notedown.lists").attach(buf)
+    require("notedown.locked").attach(buf)
+    require("notedown.complete").setup()
+  end
   vim.keymap.set("n", "<F1>", function() require("notedown.help").open() end, { buffer = buf, desc = "notedown help" })
 end
 
@@ -60,7 +64,7 @@ end
 --
 -- Neovim's own commands still work, because they take an argument: ":read file" inserts
 -- a file, and ":help topic" opens Neovim's help.
-local LOWERCASE = { read = "Read", raw = "Raw", toc = "Toc", help = "Help", h = "Help", export = "Export" }
+local LOWERCASE = { read = "Read", raw = "Raw", live = "Live", toc = "Toc", help = "Help", h = "Help", export = "Export" }
 
 local function lowercase()
   local line = vim.fn.getcmdtype() == ":" and vim.fn.getcmdline() or ""
@@ -96,6 +100,7 @@ function M.setup()
   require("notedown.render").setup()
   require("notedown.breadcrumb").setup()
   require("notedown.reading").setup()
+  require("notedown.live").setup()
   require("notedown.width").setup()
   require("notedown.folds").setup()
   require("notedown.run").setup()
@@ -121,8 +126,10 @@ function M.setup()
     { desc = "Table of contents of the note" })
   vim.api.nvim_create_user_command("Notedown", function() require("notedown.render").toggle() end,
     { desc = "Toggle rendering notes" })
-  vim.api.nvim_create_user_command("Export", function() require("notedown.export_box").open() end,
-    { desc = "Save the note as a PDF" })
+  vim.api.nvim_create_user_command("Export", function()
+    require("notedown.live").to_editor()
+    require("notedown.export_box").open()
+  end, { desc = "Save the note as a PDF" })
   vim.api.nvim_create_user_command("Help", function() require("notedown.help").open() end,
     { desc = "notedown's help" })
   vim.keymap.set("c", "<CR>", lowercase, { expr = true, desc = "Bare :read, :toc and :help in notes" })

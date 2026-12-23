@@ -10,11 +10,11 @@
 local M = {}
 
 -- Keys that would change the text, disabled while reading.
-local EDIT_KEYS = { "i", "I", "a", "A", "o", "O", "s", "S", "c", "C", "x", "X", "d", "D",
+M.EDIT_KEYS = { "i", "I", "a", "A", "o", "O", "s", "S", "c", "C", "x", "X", "d", "D",
   "p", "P", "r", "R", "J", "u", "U", ".", "<C-r>", "<C-a>", "<C-x>", "<", ">", "=" }
 
 -- Window options while reading.
-local OPTIONS = { signcolumn = "no", foldcolumn = "0", cursorline = false,
+M.OPTIONS = { signcolumn = "no", foldcolumn = "0", cursorline = false,
   -- 0, since scroll.lua keeps the margin itself.
   scrolloff = 0, smoothscroll = true }
 
@@ -37,7 +37,7 @@ end
 -- Makes the note editable again and removes reading mode's keys.
 local function writable(s)
   vim.bo[s.buf].modifiable = s.modifiable
-  for _, key in ipairs(EDIT_KEYS) do pcall(vim.keymap.del, { "n", "x" }, key, { buffer = s.buf }) end
+  for _, key in ipairs(M.EDIT_KEYS) do pcall(vim.keymap.del, { "n", "x" }, key, { buffer = s.buf }) end
   require("notedown.lists").attach(s.buf) -- restores its mapping of o
   pcall(vim.keymap.del, "n", "<Esc>", { buffer = s.buf })
   require("notedown.scroll").detach()
@@ -77,13 +77,13 @@ end
 local function look(raw)
   local buf = state.buf
   state.raw = raw
-  set_options(state.win, OPTIONS)
+  set_options(state.win, M.OPTIONS)
   if raw then
     writable(state)
     set_options(state.win, { scrolloff = state.options.scrolloff, smoothscroll = state.options.smoothscroll })
   else
     vim.bo[buf].modifiable = false
-    for _, key in ipairs(EDIT_KEYS) do
+    for _, key in ipairs(M.EDIT_KEYS) do
       vim.keymap.set({ "n", "x" }, key, "<Nop>", { buffer = buf, desc = "Reading mode: read-only" })
     end
     vim.keymap.set("n", "<Esc>", function()
@@ -142,7 +142,7 @@ local function enter(raw)
     return
   end
   local options = {}
-  for name in pairs(OPTIONS) do options[name] = vim.wo[win][name] end
+  for name in pairs(M.OPTIONS) do options[name] = vim.wo[win][name] end
   -- -1 if the window uses the global value.
   options.scrolloff = vim.api.nvim_get_option_value("scrolloff", { scope = "local", win = win })
   state = { win = win, buf = buf, options = left[buf] or options, statusline = vim.o.statusline, showtabline = vim.o.showtabline,
@@ -158,6 +158,7 @@ end
 -- used in another note's window, it moves there.
 function M.toggle(raw)
   raw = raw or false
+  require("notedown.live").close()
   local win = vim.api.nvim_get_current_win()
   if state and win ~= state.win and vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "notedown" then exit() end
   if not state then
@@ -168,6 +169,8 @@ function M.toggle(raw)
     look(raw)
   end
 end
+
+M.leave = exit
 
 function M.active() return state ~= nil end
 

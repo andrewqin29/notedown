@@ -154,6 +154,8 @@ local function cursor(down, limit)
   return moved and not limit
 end
 
+M.page = page
+
 -- One step of j or k, or of a key that only moves the page (`paging`). Returns what
 -- moved: "cursor", "page" or nil.
 local function step(win, down, paging)
@@ -260,6 +262,8 @@ local function between(win, a, b)
   end
   return rows
 end
+
+M.between = between
 
 -- Images get their size as they come near, which changes the distance to the target. So
 -- measure again, and continue at the same speed.

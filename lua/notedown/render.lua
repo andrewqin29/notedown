@@ -84,6 +84,7 @@ M.enabled = true
 --   rest          the timer that ends `held`
 --   timer, pending, scheduled  for limiting how often we render
 --   again         function that makes all marks again
+--   drawn         optional function to call after drawing
 local buffers = {}
 
 local function show(buf, mark)
@@ -266,7 +267,8 @@ local function draw_marks(buf, win, state)
   local mode = vim.fn.mode(true):sub(1, 1)
   local rendered = M.enabled
     and not state.raw
-    and MODES[mode]
+    -- The mode is the current window's.
+    and (MODES[mode] or buf ~= vim.api.nvim_get_current_buf())
     and vim.api.nvim_win_call(win, vim.fn.winsaveview).leftcol == 0
     and not vim.wo[win].diff
   for _, w in ipairs(vim.fn.win_findbuf(buf)) do
@@ -402,6 +404,7 @@ local function draw(buf)
   state.selecting = now
   draw_all(buf)
   if row then cursor_to(row) end
+  if state.drawn then state.drawn() end
 end
 
 -- Draws the buffer immediately.
@@ -450,14 +453,13 @@ end
 
 local group = vim.api.nvim_create_augroup("notedown.render", { clear = true })
 
--- Starts rendering the buffer, and returns whether it does. Only for notes that are
--- files, not for other buffers with this filetype.
+-- Starts rendering the buffer, and returns whether it does.
 function M.attach(buf)
   if buffers[buf] then
     M.request(buf)
     return true
   end
-  if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].filetype ~= "notedown" or vim.bo[buf].buftype ~= "" then
+  if not vim.api.nvim_buf_is_valid(buf) or not require("notedown.window").is_note(buf) then
     return false
   end
   buffers[buf] = { marks = {}, rows = {}, timer = assert(vim.uv.new_timer()), rest = assert(vim.uv.new_timer()) }
@@ -530,6 +532,11 @@ function M.everywhere(buf, on)
   if not state then return end
   state.everywhere = on
   M.request(buf)
+end
+
+-- Sets a function to call each time the buffer has been drawn.
+function M.drawn(buf, fn)
+  if buffers[buf] then buffers[buf].drawn = fn end
 end
 
 -- Tells step_over that the cursor was moved by us, not by gj or gk.

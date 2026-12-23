@@ -80,7 +80,7 @@ local function wants(win)
   if M.current == DEFAULT then return false end
   if vim.w[win].notedown_pad or vim.w[win].notedown_popup then return true end
   local buf = vim.api.nvim_win_get_buf(win)
-  return vim.bo[buf].filetype == "notedown" and vim.bo[buf].buftype == ""
+  return require("notedown.window").is_note(buf)
 end
 
 -- The cursor is often white, which can't be seen on a light page, so there it gets the

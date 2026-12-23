@@ -79,7 +79,7 @@ local EXPR = "%!v:lua.require'notedown.breadcrumb'.render()"
 function M.update(win)
   if not vim.api.nvim_win_is_valid(win) then return end
   local buf = vim.api.nvim_win_get_buf(win)
-  local note = vim.bo[buf].filetype == "notedown" and vim.bo[buf].buftype == ""
+  local note = require("notedown.window").is_note(buf)
   local floating = vim.api.nvim_win_get_config(win).relative ~= ""
   local wanted = note and not floating
   local current = vim.wo[win].winbar

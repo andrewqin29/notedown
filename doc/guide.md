@@ -190,6 +190,7 @@ typed).
 | `:toc`           | table of contents popup               |
 | `:read`          | toggle reading mode                   |
 | `:raw`           | toggle raw mode: the note as typed, which you can edit |
+| `:live`          | toggle a live preview beside the note as typed |
 | `:setwidth 100`  | text 100 columns wide, centered       |
 | `:theme`         | colors for notes, from a list         |
 | `:export`        | save the note as a PDF                |
@@ -200,6 +201,10 @@ text's width. `:read` is in the note's own window, so a file tree or a split bes
 and can be used; `Esc` in the note leaves it. There the page glides: hold `j` or `k`, or
 use `Ctrl-d`, the mouse wheel, `G`, a search or a link. In a note `:help` on its own is notedown's; `:help topic` is still
 nvim's help.
+
+`:live` splits the note's window in two: the note as typed, and a preview that follows as you type. They're
+beside each other in a wide window, and one above the other in a tall one. Moving in either moves
+both. The preview can be scrolled and its links followed, but not edited; `Esc` in it goes back to editing.
 
 ## Running code
 

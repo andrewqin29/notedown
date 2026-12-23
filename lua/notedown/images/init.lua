@@ -357,6 +357,25 @@ function M.draw(buf, win)
   if changed then vim.api.nvim__redraw({ buf = buf, valid = false }) end
 end
 
+-- For live.lua: whether the images of what's at a position in `buf` are made, and without
+-- an error, to be shown in `shown`. If they still have to be made, calls `again` when
+-- they are.
+function M.ready(buf, shown, row, col, again)
+  if not terminal.supported() then return true end
+  local size, scan, ready = room(shown), blocks.scan(buf), true
+  for _, item in ipairs(find.items(buf)) do
+    local inside = row >= item.first and row <= item.last
+      and (item.source.kind ~= "inline" or item.first ~= item.last or col >= item.col and col <= item.end_col)
+    if inside and item.type ~= "video" and item.type ~= "picture" then
+      local callouts = blocks.callouts(scan, item.first)
+      if item.title then callouts[#callouts + 1] = item.title end
+      local image = store.get(item.source, size.columns, again, { limits(item, size, layout.bars(callouts)) })
+      ready = ready and image.state == "ready"
+    end
+  end
+  return ready
+end
+
 -- The item whose image is drawn on the row, and its state.
 local function drawn_at(buf, row)
   local state = buffers[buf]

@@ -248,6 +248,7 @@ local function open_file(to)
     local _, problem = vim.ui.open(to.path)
     return problem and warn(problem)
   end
+  require("notedown.live").to_editor()
   local ok, problem = pcall(vim.cmd.edit, vim.fn.fnameescape(to.path))
   if not ok then return warn((tostring(problem):gsub("^.-(E%d+:)", "%1"))) end
   if stat then
