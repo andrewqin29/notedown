@@ -69,7 +69,7 @@ A note can hold math, such as $e^{i\pi} = -1$, and other tags.
 <<
 ```
 
-![A note](demo/images/use-tag.png)
+![The tags note, tip, important, warning and caution, each in its own color](demo/images/use-tag.png)
 
 The name says what to make of the lines in between. The line the cursor is on shows as typed, so a note
 is edited where it's read.
@@ -117,11 +117,11 @@ print([d for d in range(1, n + 1) if n % d == 0])
 <<
 ```
 
-![A block of Python with its output under it](demo/images/use-code.png)
+![Running a block of Python, changing a number in it and running it again](demo/images/use-code.gif)
 
 ### Drawings
 
-`>> tikz` and `>> mermaid` draw what's in them. `>> video` plays a file.
+`>> tikz` and `>> mermaid` draw what's in them.
 
 ```
 Every homomorphism from $G$ factors through a quotient of $G$:
@@ -135,6 +135,20 @@ G/\ker\varphi \arrow[ur, dashed]
 ```
 
 ![A commutative diagram](demo/images/use-drawing.png)
+
+### Videos
+
+`>> video` shows a video file. `Space` plays and pauses it.
+
+```
+The volume of a ball, one variable at a time:
+
+>> video
+sphere.mp4
+<<
+```
+
+![A video of a small piece of a ball growing to fill it, beside the integral for its volume](demo/images/use-video.gif)
 
 ### Reading
 
