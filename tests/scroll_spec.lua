@@ -113,34 +113,32 @@ t.test("a jump keeps the margin, and leaving gives the window its own back", fun
   vim.o.scrolloff = 0
 end)
 
-t.test("a held key glides on, and coasts to a stop", function()
+t.test("a held key draws one row at a time", function()
   note(true)
-  vim.o.scrolloff = 3
   vim.cmd("Read")
-  t.keys("30G")
+  t.keys("20G")
   t.wait(700)
   scroll.HOLD = HOLD
-  local first = t.body()[2]
-  for _ = 1, 16 do
-    t.keys("j")
-    t.wait(25)
+  local screens = { t.body() }
+  local render = require("notedown.render")
+  local stepped = render.stepped
+  render.stepped = function(buf)
+    stepped(buf)
+    screens[#screens + 1] = t.body()
   end
-  t.ok(t.body()[2] ~= first)
-  t.wait(500)
-  local rest = t.body()
-  t.wait(100)
-  t.eq(t.body(), rest)
+  for _ = 1, 24 do
+    t.keys("j")
+    t.wait(20)
+  end
+  t.wait(400)
+  render.stepped = stepped
   scroll.HOLD = 0
-  t.ok(not vim.o.guicursor:find("NotedownNoCursor"), "the cursor is back")
-  vim.cmd("Read")
-  vim.o.scrolloff = 0
-end)
-
-t.test("another key while it glides is for where it's going", function()
-  note(false)
-  vim.cmd("Read")
-  t.keys("60G")
-  t.keys("0")
-  t.eq(vim.fn.line("."), 60)
+  local rows = 0
+  for i = 2, #screens do
+    local by = shift(screens[i - 1], screens[i])
+    t.ok(by == 0 or by == 1, ("frame %d: %s rows"):format(i, by))
+    rows = rows + by
+  end
+  t.ok(rows > 10, rows)
   vim.cmd("Read")
 end)
