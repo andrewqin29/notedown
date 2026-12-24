@@ -25,8 +25,8 @@ local PRIORITY = 10001
 -- The most of the window's width that a caption can use.
 local CAPTION_WIDTH = 0.8
 
--- Shown in a line of text when its image is below the line.
-local ICONS = { math = "\u{f0a9a} ", chart = "\u{f0127} ", video = "\u{f03d} ", picture = "\u{f03e} " }
+-- Shown in a line of text when its formula is below the line.
+local ICON = "\u{f0a9a} "
 
 -- One cell of an image is this character, followed by a mark for its row and one for
 -- its column. The protocol defines the list of marks.
@@ -139,7 +139,7 @@ function M.marks(item, at)
   local hides = alone and at.wraps and item.type ~= "video" and ((at.fitting or 0) > 0 or at.before or at.after) and true or false
   if hides then in_line = false end
   local over = not in_line and (hides and at.fitting > 0 or not at.wraps and (not after or not one_line))
-  local offset = centered and center(at.width) or over and (item.title and M.bars(at.callouts) or item.col) or 0
+  local offset = centered and math.max(center(at.width), M.bars(at.callouts)) or over and (item.title and M.bars(at.callouts) or item.col) or 0
   -- How many of the image's rows go over its text. The rest go below.
   local covering = over and math.min(#rows, hides and at.fitting or #at.lines) or in_line and 1 or 0
   if hides and at.hidden and not stays then covering = math.min(#rows, at.typed) end
@@ -148,7 +148,7 @@ function M.marks(item, at)
   for r = covering + 1, #rows do
     below[#below + 1] = { { spaces(offset) }, { rows[r], at.group } }
   end
-  if item.caption and #below > 0 then
+  if item.caption then
     local most = math.max(1, math.floor(at.columns * CAPTION_WIDTH))
     if at.caption then
       for _, line in ipairs(at.caption(most)) do
@@ -221,7 +221,7 @@ function M.marks(item, at)
     end
     if below then add(item.first + covering - 1, 0, { virt_lines = below }) end
   else
-    whole.virt_text = not alone and { { ICONS[item.type], "NotedownImageAnchor" } } or nil
+    whole.virt_text = not alone and { { ICON, "NotedownImageAnchor" } } or nil
     whole.virt_text_pos = "inline"
     whole.virt_lines = below
     add(item.first, item.col, whole)
@@ -229,7 +229,7 @@ function M.marks(item, at)
   if item.block then
     -- Cover the >>, which a centered image leaves visible, but not the image itself if
     -- it's as wide as the window.
-    local room = #at.callouts > 0 and 2 or math.min(2, offset)
+    local room = math.max(0, math.min(2, offset - M.bars(at.callouts)))
     add(item.first, 0, { virt_text = { { spaces(room) } }, virt_text_pos = "overlay", hl_mode = "combine",
       priority = PRIORITY + 1 })
   end

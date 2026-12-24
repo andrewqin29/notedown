@@ -8,7 +8,6 @@ local terminal = require("notedown.images.terminal")
 
 local M = {}
 
-local PICTURE = "\u{f03e} "
 local CODE = "@markup.raw.notedown_inline"
 
 -- Finds the $math$ in a text, as { from, to, tex }, in bytes from 1. To leave prices
@@ -100,7 +99,6 @@ function M.render(line, from, to, marks, spans, picture, group)
     end
   end
   for at in text:gmatch("()\\|") do replace(at, at, nil) end
-  for at in text:gmatch("()!%[[^%]]*%]%b()") do replace(at, at, { { PICTURE, "NotedownImageAnchor" } }) end
   for _, span in ipairs(spans) do
     local a, b = span[1] + 1 - from, span[2] + 1 - from
     if a >= 1 and b <= #text and not vim.list_contains(groups[a], CODE) then

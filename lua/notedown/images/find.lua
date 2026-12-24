@@ -8,10 +8,11 @@
 --   title         the theorem block, if it's the first line of one
 --   cell          true for math in a table, which tables.lua draws. Only here for errors.
 --   caption       a picture's caption
+--   share         how much of the text's width a picture takes, up to 1, if the note says
 --   key           identifies the image, even after other parts of the note change
 --
 -- Images come from >> blocks (blocks.lua), # and ## headings (headings.lua), theorem
--- titles (theorems.lua), ![pictures](...), and $math$ (pieces.lua). Code is skipped, as
+-- titles (theorems.lua), and $math$ (pieces.lua). Code is skipped, as
 -- are >> and << lines. ```math, $$...$$ and ```mermaid aren't part of the format
 -- (queries.lua). The result is cached until the note changes.
 
@@ -26,7 +27,6 @@ local PICTURE_DIRS = { "img", "images", "assets", "static", "public", "media", "
 -- Neovim's current one, and in the PICTURE_DIRS of each.
 local function resolve(buf, address)
   if address:find("^data:") then return address end
-  address = address:gsub("|.*", ""):gsub("^<", ""):gsub(">$", "")
   if address:find("^file://") then return vim.uri_to_fname(address) end
   if address:find("^%w%w+://") then return address end
   address = vim.uri_decode(address)
@@ -121,6 +121,30 @@ local function video(buf, scan, block, add)
   }, address)
 end
 
+-- Adds an >> image block. Its first line with text is the file or URL, and the others are
+-- the caption. After the tag there can be its width, as a percentage of the text's.
+local function picture(buf, scan, block, add)
+  local text = {}
+  for row = block.first + 1, block.last - 1 do
+    local line = vim.trim(scan.lines[row + 1])
+    if line ~= "" then text[#text + 1] = line end
+  end
+  local address = table.remove(text, 1)
+  if not address then return end
+  local percent = tonumber(block.title:match("^(%d+)%%?$"))
+  add({
+    source = { kind = "picture", path = resolve(buf, address) },
+    type = "picture",
+    first = block.first,
+    last = block.last,
+    col = 0,
+    end_col = #scan.lines[block.last + 1],
+    block = true,
+    caption = #text > 0 and table.concat(text, " ") or nil,
+    share = percent and percent >= 1 and percent <= 100 and percent / 100 or nil,
+  }, address)
+end
+
 -- Reads a >> title or >> subtitle block, or returns nil if it's empty: its lines and
 -- subtitles in order (parts), all of its text, and an id that depends on its content.
 local function banner(scan, block)
@@ -151,6 +175,7 @@ local function blocks(buf, scan, add)
   for _, block in ipairs(scan.blocks) do
     local kind = block.kind
     if kind.video then video(buf, scan, block, add) end
+    if kind.picture then picture(buf, scan, block, add) end
     local source = kind.banner and not block.within and banner(scan, block)
     if source then
       add({
@@ -232,51 +257,9 @@ local function titles(buf, scan, add)
   end
 end
 
--- Also finds Obsidian's ![[picture.png]].
-local inline_query
-local INLINE_QUERY = [[
-  (image [
-    (link_destination) @address
-    (image_description (shortcut_link (link_text) @address))
-  ]) @picture
-]]
-
 -- Inside these, $ is just text, and so are brackets.
 local OPAQUE = { code_span = true, image = true, link_destination = true, link_title = true, uri_autolink = true,
   html_tag = true }
-
-local function pictures(buf, scan, add, in_table)
-  local function picture(row, col, last, end_col, address)
-    -- Skip code, and tables, which tables.lua draws.
-    if scan.verbatim[row] or scan.fenced[row] or in_table[row] then return end
-    local alt = vim.trim(scan.lines[row + 1]:sub(col + 1):match("^!%[(.-)%]") or "")
-    add({ first = row, last = last, col = col, end_col = end_col, type = "picture",
-      source = { kind = "picture", path = resolve(buf, address) }, caption = alt ~= "" and alt or nil }, address)
-  end
-  for _, root in ipairs(require("notedown.inline").with(buf, scan, { "![" })) do
-    inline_query = inline_query or vim.treesitter.query.parse("notedown_inline", INLINE_QUERY)
-    local starts = {}
-    for _, match in inline_query:iter_matches(root, buf) do
-      local found = {}
-      for id, nodes in pairs(match) do found[inline_query.captures[id]] = nodes[1] end
-      local first, col, last, end_col = found.picture:range()
-      starts[first .. " " .. col] = true
-      picture(first, col, last, end_col, vim.treesitter.get_node_text(found.address, buf))
-    end
-    -- Markdown's parser doesn't find pictures with spaces in their path (see
-    -- links.lua).
-    local first, _, last = root:range()
-    for row = first, last do
-      for from, address, to in (scan.lines[row + 1] or ""):gmatch("()!%[[^%[%]]*%]%(([^()]*)%)()") do
-        local node = root:named_descendant_for_range(row, from, row, from + 1)
-        while node and node:type() ~= "code_span" do node = node:parent() end
-        if not node and address:find("%S%s+%S") and address:find("%.%w+$") and not starts[row .. " " .. from - 1] then
-          picture(row, from - 1, row, to - 1, vim.trim(address))
-        end
-      end
-    end
-  end
-end
 
 local function math_in_text(buf, scan, add, in_table)
   for _, root in ipairs(require("notedown.inline").with(buf, scan, { "$" })) do
@@ -338,7 +321,6 @@ function M.items(buf)
   headings(buf, scan, add)
   titles(buf, scan, add)
   local _, in_table = require("notedown.tables").find(scan)
-  pictures(buf, scan, add, in_table)
   math_in_text(buf, scan, add, in_table)
   table.sort(items, function(a, b)
     if a.first ~= b.first then return a.first < b.first end

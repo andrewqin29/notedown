@@ -70,10 +70,13 @@ This one flashes and beeps once a second, together: also after pausing, when it 
 
 ## Pictures
 
-![a test picture](picture.png)
+>> image
+picture.png
+a test picture
+<<
 
 >> note
-The picture above is centered, with "a test picture" under it as a dim, italic caption. With the cursor on its line, the line shows as typed and the picture and caption stay, just below it.
+The picture above is centered, with "a test picture" under it as a dim, italic caption. With the cursor on it, its text shows as typed and the picture and caption stay, just below it.
 <<
 
 ## Resizing

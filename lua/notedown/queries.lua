@@ -69,9 +69,8 @@ local EMPHASIS = [[
 (strong_emphasis (emphasis_delimiter) @conceal (#eq? @conceal "_") (#set! conceal ""))
 ((code_span_delimiter) @conceal (#set! conceal ""))
 
-; Link text, of [text](url) links and pictures only (not [x] and the like).
+; Link text, of [text](url) links only (not [x] and the like).
 (inline_link [(link_text) (link_title)] @markup.link.label)
-(image (image_description) @markup.link.label)
 ]]
 
 -- Registers the parser `from` under the name `to`. False if it isn't installed.
@@ -115,11 +114,13 @@ function M.setup()
     "%(strikethrough%) @markup%.strikethrough%s*\n",
     "%(%[%s*%(code_span_delimiter%)%s*%(emphasis_delimiter%)%s*%] @conceal%s*%(#set! conceal \"\"%)%)",
     -- The color of link text and the hidden brackets of [x], [x][] and [x][y]. EMPHASIS
-    -- adds the color back for [text](url) and pictures.
+    -- adds the color back for [text](url).
     "%[%s*%(link_label%)%s*%(link_text%)%s*%(link_title%)%s*%(image_description%)%s*%] @markup%.link%.label",
     "%(full_reference_link%s*%[.-%] @markup%.link%s*%(#set! conceal \"\"%)%)",
     "%(collapsed_reference_link%s*%[.-%] @markup%.link%s*%(#set! conceal \"\"%)%)",
     "%(shortcut_link%s*%[.-%] @markup%.link%s*%(#set! conceal \"\"%)%)",
+    -- ![pictures](...), which are >> image blocks in notes.
+    "%(image%s*%[.-%] @markup%.link%s*%(#set! conceal \"\"%)%)",
   })
   inline = inline and (inline .. "\n" .. EMPHASIS) or without("markdown_inline", "highlights", {})
   set("notedown_inline", "highlights", outside_code(inline))

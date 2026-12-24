@@ -28,6 +28,7 @@ local TAGS = {
   { "latex", "formulas" },
   { "tikz", "drawing" },
   { "mermaid", "diagram" },
+  { "image", "picture file" },
   { "video", "video file" },
   { "boxed", "box" },
   { "output", "what code printed" },
