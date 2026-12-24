@@ -527,12 +527,19 @@ th, td { border: 0.75pt solid BORDER; padding: 0.25em 0.7em; vertical-align: top
 .footnote { font-size: 0.9rem; margin: 0.25em 0; padding-left: 2em; } .footnote .mark { display: inline-block; width: 2em; margin-left: -2em; }
 ]]
 
+-- Reads the note for M.html, which doesn't need the buffer anymore.
+function M.read(buf, gray)
+  local page = setmetatable({ buf = buf, scan = require("notedown.blocks").scan(buf), gray = gray, marks = {}, raw = {},
+    blocks = {}, tables = {}, definitions = {}, items = {}, inline = {}, gone = {}, rest = {},
+    title = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ":t:r") }, Page)
+  page:read()
+  return page
+end
+
 -- The page's HTML in the current theme. asset(source, color) returns { path, width,
 -- height }, { problem }, or nil if it isn't known yet.
-function M.html(buf, asset, gray)
-  local page = setmetatable({ buf = buf, scan = require("notedown.blocks").scan(buf), asset = asset, gray = gray, marks = {}, raw = {},
-    blocks = {}, tables = {}, definitions = {}, items = {}, inline = {}, gone = {}, rest = {} }, Page)
-  page:read()
+function M.html(page, asset)
+  page.asset, page.ruled = asset, nil
   local body = page:flow(0, #page.scan.lines - 1, {})
   local function color(name, what) return hex(highlights.get(name)[what or "fg"]) end
   local bg, font = highlights.page(), require("notedown.images.font").get()
@@ -545,9 +552,8 @@ function M.html(buf, asset, gray)
     CODE = color("NotedownCode", "bg") or "transparent",
     FONT = (font and '"' .. font.family .. '", ' or "") .. "monospace",
   }
-  local title = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ":t:r")
   return ("<!doctype html>\n<html><head><meta charset=\"utf-8\"><title>%s</title>\n<style>\n%s</style></head>\n<body>\n%s\n</body></html>\n")
-    :format(escape(title), (STYLE:gsub("%f[%w]%u%u+%f[%W]", colors)), body)
+    :format(escape(page.title), (STYLE:gsub("%f[%w]%u%u+%f[%W]", colors)), body)
 end
 
 -- What's on it ------------------------------------------------------------------
@@ -684,13 +690,15 @@ function M.save(buf, path, print, done)
 
   local made, wanted, variants = {}, {}, {}
   local function key(source) return table.concat({ source.kind, source.text or "", source.path or "" }, "\n") end
+  -- Read the note only once, since it may be edited while the images are made.
+  local page = in_theme(function() return M.read(buf, gray) end)
   in_theme(function()
-    M.html(buf, function(source)
+    M.html(page, function(source)
       if not made[key(source)] then
         made[key(source)] = {}
         wanted[#wanted + 1] = source
       end
-    end, gray)
+    end)
   end)
 
   local function finished()
@@ -699,7 +707,7 @@ function M.save(buf, path, print, done)
       if made[key(source)].problem then wrong = wrong + 1 end
     end
     local ok, text = pcall(in_theme, function()
-      return M.html(buf, function(source, group)
+      return M.html(page, function(source, group)
         local asset = made[key(source)]
         if not asset.svg then return asset end
         local to = highlights.get(group or "NotedownMath").fg or 0
@@ -711,7 +719,7 @@ function M.save(buf, path, print, done)
             or M.recolored(asset.svg, ink, to, gray, flip))
         end
         return variants[name]
-      end, gray)
+      end)
     end)
     if not ok then return finish(tostring(text)) end
     write(dir .. "/note.html", text)

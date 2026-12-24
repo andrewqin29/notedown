@@ -604,6 +604,13 @@ function M.setup()
       for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do M.request(vim.api.nvim_win_get_buf(win)) end
     end,
   })
+  -- Pictures are looked for in the note's folder and the current one.
+  vim.api.nvim_create_autocmd({ "BufFilePost", "DirChanged" }, {
+    group = group,
+    callback = function()
+      for buf in pairs(buffers) do M.request(buf) end
+    end,
+  })
   -- The width of a window decides where lines wrap, and how wide some marks are.
   vim.api.nvim_create_autocmd("WinResized", {
     group = group,
