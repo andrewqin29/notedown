@@ -205,12 +205,15 @@ function M.marks(scan, add)
   end
 end
 
--- Updates the section after each edit in the buffer.
+-- Updates the section after each edit in the buffer. Also before saving, since a command
+-- that edits and saves, such as :s/a/b/ | w, saves before TextChanged.
 function M.attach(buf)
-  vim.api.nvim_create_autocmd({ "InsertLeave", "TextChanged" }, {
+  vim.api.nvim_create_autocmd({ "InsertLeave", "TextChanged", "BufWritePre" }, {
     group = vim.api.nvim_create_augroup("notedown.footnotes." .. buf, { clear = true }),
     buffer = buf,
-    callback = function() M.sync(buf) end,
+    callback = function()
+      if not vim.fn.mode():find("^[iR]") then M.sync(buf) end
+    end,
   })
 end
 
