@@ -144,7 +144,7 @@ t.test("each size of an image has its own number, by which the terminal tells th
     -- A video's frames go to one number, whatever its size.
     local video = { state = "ready", id = 77, ids = {}, file = PICTURE, bytes = 4 }
     t.eq({ store.show(video, 20, 10), store.show(video, 5, 5) }, { "NotedownImage_77", "NotedownImage_77" })
-    t.eq({ store.sent(video, 20, 10), store.sent(video, 5, 5), count(sent, "a=t.*i=77"), count(sent, "a=p.*i=77") },
+    t.eq({ store.sent(video, 20, 10), store.sent(video, 5, 5), count(sent, "a=t.*i=77%f[%D]"), count(sent, "a=p.*i=77%f[%D]") },
       { false, true, 1, 2 })
   end)
 end)

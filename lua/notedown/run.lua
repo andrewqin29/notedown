@@ -130,7 +130,7 @@ local buffers = {}
 
 -- The commands for a filetype as a list of steps, or nil and the reason why there are
 -- none.
-local function command_for(filetype, name)
+local function command_for(filetype)
   local own = (vim.g.notedown_run or {})[filetype]
   local choices = own and { own } or COMMANDS[filetype]
   if not choices then return nil, "can't be run" end
@@ -443,7 +443,7 @@ function M.toggle()
   local folder = vim.fs.dirname(vim.api.nvim_buf_get_name(buf))
   local cwd = folder and vim.fn.isdirectory(folder) == 1 and folder or vim.fn.getcwd()
   local code = code_of(scan, block)
-  local steps, problem = command_for(block.kind.code, block.kind.name)
+  local steps, problem = command_for(block.kind.code)
   local program = code
   if steps then
     steps, program = with_packages(block.kind.code, steps, code, cwd)

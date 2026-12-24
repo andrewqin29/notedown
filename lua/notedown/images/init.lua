@@ -275,9 +275,9 @@ local function there(drawn)
   return drawn.size and store.sent(drawn.image, unpack(drawn.size))
 end
 
--- Draws the images of the buffer, which is shown in `win`. Skips those already drawn
--- for the same text, window and cursor position.
-function M.draw(buf, win)
+-- Draws the images of the buffer. Skips those already drawn for the same text, window and
+-- cursor position.
+function M.draw(buf)
   local state = buffers[buf]
   if not state or not terminal.supported(state.redraw) then return end
 

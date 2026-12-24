@@ -103,7 +103,7 @@ function M.current(list, row)
   return index
 end
 
-vim.api.nvim_create_autocmd("BufWipeout", {
+vim.api.nvim_create_autocmd("BufUnload", {
   group = vim.api.nvim_create_augroup("notedown.headings", { clear = true }),
   callback = function(ev) cache[ev.buf] = nil end,
 })
