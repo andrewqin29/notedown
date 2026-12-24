@@ -285,10 +285,15 @@ local function math_in_text(buf, scan, add, in_table)
     if bottom - top + 1 == #lines then lines[#lines] = lines[#lines]:sub(1, right) end
     lines[1] = lines[1]:sub(left + 1)
     local text = table.concat(lines, "\n")
+    -- The row and column of an offset in the text. Each has to be past the one before, so
+    -- that the line breaks are only gone through once.
+    local row, start, newline = top, 0, text:find("\n", 1, true)
     local function place(offset)
-      local before = text:sub(1, offset)
-      local _, rows = before:gsub("\n", "")
-      return top + rows, rows == 0 and left + offset or #before:match("[^\n]*$")
+      while newline and newline <= offset do
+        row, start = row + 1, newline
+        newline = text:find("\n", start + 1, true)
+      end
+      return row, offset - start + (row == top and left or 0)
     end
     local function opaque(row, col)
       local node = root:named_descendant_for_range(row, col, row, col + 1)
