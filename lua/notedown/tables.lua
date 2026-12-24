@@ -245,9 +245,11 @@ function M.marks(buf, scan, add, columns, by_row, editing, near, again)
       all = all and at.hidden[row]
     end
     -- If every line is hidden, the virtual lines need a visible one beside the table.
-    -- If there isn't any, keep the first row visible.
+    -- If there isn't any, keep the first row visible. Also if it's the first line of the note
+    -- on Neovim 0.11, which draws rows twice after Ctrl-y if that's hidden.
     if all then at.before, at.after = hidden.beside(buf, scan, found.first, found.last) end
-    if all and not at.before and not at.after or found.first == 0 then at.hidden[found.first] = false end
+    local first = found.first == 0 and vim.fn.has("nvim-0.12") == 0
+    if all and not at.before and not at.after or first then at.hidden[found.first] = false end
 
     hidden.keep(buf, at)
     hidden.add(at, add)
