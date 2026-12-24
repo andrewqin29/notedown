@@ -17,7 +17,8 @@
 --   mermaid   a diagram
 --   image     the path or URL of a picture. After the tag there can be its width, as a
 --             percentage of the text's, left, right or center, and a caption in quotes.
---   video     the path of a video. After the tag there can be auto, loop and mute.
+--   video     the path of a video. After the tag there can be the same, and auto, loop
+--             and mute.
 --   title, subtitle
 --             large centered text. A subtitle can be inside a title. "boxed" after the tag
 --             puts a box around it.

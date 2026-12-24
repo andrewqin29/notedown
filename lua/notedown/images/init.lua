@@ -178,11 +178,13 @@ local function beside(scan, item)
   return before, blank(item.last + 1)
 end
 
--- Returns a function that gives a picture's caption with its styles and math (see
--- `caption` in layout.lua). The images of its math are kept in drawn.math.
+-- Returns a function that gives the caption of a picture or video with its styles and math
+-- (see `caption` in layout.lua). A video's starts with an icon that tells whether it's
+-- playing, and is the file's name if the note has none. The images of its math are kept in
+-- drawn.math.
 local function caption(item, drawn, size, redraw)
   drawn.math = {}
-  if not item.caption or item.type ~= "picture" then return nil end
+  if not item.caption and not item.icon then return nil end
   local pieces = require("notedown.pieces")
   local group = "NotedownImageCaption"
   local function picture(tex)
@@ -192,7 +194,11 @@ local function caption(item, drawn, size, redraw)
     table.insert(drawn.math, { image, width, height })
     return { layout.placeholders(width, height)[1], { store.show(image, width, height) }, width, image = true }
   end
-  local shown = pieces.render(item.caption, 1, #item.caption, {}, pieces.math(item.caption), picture, group)
+  local shown = item.caption and pieces.render(item.caption, 1, #item.caption, {}, pieces.math(item.caption), picture, group)
+  if item.icon then
+    local function plain(text) return { text, { group }, vim.api.nvim_strwidth(text) } end
+    shown = vim.list_extend({ plain(item.icon .. " ") }, shown or { plain(vim.fs.basename(item.source.path)) })
+  end
   return function(most)
     return vim.tbl_map(function(line) return { vim.tbl_map(pieces.chunk, line[1]), line[2] } end,
       require("notedown.paragraphs").lines(shown, most))
@@ -299,9 +305,8 @@ function M.draw(buf)
     local version
     if item.type == "video" then
       version = convert.version(item.source.path)
-      local icon = drawn and video.playing(drawn.image) and "\u{f04c}" or "\u{f04b}"
-      item.caption = icon .. " " .. vim.fs.basename(item.source.path)
-      if drawn and (drawn.version ~= version or drawn.caption ~= item.caption) then drawn.text = nil end
+      item.icon = drawn and video.playing(drawn.image) and "\u{f04c}" or "\u{f04b}"
+      if drawn and (drawn.version ~= version or drawn.icon ~= item.icon) then drawn.text = nil end
     end
     if drawn and drawn.text and drawn.tick == tick and drawn.window == window and drawn.hidden == hidden
       and there(drawn) then
@@ -326,7 +331,7 @@ function M.draw(buf)
     if image.state == "making" or item.cell and image.state == "ready" then return end
     drawn = drawn or { ids = {} }
     drawn.tick, drawn.window, drawn.text, drawn.hidden, drawn.image = tick, window, text, hidden, image
-    drawn.version, drawn.caption = version, item.caption
+    drawn.version, drawn.icon = version, item.icon
     state.drawn[item.key] = drawn
     if image.state == "failed" then
       put_problem(buf, item, drawn, callouts, size)

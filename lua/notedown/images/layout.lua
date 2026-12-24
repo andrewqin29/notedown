@@ -7,8 +7,9 @@
 --   below its text    if there's other text after it, or nothing next to long lines
 --   in the line       if it's one row tall
 --
--- Math, pictures and diagrams on their own lines are centered, and pictures have their
--- caption below, on the same side as the picture if it isn't centered. In callouts, added lines get the callout's background and bars.
+-- Math, pictures, videos and diagrams on their own lines are centered. The note can put
+-- pictures and videos on a side, and their caption, which is below, goes with them. In
+-- callouts, added lines get the callout's background and bars.
 --
 -- With the cursor on an image, its text shows instead. A picture then moves below its
 -- line. Others leave their added lines blank, so that nothing around them moves. A
@@ -114,7 +115,7 @@ end
 --   callouts       the callouts it's in
 --   tinted         whether its line has a background (in a callout or heading)
 --   hidden         whether the cursor is on it, so that its text shows instead
---   caption        function(width) that returns a picture's caption, as lines of
+--   caption        function(width) that returns the caption, as lines of
 --                  { virtual text, width }
 function M.marks(item, at)
   local marks = {}
@@ -153,7 +154,7 @@ function M.marks(item, at)
   for r = covering + 1, #rows do
     below[#below + 1] = { { spaces(offset) }, { rows[r], at.group } }
   end
-  if item.caption then
+  if item.caption or at.caption then
     local most = math.max(1, math.floor(at.columns * CAPTION_WIDTH))
     if at.caption then
       for _, line in ipairs(at.caption(most)) do

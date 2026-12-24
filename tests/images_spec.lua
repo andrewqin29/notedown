@@ -38,6 +38,12 @@ t.test("a picture's caption is in quotes after the tag, with a size and a side o
   t.eq(read('right "not clo'), { false, false, "right", true })
 end)
 
+t.test("a video takes the same, and what a caption says isn't a word for it", function()
+  local item = find.items(t.open({ '>> video loop 60 right "auto $x$"', "a.mp4", "<<" }))[1]
+  t.eq({ item.caption, item.share, item.align }, { "auto $x$", 0.6, "right" })
+  t.eq({ item.source.loop, item.source.auto, item.source.sound, item.source.large }, { true, false, true, true })
+end)
+
 t.test("lines from a \\begin to its \\end are one formula, a display is typeset as it is", function()
   t.eq(found({ ">> latex", "\\begin{align*}", "x", "\\end{align*}", "<<", ">> latex", "", "<<" }),
     { "math 0-4 \\begin{align*}\nx\n\\end{align*}" })
@@ -381,4 +387,22 @@ t.test("latex: comments, line breaks and displays among formulas", function()
   t.eq(tex({ "a = 5\\% \\\\", "c = d \\\\" }), plain)
   t.eq(tex({ "x", "\\begin{align*}", "a &= b", "\\end{align*}", "y" }), "latex \\begin{gather*}\nx\n\\end{gather*}\n"
     .. "\\begin{align*}\na &= b\n\\end{align*}\n\\begin{gather*}\ny\n\\end{gather*}")
+end)
+
+t.test("a video's caption starts with its icon, and is its file's name without one", function()
+  if vim.fn.executable("ffmpeg") == 0 then return end
+  with_terminal(function()
+    local function shown(title)
+      local buf = t.open({ "", ">> video " .. title, t.root .. "/tests/manual/clip.mp4", "<<" })
+      vim.wait(5000, function() return #image_marks(buf) > 0 end)
+      for _, mark in ipairs(image_marks(buf)) do
+        local lines = mark[4].virt_lines
+        if lines then
+          return vim.trim(table.concat(vim.tbl_map(function(chunk) return chunk[1] end, lines[#lines])))
+        end
+      end
+    end
+    t.eq(shown(""), "\u{f04b} clip.mp4")
+    t.eq(shown('"A *bold* turn"'), "\u{f04b} A bold turn")
+  end)
 end)

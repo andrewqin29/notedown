@@ -23,8 +23,10 @@ local terminal = require("notedown.images.terminal")
 
 local M = {}
 
--- The most rows a video can be tall.
+-- The most rows a video can be tall, unless the note gives its width.
 M.VIDEO_ROWS = 20
+-- The most pixels tall that the frames of one over half as wide as the text are.
+local LARGE_VIDEO = 720
 
 -- How many programs can run at once, and how long each may take (ms).
 local AT_ONCE, TIMEOUT = math.max(3, math.min(6, math.floor(vim.uv.available_parallelism() / 2))), 30000
@@ -690,9 +692,11 @@ local function version(path)
 end
 M.version = version
 
--- Shrink it to the height it's shown at, because every frame is sent in this size.
+-- Shrink it to about the height it's shown at, because every frame is sent in this size.
+-- That doesn't depend on the window, or resizing it would start the video again.
 function kinds.video(source)
   local height = math.floor(M.VIDEO_ROWS * terminal.cell().height + 0.5)
+  if source.large then height = math.max(height, LARGE_VIDEO) end
   -- Remove the pixels' shape, since a PNG would store it as density.
   local filter = ("scale=-1:'min(ih,%d)',setsar=0"):format(height)
   return version(source.path) .. "\n" .. filter, function(out)
