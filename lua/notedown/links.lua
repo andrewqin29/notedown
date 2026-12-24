@@ -128,8 +128,8 @@ local function target(buf, address)
   if address:find("^%a[%w+.-]+://") and not address:find("^file://") or address:find("^mailto:") then
     return { url = address }
   end
-  if address:find("^file://") then return { path = vim.uri_to_fname(address) } end
-  address = vim.uri_decode(address)
+  if address:find("^file://") then return { path = require("notedown.uri").to_fname(address) } end
+  address = require("notedown.uri").decode(address)
   local function full(path)
     if not path:find("^[/~]") then path = require("notedown.window").folder(buf) .. "/" .. path end
     return vim.fs.normalize(path)
