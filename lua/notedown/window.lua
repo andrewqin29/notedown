@@ -56,7 +56,7 @@ function M.height(buf)
   return lowest
 end
 
--- The columns (bytes from 0) where each screen row of a line starts, if it's shown with
+-- The columns (bytes from 0, as in blocks.lua) where each screen row of a line starts, if it's shown with
 -- its text concealed. Before Neovim 0.13, it still takes as many rows as the typed text.
 -- nil if that differs between windows.
 function M.row_starts(buf, row)
@@ -64,9 +64,10 @@ function M.row_starts(buf, row)
   local width, widest = M.columns(buf)
   local win = M.of(buf)
   if not win or width ~= widest then return end
-  local starts = {}
+  local starts, pad = {}, require("notedown.blocks").scan(buf).pad[row] or 0
   for column = 1, vim.fn.virtcol({ row + 1, "$" }, false, win) - 1, width do
-    starts[#starts + 1] = vim.fn.virtcol2col(win, row + 1, column) - 1
+    starts[#starts + 1] = vim.fn.virtcol2col(win, row + 1, column) - 1 - pad
+    starts[#starts] = math.max(starts[#starts], 0)
   end
   return starts
 end

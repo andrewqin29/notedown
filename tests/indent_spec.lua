@@ -43,7 +43,7 @@ for _, file in ipairs(vim.fn.glob(t.root .. "/tests/fixtures/indent/*.txt", fals
     end
     for _, way in ipairs({ "fast", "slow" }) do
       t.open({ ">> " .. language, "", "<<" })
-      vim.bo.shiftwidth = width
+      vim.bo.tabstop = width
       vim.api.nvim_win_set_cursor(0, { 2, 0 })
       vim.keymap.set("i", "<F12>", "<Cmd>lua require('notedown.indent').again()<CR>", { buffer = true })
       t.keys("A")

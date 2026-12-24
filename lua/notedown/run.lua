@@ -350,15 +350,16 @@ local function put(buf, run, lines, how)
   end
   if not block then return end -- the block was deleted
   local before = M.output(scan, block)
-  local space = (" "):rep(block.indent)
+  -- Indented like the block (see autoindent.lua).
+  local space = (" "):rep(scan.pad[block.first] + block.indent)
   local text = { space .. ">> output" .. (how and " " .. how or "") }
-  for _, line in ipairs(lines) do text[#text + 1] = line == "" and "" or space .. line end
+  for _, line in ipairs(lines) do text[#text + 1] = line == "" and "" or space .. (" "):rep(block.pad) .. line end
   text[#text + 1] = space .. "<<"
   local first, last = block.last + 1, block.last + 1
   local folds = require("notedown.folds")
   local open = before and before.last - before.first - 1 > folds.LONG and not folds.closed_at(buf, before.first)
   if before then first, last = before.first, before.last + 1 end
-  if not vim.deep_equal(vim.list_slice(scan.lines, first + 1, last), text) then
+  if not vim.deep_equal(vim.list_slice(scan.raw, first + 1, last), text) then
     local modifiable = vim.bo[buf].modifiable
     vim.bo[buf].modifiable = true -- the note may be in reading mode by now
     vim.api.nvim_buf_set_lines(buf, first, last, false, text)
@@ -435,7 +436,7 @@ function M.toggle()
   buffers[buf] = buffers[buf] or {}
   if not run then
     local id = vim.api.nvim_buf_set_extmark(buf, ns, block.first, 0, {
-      end_row = block.first, end_col = #scan.lines[block.first + 1], invalidate = true,
+      end_row = block.first, end_col = #scan.raw[block.first + 1], invalidate = true,
     })
     run = {}
     buffers[buf][id] = run

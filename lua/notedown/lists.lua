@@ -108,12 +108,13 @@ local function list_around(buf, row, fresh)
       items[#items].last = r
     end
   end
-  return items, lines, inside
+  return items, scan, inside
 end
 
 -- Rewrites the lines of the items to match their parents. `moved` is the item that was
--- moved or added, and `inside` is from list_around. Keeps the cursor on the same text.
-local function write(buf, items, lines, moved, inside)
+-- moved or added, and `scan` and `inside` are from list_around. Keeps the cursor on the same text.
+local function write(buf, items, scan, moved, inside)
+  local lines, pad = scan.lines, scan.pad
   local cursor = vim.api.nvim_win_get_cursor(0)
   local before = {} -- the last item so far, by parent
   local shifted = false
@@ -149,14 +150,14 @@ local function write(buf, items, lines, moved, inside)
     local space = #line:match("^%s*")
     local head = (indent == item.indent and line:sub(1, space) or (" "):rep(indent)) .. mark
     if head ~= line:sub(1, space + #item.mark) then
-      vim.api.nvim_buf_set_text(buf, item.row, 0, item.row, space + #item.mark, { head })
+      vim.api.nvim_buf_set_text(buf, item.row, pad[item.row], item.row, pad[item.row] + space + #item.mark, { head })
       if cursor[1] == item.row + 1 then cursor[2] = math.max(cursor[2] + #head - space - #item.mark, 0) end
     end
     local by = item.to_content - item.content
     for r = item.row + 1, by ~= 0 and item.last or item.row do
       local indented = lines[r + 1]:match("^%s+")
       if indented and lines[r + 1]:find("%S") and not inside[r] then
-        vim.api.nvim_buf_set_text(buf, r, 0, r, #indented, { (" "):rep(math.max(width(indented) + by, 0)) })
+        vim.api.nvim_buf_set_text(buf, r, pad[r], r, pad[r] + #indented, { (" "):rep(math.max(width(indented) + by, 0)) })
       end
     end
     -- In blocks, only change the spaces in front, since code may be indented with tabs.
@@ -191,7 +192,7 @@ end
 -- out, the items that followed it at the same level go under it.
 function M.move(by)
   local buf, row = vim.api.nvim_get_current_buf(), vim.api.nvim_win_get_cursor(0)[1] - 1
-  local items, lines, inside = list_around(buf, row)
+  local items, scan, inside = list_around(buf, row)
   local at, item = find(items, row)
   if not item then return end
   if by > 0 then
@@ -212,7 +213,7 @@ function M.move(by)
     item.parent = out.parent
     match_mark(item, out)
   end
-  write(buf, items, lines, item, inside)
+  write(buf, items, scan, item, inside)
 end
 
 -- Called after a new item is added on the cursor's line. Renumbers the items after it,
@@ -228,13 +229,13 @@ function M.added()
   local space = #line:sub(cursor[2] + 1):match("^%s*")
   if space > 0 then vim.api.nvim_buf_set_text(buf, row, cursor[2], row, cursor[2] + space, {}) end
 
-  local items, lines, inside = list_around(buf, row, row)
+  local items, scan, inside = list_around(buf, row, row)
   local at, new = find(items, row)
   if not new then return end
   for i, other in ipairs(items) do
     if i ~= at and other.parent == new.parent and other.follows == "same" then new.same = true end
   end
-  write(buf, items, lines, new, inside)
+  write(buf, items, scan, new, inside)
 end
 
 -- Ends the list, replacing the cursor's empty item with a blank line. Where there's
@@ -247,8 +248,10 @@ function M.finish()
   local new = { "" }
   if above then new[#new + 1] = "" end
   if below then new[#new + 1] = "" end
+  local at = above and 2 or 1 -- the cursor's
+  new[at] = scan.raw[row + 1]:sub(1, scan.pad[row])
   vim.api.nvim_buf_set_lines(buf, row, row + 1, false, new)
-  vim.api.nvim_win_set_cursor(0, { row + (above and 2 or 1), 0 })
+  vim.api.nvim_win_set_cursor(0, { row + at, #new[at] })
 end
 
 local function codes(keys) return vim.api.nvim_replace_termcodes(keys, true, true, true) end
@@ -312,20 +315,21 @@ local function next_item(item, items)
     mark = item.number + (same and 0 or 1) .. item.delimiter
   end
   -- 0 Ctrl-D removes any indent Neovim added.
-  return codes("0<C-d>") .. (" "):rep(item.indent) .. mark .. (mark ~= "" and " " or "")
+  return codes("0<C-d>") .. (" "):rep(item.pad + item.indent) .. mark .. (mark ~= "" and " " or "")
     .. (item.box and "[-] " or "") .. codes("<Cmd>lua require('notedown.lists').added()<CR>")
 end
 
--- The cursor's item, all items of its list, the cursor's byte, and whether the item is
--- empty.
+-- The cursor's item, all items of its list, the cursor's byte (as in blocks.lua), and
+-- whether the item is empty.
 local function here()
   local buf, cursor = vim.api.nvim_get_current_buf(), vim.api.nvim_win_get_cursor(0)
   local row = cursor[1] - 1
   local scan = require("notedown.blocks").scan(buf)
   if scan.fenced[row] or scan.verbatim[row] or not parse(scan.lines[row + 1] or "") then return end
-  local items, lines = list_around(buf, row)
+  local items = list_around(buf, row)
   local _, item = find(items, row)
-  return item, items, cursor[2], not lines[row + 1]:find("%S", item.start + 1)
+  item.pad = scan.pad[row]
+  return item, items, cursor[2] - item.pad, not scan.lines[row + 1]:find("%S", item.start + 1)
 end
 
 -- Whether the cursor is after a >> tag without a <<. With `anywhere`, or on that line
@@ -342,8 +346,9 @@ end
 local function close_tag()
   local row = vim.api.nvim_win_get_cursor(0)[1]
   local indent = vim.api.nvim_get_current_line():match("^%s*")
-  vim.api.nvim_buf_set_lines(0, row, row, false, { indent, indent .. "<<" })
-  vim.api.nvim_win_set_cursor(0, { row + 1, #indent })
+  local inside = indent .. require("notedown.autoindent").step()
+  vim.api.nvim_buf_set_lines(0, row, row, false, { inside, indent .. "<<" })
+  vim.api.nvim_win_set_cursor(0, { row + 1, #inside })
 end
 
 -- If the user typed a << themselves, just above the one we added, delete ours.
@@ -360,6 +365,7 @@ local function typed_close()
 end
 
 function M.enter()
+  require("notedown.indent").take(vim.api.nvim_get_current_buf())
   if vim.fn.pumvisible() == 0 then typed_close() end
   if vim.fn.pumvisible() == 0 and at_tag() then return close_tag() end
   if vim.fn.pumvisible() == 0 and require("notedown.indent").here() then
@@ -381,7 +387,7 @@ end
 
 function M.tab(by)
   local item, _, col = here()
-  local name = item and vim.api.nvim_get_current_line():sub(1, col):find("@%S*$")
+  local name = item and vim.api.nvim_get_current_line():sub(1, item.pad + col):find("@%S*$")
   if not item or name or vim.fn.pumvisible() == 1 or in_snippet(by) then
     return otherwise(by > 0 and "<Tab>" or "<S-Tab>")
   end
@@ -390,7 +396,13 @@ function M.tab(by)
   M.move(by)
 end
 
+local function open_above()
+  require("notedown.indent").take(vim.api.nvim_get_current_buf())
+  return require("notedown.indent").here() and "O" .. codes(INDENT) or "O"
+end
+
 local function open_below()
+  require("notedown.indent").take(vim.api.nvim_get_current_buf())
   if at_tag(true) then return "A" .. codes(CALLS["<CR>"]) end
   if require("notedown.indent").here() then return "o" .. codes(INDENT) end
   local item, items, _, empty = here()
@@ -427,7 +439,7 @@ function M.attach(buf)
   })
   vim.keymap.set("n", "o", open_below,
     { buffer = buf, expr = true, replace_keycodes = false, desc = "Next list item, or a new line" })
-  vim.keymap.set("n", "O", function() return require("notedown.indent").here() and "O" .. codes(INDENT) or "O" end,
+  vim.keymap.set("n", "O", open_above,
     { buffer = buf, expr = true, replace_keycodes = false, desc = "A new line above" })
   require("notedown.indent").attach(buf)
 end

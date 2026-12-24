@@ -69,6 +69,22 @@ A block can go in a list item too, indented as far as the item's text, with its 
   <<
 ```
 
+`:autoindent` indents what's in each block by two spaces, so that it's easier to see where blocks
+end while editing:
+
+```
+>> note
+  Some text.
+  >> latex
+    x^2
+  <<
+<<
+```
+
+The note looks the same with and without them: they're left out when it's drawn, when code is run and in PDFs.
+`:autoindent on` does it each time a note is saved, also after nvim is restarted, until
+`:autoindent off`. It's off at first.
+
 ### Theorems
 
 Theorem blocks are `theorem`, `lemma`, `corollary`, `proposition` and `definition`,
@@ -218,6 +234,7 @@ typed).
 | `:setwidth 100`  | text 100 columns wide, centered       |
 | `:theme`         | colors for notes, from a list         |
 | `:paste`         | add the clipboard's picture to the note; `:paste name` names its file |
+| `:autoindent`    | indent what's in blocks; `:autoindent on` does it on each save, `off` stops it |
 | `:export`        | save the note as a PDF                |
 | `:Notedown`      | toggle rendering                      |
 

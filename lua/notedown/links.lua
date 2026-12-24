@@ -35,6 +35,7 @@ function M.list(buf, scan)
   if cache[scan] then return cache[scan] end
   local list = {}
   cache[scan] = list
+  local flat = require("notedown.blocks").flat(buf) -- the buffer that the nodes are in
 
   local function taken(root, row, col)
     local node = root:named_descendant_for_range(row, col, row, col + 1)
@@ -52,11 +53,11 @@ function M.list(buf, scan)
       if scan.verbatim[row] then return end
       local link = { row = row, col = col, end_row = end_row, end_col = end_col }
       if type == "uri_autolink" then
-        link.address = vim.treesitter.get_node_text(node, buf):sub(2, -2)
+        link.address = vim.treesitter.get_node_text(node, flat):sub(2, -2)
       else
         for child in node:iter_children() do
           if child:type() == "link_destination" then
-            link.address = vim.treesitter.get_node_text(child, buf):gsub("^<(.*)>$", "%1")
+            link.address = vim.treesitter.get_node_text(child, flat):gsub("^<(.*)>$", "%1")
           elseif child:type() == "link_title" then
             link.titled = true
           elseif child:type() == "link_text" then
@@ -210,7 +211,9 @@ end
 local function under_cursor(buf)
   local row, col = unpack(vim.api.nvim_win_get_cursor(0))
   row = row - 1
-  for _, link in ipairs(M.list(buf, require("notedown.blocks").scan(buf))) do
+  local scan = require("notedown.blocks").scan(buf)
+  col = col - (scan.pad[row] or 0)
+  for _, link in ipairs(M.list(buf, scan)) do
     local after = row > link.row or row == link.row and col >= link.col
     local before = row < link.end_row or row == link.end_row and col < link.end_col
     if after and before then return link end

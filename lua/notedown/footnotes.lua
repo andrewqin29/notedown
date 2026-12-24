@@ -123,7 +123,7 @@ function M.sync(buf)
   local notes = M.read(scan)
   if #notes.refs == 0 and #notes.defs == 0 then return end
 
-  local lines = scan.lines
+  local lines = scan.raw
   local section, counts = {}, {}
   local function put(def)
     section[#section + 1] = "[^" .. def.label .. "]: " .. def.text

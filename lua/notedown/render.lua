@@ -90,6 +90,11 @@ local buffers = {}
 
 local function show(buf, mark)
   if mark.id then return end
+  if not mark.placed then
+    local blocks = require("notedown.blocks")
+    mark.col, mark.opts = blocks.place(blocks.scan(buf), mark.row, mark.col, mark.opts)
+    mark.placed = true
+  end
   mark.opts.strict = false
   local ok, id = pcall(vim.api.nvim_buf_set_extmark, buf, ns, mark.row, mark.col, mark.opts)
   if ok then
@@ -199,8 +204,13 @@ local function set_option(win, name, value)
 end
 
 -- The value for 'concealcursor'. When the cursor's line is rendered too, its concealed
--- text has to stay hidden.
-local function concealcursor(state)
+-- text has to stay hidden. So do the spaces that autoindent.lua added, or the line would
+-- move to the right.
+local function concealcursor(buf, state)
+  if buf == vim.api.nvim_get_current_buf()
+    and require("notedown.blocks").scan(buf).concealed[vim.api.nvim_win_get_cursor(0)[1] - 1] then
+    return "nci"
+  end
   return (state.everywhere or state.held or state.folded) and "nc" or WINDOW.concealcursor
 end
 
@@ -232,10 +242,8 @@ local function hold(buf, state)
       M.request(buf)
     end))
   end
-  if held ~= (state.held or false) or folded ~= (state.folded or false) then
-    state.held, state.folded = held, folded
-    if moving then set_option(0, "concealcursor", concealcursor(state)) end
-  end
+  state.held, state.folded = held, folded
+  if moving and state.shown then set_option(0, "concealcursor", concealcursor(buf, state)) end
 end
 
 -- gj and gk (often mapped to j and k) move through a long line one window width at a
@@ -277,7 +285,7 @@ local function draw_marks(buf, win, state)
       if not rendered then
         value = defaults[name]
       elseif name == "concealcursor" then
-        value = concealcursor(state)
+        value = concealcursor(buf, state)
       end
       set_option(w, name, value)
     end
@@ -363,6 +371,7 @@ local function draw_all(buf)
   if not state or not vim.api.nvim_buf_is_valid(buf) then return end
   local win = require("notedown.window").of(buf)
   if not win then return end
+  require("notedown.blocks").set_parts(buf)
   folds.update(buf, win)
   local mode = vim.fn.mode(true):sub(1, 1)
   if mode ~= "c" then
@@ -434,6 +443,7 @@ local function schedule(buf, state)
       and vim.api.nvim_buf_get_changedtick(buf) ~= state.tick
     local parser = typing and vim.treesitter.get_parser(buf, "notedown", { error = false })
     if not parser then return now() end
+    require("notedown.blocks").set_parts(buf)
     parser:parse(true, now)
   end)
 end

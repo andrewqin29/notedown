@@ -74,7 +74,7 @@ end)
 
 t.test("the keys are nvim's outside lists, and in code", function()
   t.eq(typed({ "text" }, 1, "<CR>x"), { "text", "x" })
-  t.eq(typed({ "text" }, 1, "<Tab>x"), { "text    x" })
+  t.eq(typed({ "text" }, 1, "<Tab>x"), { "text  x" })
   t.eq(typed({ "---" }, 1, "<CR>x"), { "---", "x" })
   t.eq(typed({ ">> python", "- a", "<<" }, 2, "<CR>x"), { ">> python", "- a", "x", "<<" })
   vim.keymap.set("i", "<CR>", function() return "<CR>mapped" end, { expr = true })

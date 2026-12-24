@@ -65,11 +65,11 @@ local function place(buf, row)
   local indent
   for _, block in ipairs(scan.blocks) do
     if not block.kind.bg and not block.within and row >= block.first and row <= block.last then
-      row, indent = block.last, block.indent
+      row, indent = block.last, scan.pad[block.first] + block.indent
     end
   end
   while (scan.fenced[row] or in_table[row]) and (scan.fenced[row + 1] or in_table[row + 1]) do row = row + 1 end
-  local line = scan.lines[row + 1]
+  local line = scan.raw[row + 1]
   local item = require("notedown.lists").parse(line)
   return row, indent or item and item.content or #line:match("^ *"), not line:find("%S")
 end
@@ -77,7 +77,7 @@ end
 -- Adds the block, and puts the cursor at the end of its tag, where a caption can go.
 local function insert(buf, path)
   local row, indent, blank = place(buf, vim.api.nvim_win_get_cursor(0)[1] - 1)
-  local lines = vim.tbl_map(function(line) return (" "):rep(indent) .. line end, { ">> image", path, "<<" })
+  local lines = vim.tbl_map(function(line) return (" "):rep(indent) .. line end, { ">> image", require("notedown.autoindent").step() .. path, "<<" })
   vim.api.nvim_buf_set_lines(buf, blank and row or row + 1, row + 1, false, lines)
   vim.api.nvim_win_set_cursor(0, { row + (blank and 1 or 2), #lines[1] - 1 })
 end
