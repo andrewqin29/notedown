@@ -369,8 +369,9 @@ local function put(buf, run, lines, how)
 end
 
 -- Text to show after the first line of a block, such as "running 3s", as { text, group
--- } by row. It isn't part of the note.
-function M.notes(buf)
+-- } by row. It isn't part of the note. If the note shows as typed (`raw`), only what a run
+-- is doing, or why it can't start.
+function M.notes(buf, raw)
   local out = {}
   if buf == 0 then buf = vim.api.nvim_get_current_buf() end
   if not buffers[buf] or not next(buffers[buf]) then return out end
@@ -382,7 +383,7 @@ function M.notes(buf)
       out[block.first] = { (" · running %ds"):format((vim.uv.now() - run.started) / 1000), "NotedownRunning" }
     elseif run and run.problem then
       out[block.first] = { " · ✗ " .. run.problem, "NotedownError" }
-    elseif run then
+    elseif run and not raw then
       local output = code_of(scan, block) ~= run.code and M.output(scan, block)
       if output then out[output.first] = { " · code has changed", "NotedownOutputLabel" } end
       if not output and run.missing then
@@ -406,8 +407,9 @@ local shown = vim.api.nvim_create_namespace("notedown.run.shown")
 
 function M.draw(buf)
   vim.api.nvim_buf_clear_namespace(buf, shown, 0, -1)
-  if not require("notedown.render").enabled then return end
-  for row, note in pairs(M.notes(buf)) do
+  local render = require("notedown.render")
+  if not render.enabled then return end
+  for row, note in pairs(M.notes(buf, not render.shows(buf))) do
     local line = vim.api.nvim_buf_get_lines(buf, row, row + 1, false)[1] or ""
     -- Inline, because Neovim draws nothing after the end of a folded line.
     vim.api.nvim_buf_set_extmark(buf, shown, row, #line, { virt_text = { note }, virt_text_pos = "inline", priority = 5000 })

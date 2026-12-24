@@ -19,7 +19,8 @@ M.OPTIONS = { signcolumn = "no", foldcolumn = "0", cursorline = false,
   scrolloff = 0, smoothscroll = true }
 
 -- What to restore afterwards, or nil when not in either mode: { win, buf, raw,
--- modifiable, options (the window's), statusline, showtabline }.
+-- modifiable, options (the window's), statusline, showtabline, maps (the note's own
+-- mappings by mode, while reading) }.
 local state
 
 -- Window options to restore for notes that were left while being read, for example by
@@ -34,13 +35,21 @@ local function set_options(win, options)
   end
 end
 
--- Makes the note editable again and removes reading mode's keys.
+-- Makes the note editable again, if it was being read, and brings back its own mappings.
 local function writable(s)
+  if not s.maps then return end
   vim.bo[s.buf].modifiable = s.modifiable
   for _, key in ipairs(M.EDIT_KEYS) do pcall(vim.keymap.del, { "n", "x" }, key, { buffer = s.buf }) end
-  require("notedown.lists").attach(s.buf) -- restores its mapping of o
   pcall(vim.keymap.del, "n", "<Esc>", { buffer = s.buf })
   require("notedown.scroll").detach()
+  vim.api.nvim_buf_call(s.buf, function()
+    for mode, maps in pairs(s.maps) do
+      for _, map in ipairs(maps) do
+        if vim.fn.maparg(map.lhs, mode, false, true).buffer ~= 1 then vim.fn.mapset(mode, false, map) end
+      end
+    end
+  end)
+  s.maps = nil
 end
 
 -- Puts the note back to normal.
@@ -52,14 +61,19 @@ local function release(s)
   render.raw(s.buf, false)
 end
 
+-- Puts the window back to normal.
+local function restore(s)
+  if vim.api.nvim_win_is_valid(s.win) then set_options(s.win, s.options) end
+  vim.o.statusline, vim.o.showtabline = s.statusline, s.showtabline
+  pcall(function() require("lualine").hide({ unhide = true }) end)
+end
+
 local function exit()
   if not state then return end
   local s = state
   state = nil
   release(s)
-  if vim.api.nvim_win_is_valid(s.win) then set_options(s.win, s.options) end
-  vim.o.statusline, vim.o.showtabline = s.statusline, s.showtabline
-  pcall(function() require("lualine").hide({ unhide = true }) end)
+  restore(s)
 end
 
 -- The status line. With a single global one, it shows the note's even from other
@@ -82,6 +96,7 @@ local function look(raw)
     writable(state)
     set_options(state.win, { scrolloff = state.options.scrolloff, smoothscroll = state.options.smoothscroll })
   else
+    state.maps = { n = vim.api.nvim_buf_get_keymap(buf, "n"), x = vim.api.nvim_buf_get_keymap(buf, "x") }
     vim.bo[buf].modifiable = false
     for _, key in ipairs(M.EDIT_KEYS) do
       vim.keymap.set({ "n", "x" }, key, "<Nop>", { buffer = buf, desc = "Reading mode: read-only" })
@@ -119,12 +134,27 @@ local function switched()
   if buf == state.buf then return end
   release(state)
   left[state.buf] = state.options
-  state.buf = buf
   if vim.bo[buf].filetype == "notedown" then
+    state.buf = buf
     take(state.raw)
   else
-    state.modifiable = vim.bo[buf].modifiable
-    exit()
+    restore(state)
+    state = nil
+  end
+end
+
+-- With `localoptions` in 'sessionoptions', a session saved while reading has reading
+-- mode's options and keys, but not the mode. So leave it.
+local function session_loaded()
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    local buf = vim.api.nvim_win_get_buf(win)
+    local reading = vim.bo[buf].filetype == "notedown" and not vim.bo[buf].modifiable and not (state and state.buf == buf)
+      and vim.api.nvim_buf_call(buf, function() return vim.fn.maparg("i", "n") == "<Nop>" end)
+    if reading then
+      writable({ buf = buf, modifiable = true, maps = {} })
+      require("notedown.lists").attach(buf)
+      for name in pairs(M.OPTIONS) do vim.wo[win][name] = vim.go[name] end
+    end
   end
 end
 
@@ -178,6 +208,7 @@ function M.setup()
   local group = vim.api.nvim_create_augroup("notedown.reading", { clear = true })
   vim.api.nvim_create_autocmd("BufWinEnter", { group = group, callback = switched })
   vim.api.nvim_create_autocmd("WinNew", { group = group, callback = split })
+  vim.api.nvim_create_autocmd("SessionLoadPost", { group = group, callback = session_loaded })
   vim.api.nvim_create_autocmd("WinClosed", {
     group = group,
     callback = function(event)
