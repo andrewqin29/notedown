@@ -8,7 +8,7 @@
 --   in the line       if it's one row tall
 --
 -- Math, pictures and diagrams on their own lines are centered, and pictures have their
--- caption below. In callouts, added lines get the callout's background and bars.
+-- caption below, on the same side as the picture if it isn't centered. In callouts, added lines get the callout's background and bars.
 --
 -- With the cursor on an image, its text shows instead. A picture then moves below its
 -- line. Others leave their added lines blank, so that nothing around them moves. A
@@ -128,7 +128,12 @@ function M.marks(item, at)
   local before, after = M.around(item, at.lines)
   local alone = not before and not after
   local centered = alone and item.type ~= "heading"
-  local function center(width) return math.max(0, math.floor((at.columns - width) / 2)) end
+  -- The column where something this wide starts: in the center, or as the picture says.
+  local function column(width)
+    if item.align == "left" then return item.left end
+    local space = at.columns - width
+    return math.max(0, item.align == "right" and space or math.floor(space / 2))
+  end
 
   local rows = M.placeholders(at.width, at.height)
   local one_line = #at.lines == 1
@@ -139,7 +144,7 @@ function M.marks(item, at)
   local hides = alone and at.wraps and item.type ~= "video" and ((at.fitting or 0) > 0 or at.before or at.after) and true or false
   if hides then in_line = false end
   local over = not in_line and (hides and at.fitting > 0 or not at.wraps and (not after or not one_line))
-  local offset = centered and math.max(center(at.width), M.bars(at.callouts)) or over and (item.title and M.bars(at.callouts) or item.col) or 0
+  local offset = centered and math.max(column(at.width), M.bars(at.callouts)) or over and (item.title and M.bars(at.callouts) or item.col) or 0
   -- How many of the image's rows go over its text. The rest go below.
   local covering = over and math.min(#rows, hides and at.fitting or #at.lines) or in_line and 1 or 0
   if hides and at.hidden and not stays then covering = math.min(#rows, at.typed) end
@@ -152,11 +157,11 @@ function M.marks(item, at)
     local most = math.max(1, math.floor(at.columns * CAPTION_WIDTH))
     if at.caption then
       for _, line in ipairs(at.caption(most)) do
-        below[#below + 1] = vim.list_extend({ { spaces(center(line[2])) } }, line[1])
+        below[#below + 1] = vim.list_extend({ { spaces(column(line[2])) } }, line[1])
       end
     else
       for _, line in ipairs(convert.wrap(item.caption, most)) do
-        below[#below + 1] = { { spaces(center(vim.api.nvim_strwidth(line))) }, { line, "NotedownImageCaption" } }
+        below[#below + 1] = { { spaces(column(vim.api.nvim_strwidth(line))) }, { line, "NotedownImageCaption" } }
       end
     end
   end

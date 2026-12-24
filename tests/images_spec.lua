@@ -105,6 +105,18 @@ t.test("sizes keep an image's shape", function()
   t.eq({ store.size(image, 80, 10, false, true) }, { 40, 10 }, "to the height")
 end)
 
+t.test("a picture and its caption are on the left, on the right or in the center", function()
+  local function placed(title, lines)
+    local item = find.items(t.open(lines or { ">> image " .. title, "a.png", "cap", "<<" }))[1]
+    return marks(item, { lines = { "a" }, width = 4, height = 2, hidden = true })
+  end
+  t.eq(placed(""), { "3:0 / 8 <4> / 8 <4> / 8 cap" })
+  t.eq(placed("50 center"), placed(""))
+  t.eq(placed("left 50"), { "3:0 / 0 <4> / 0 <4> / 0 cap" })
+  t.eq(placed("50 right"), { "3:0 / 16 <4> / 16 <4> / 17 cap" })
+  t.eq(placed("", { "- a", "  >> image left", "  a.png", "  <<" }), { "3:0 / 4 <4> / 4 <4>" }, "under the item's text")
+end)
+
 t.test("a number after >> image is its share of the width, from 1 to 100", function()
   for title, share in pairs({ ["50"] = 0.5, ["5%"] = 0.05, ["100"] = 1, [""] = false, ["0"] = false, ["101"] = false, big = false }) do
     t.eq(find.items(t.open({ ">> image " .. title, "a.png", "<<" }))[1].share or false, share, title)

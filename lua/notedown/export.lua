@@ -142,8 +142,8 @@ end
 -- Text that isn't in the note's rows by itself, like a theorem's name.
 function Page:words(text, at) return self:line(text .. "\n", {}, pieces.math(text), at) end
 
--- An image on its own, centered on the page. `share` is from find.lua.
-function Page:display(source, rows, at, share)
+-- An image on its own, centered on the page. `share` and `align` are from find.lua.
+function Page:display(source, rows, at, share, align)
   local asset = self.asset(source, at.color)
   if not asset then return "" end
   if asset.problem then return self:typed(rows[1], rows[2]) end
@@ -155,7 +155,7 @@ function Page:display(source, rows, at, share)
   else
     style = ("width:%.1fpx;max-width:%s"):format(asset.width, source.kind == "mermaid" and "100%" or "80%")
   end
-  return '<div class="display">' .. image(asset, style, source.text) .. "</div>"
+  return ('<div class="display" style="text-align:%s">'):format(align or "center") .. image(asset, style, source.text) .. "</div>"
 end
 
 function Page:typed(first, last)
@@ -244,11 +244,11 @@ function Page:block(block, at)
   local item = self.items[block.first]
   if not item then return self:typed(block.first, block.last) end
   if kind.banner then return self:banner(item.source) end
-  local shown = self:display(item.source, { block.first, block.last }, at, item.share)
+  local shown = self:display(item.source, { block.first, block.last }, at, item.share, item.align)
   if not kind.picture or not item.caption then return shown end
   -- Also in the first round, which finds the caption's math.
   local color, asset = "NotedownImageCaption", self.asset(item.source)
-  local caption = ('<div class="caption" style="%s">%s</div>'):format(css({ color }), self:words(item.caption, { color = color }))
+  local caption = ('<div class="caption" style="%stext-align:%s">%s</div>'):format(css({ color }), item.align, self:words(item.caption, { color = color }))
   return asset and asset.problem and shown or shown .. caption
 end
 

@@ -16,7 +16,8 @@
 --   tikz      a drawing. \begin{tikzpicture} is optional.
 --   mermaid   a diagram
 --   image     the path or URL of a picture. The lines after it are its caption.
---             After the tag there can be its width, as a percentage of the text's.
+--             After the tag there can be its width, as a percentage of the text's, and
+--             left, right or center.
 --   video     the path of a video. After the tag there can be auto, loop and mute.
 --   title, subtitle
 --             large centered text. A subtitle can be inside a title. "boxed" after the tag

@@ -20,7 +20,7 @@ local SECTIONS = {
     { ">> latex … <<", "typeset formulas, one per line" },
     { ">> mermaid … <<", "a diagram" },
     { ">> tikz … <<", "a TikZ drawing" },
-    { ">> image … <<", "a picture file, the lines after it its caption; >> image 50: half the text's width" },
+    { ">> image … <<", "a picture file, the lines after it its caption; >> image 50 left: half the text's width, on the left" },
     { ">> video auto loop mute … <<", "a video file; <Space> on it plays and pauses" },
     { ">> boxed … <<", "its lines in a box" },
     { ">> title … <<", "the note's title, larger still and centered (>> title boxed: in a box)" },

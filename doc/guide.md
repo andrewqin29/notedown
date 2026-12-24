@@ -25,7 +25,7 @@ Everything notedown does. The [README](../README.md) has how to install it and t
 | `$\phi: G \to H$`                                | math in a line of text                                      |
 | `>> mermaid` … `<<`                              | a mermaid diagram                                           |
 | `>> tikz` … `<<`                                 | a TikZ drawing, or a `tikzcd` diagram                       |
-| `>> image` … `<<`                                | a picture, centered, with its caption (below)               |
+| `>> image` … `<<`                                | a picture with its caption (below)                         |
 | `>> video` … `<<`                                | a video file, played in the note                            |
 | `>> boxed` … `<<`                                | its lines in a box                                          |
 | `>> title` … `<<`                                | the note's title, larger still and centered                 |
@@ -96,7 +96,7 @@ number when blocks added before it change the numbers; a name follows its theore
 
 With [blink.cmp](https://github.com/saghen/blink.cmp), typing `>>` offers the
 tags, and accepting one adds the `<<` after it. After `>> video` it offers `auto`,
-`loop` and `mute`, and after an `@`, the note's theorems.
+`loop` and `mute`, after `>> image` where it goes, and after an `@`, the note's theorems.
 
 Paragraphs are justified, a breadcrumb at the top of the window shows the
 headings above the cursor, and the line under the cursor shows as typed. Images,
@@ -132,6 +132,9 @@ The cosets of $H$ in *G*
 `>> image 50` makes it 50% as wide as the text, from 1 to 100, larger than the file if need be.
 It always keeps its shape, so a tall one is narrower if it wouldn't fit in the window. Without
 a number it's shown at its own size, up to 80% of the width and 20 rows.
+
+`left`, `right` or `center` after the tag says where it goes, with its caption, alone or with a
+size: `>> image 50 left`. Without one it's in the center.
 
 `:paste` adds the picture on the clipboard below the cursor, such as a screenshot. It's
 saved in the `images` folder next to the note as `rings-1.png`, `rings-2.png` and so on in

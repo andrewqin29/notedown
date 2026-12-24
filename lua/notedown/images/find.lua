@@ -9,6 +9,8 @@
 --   cell          true for math in a table, which tables.lua draws. Only here for errors.
 --   caption       a picture's caption
 --   share         how much of the text's width a picture takes, up to 1, if the note says
+--   align         "left", "right" or "center", for a picture
+--   left          the column that a picture on the left starts in
 --   key           identifies the image, even after other parts of the note change
 --
 -- Images come from >> blocks (blocks.lua), # and ## headings (headings.lua), theorem
@@ -122,7 +124,8 @@ local function video(buf, scan, block, add)
 end
 
 -- Adds an >> image block. Its first line with text is the file or URL, and the others are
--- the caption. After the tag there can be its width, as a percentage of the text's.
+-- the caption. After the tag there can be its width, as a percentage of the text's, and
+-- left, right or center.
 local function picture(buf, scan, block, add)
   local text = {}
   for row = block.first + 1, block.last - 1 do
@@ -131,7 +134,12 @@ local function picture(buf, scan, block, add)
   end
   local address = table.remove(text, 1)
   if not address then return end
-  local percent = tonumber(block.title:match("^(%d+)%%?$"))
+  local share, align
+  for word in block.title:lower():gmatch("%S+") do
+    local percent = tonumber(word:match("^(%d+)%%?$"))
+    if percent and percent >= 1 and percent <= 100 then share = percent / 100 end
+    if word == "left" or word == "right" or word == "center" then align = word end
+  end
   add({
     source = { kind = "picture", path = resolve(buf, address) },
     type = "picture",
@@ -141,7 +149,9 @@ local function picture(buf, scan, block, add)
     end_col = #scan.lines[block.last + 1],
     block = true,
     caption = #text > 0 and table.concat(text, " ") or nil,
-    share = percent and percent >= 1 and percent <= 100 and percent / 100 or nil,
+    share = share,
+    align = align or "center",
+    left = block.at,
   }, address)
 end
 
