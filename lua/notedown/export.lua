@@ -485,7 +485,7 @@ local STYLE = [[
 html { background: BG; color: FG; font: 10pt/1.55 FONT; -webkit-print-color-adjust: exact; print-color-adjust: exact;
   font-variant-ligatures: none; }
 body { margin: 0; overflow-wrap: break-word; }
-p { margin: 0.7em 0; text-align: justify; orphans: 2; widows: 2; }
+p { margin: 0.7em 0; text-align: ALIGN; orphans: 2; widows: 2; }
 a { color: inherit; text-decoration: none; }
 p:has(+ .display), p:has(+ .codeblock), p:has(+ table) { break-after: avoid; }
 h1, h2, h3, h4, h5, h6 { margin: 1.3em 0 0.5em; line-height: 1.3; break-after: avoid; break-inside: avoid; }
@@ -550,6 +550,7 @@ function M.html(page, asset)
     DIM = color("NotedownDash") or "gray",
     BORDER = color("NotedownTableBorder") or "gray",
     TITLE = color("NotedownTitle"),
+    ALIGN = require("notedown.config").get("justify") and "justify" or "left",
     CODE = color("NotedownCode", "bg") or "transparent",
     FONT = (font and '"' .. font.family .. '", ' or "") .. "monospace",
   }

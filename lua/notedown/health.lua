@@ -25,6 +25,11 @@ function M.check()
     end
   end
 
+  local config = require("notedown.config")
+  local problems = config.problems()
+  for _, problem in ipairs(problems) do health.error("notedown.lua: " .. problem, ":config opens it") end
+  if #problems == 0 then health.ok("settings: " .. vim.fn.fnamemodify(config.file(), ":~")) end
+
   health.start("notedown: images")
   if require("notedown.images.terminal").supported() then
     health.ok("the terminal shows images")

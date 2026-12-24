@@ -105,7 +105,9 @@ function M.open()
 
   local name = vim.api.nvim_buf_get_name(note)
   local folder = name ~= "" and vim.fs.dirname(name) or vim.fn.getcwd()
-  local start = vim.fn.fnamemodify(name ~= "" and name:gsub("%.nd$", "") or folder .. "/note", ":~")
+  local where = require("notedown.config").get("export_folder")
+  if where == "." then where = folder end
+  local start = vim.fn.fnamemodify(where .. "/" .. (name ~= "" and vim.fs.basename(name):gsub("%.nd$", "") or "note"), ":~")
 
   local colors, chosen = choices(), 1
   for i, choice in ipairs(colors) do

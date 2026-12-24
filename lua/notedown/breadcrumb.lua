@@ -81,7 +81,7 @@ function M.update(win)
   local buf = vim.api.nvim_win_get_buf(win)
   local note = require("notedown.window").is_note(buf)
   local floating = vim.api.nvim_win_get_config(win).relative ~= ""
-  local wanted = note and not floating
+  local wanted = note and not floating and require("notedown.config").get("breadcrumb")
   local current = vim.wo[win].winbar
   if wanted and current ~= EXPR then
     vim.wo[win].winbar = EXPR
@@ -90,12 +90,16 @@ function M.update(win)
   end
 end
 
+function M.update_all()
+  for _, win in ipairs(vim.api.nvim_list_wins()) do M.update(win) end
+end
+
 function M.setup()
   vim.api.nvim_create_autocmd({ "BufWinEnter", "FileType", "WinNew" }, {
     group = vim.api.nvim_create_augroup("notedown.breadcrumb", { clear = true }),
     callback = function() M.update(vim.api.nvim_get_current_win()) end,
   })
-  for _, win in ipairs(vim.api.nvim_list_wins()) do M.update(win) end
+  M.update_all()
 end
 
 return M

@@ -82,8 +82,8 @@ end while editing:
 ```
 
 The note looks the same with and without them: they're left out when it's drawn, when code is run and in PDFs.
-`:autoindent on` does it each time a note is saved, also after nvim is restarted, until
-`:autoindent off`. It's off at first.
+`:autoindent on` does it each time a note is saved, until `:autoindent off`. It's a
+[setting](#settings), off at first.
 
 ### Theorems
 
@@ -235,6 +235,7 @@ typed).
 | `:theme`         | colors for notes, from a list         |
 | `:paste`         | add the clipboard's picture to the note; `:paste name` names its file |
 | `:autoindent`    | indent what's in blocks; `:autoindent on` does it on each save, `off` stops it |
+| `:config`        | all settings, in one file; `F1` there lists the defaults |
 | `:export`        | save the note as a PDF                |
 | `:Notedown`      | toggle rendering                      |
 
@@ -247,6 +248,47 @@ nvim's help.
 `:live` splits the note's window in two: the note as typed, and a preview that follows as you type. They're
 beside each other in a wide window, and one above the other in a tall one. `:live flip` swaps
 them, until nvim is closed. Moving in either moves both. The preview can be scrolled and its links followed, but not edited; `Esc` in it goes back to editing.
+
+## Settings
+
+They're all in one file, `notedown.lua` in Neovim's config folder (`~/.config/nvim`):
+
+```lua
+return {
+  -- OPENING NOTES
+  -- how notes open: "normal", "raw", "read" or "live"
+  mode = "live",
+  -- one from :theme, which changes this too
+  theme = "winter",
+  ...
+}
+```
+
+`:config` opens it, and makes it the first time, with every setting as it is now. After an update it adds
+the ones that are new. A setting that isn't in the file has its default. `F1` in the file lists the
+defaults. Saving it applies the settings right away, and tells what's wrong if there's a mistake: that setting keeps its default. `:theme` and `:autoindent on` change their
+line in the file. If they can't, as when code in it works out the value, they only change it until Neovim
+closes, and say so.
+
+| Setting         | Default     | What it does |
+| --------------- | ----------- | ------------ |
+| `mode`          | `"normal"`  | how notes open: `"normal"`, `"raw"`, `"read"` or `"live"` |
+| `theme`         | `"default"` | one from `:theme` |
+| `width`         | `0`         | columns of text, centered, as with `:setwidth`; 0 fills the window |
+| `justify`       | `true`      | straight right edges for paragraphs |
+| `breadcrumb`    | `true`      | the current headings, at the top of the window |
+| `smooth_scroll` | `true`      | scroll smoothly in reading mode and the live preview |
+| `heading_font`  | `"auto"`    | the font of large headings; `"auto"` is the terminal's |
+| `autoindent`    | `false`     | indent what's in blocks on each save |
+| `live_side`     | `"left"`    | the side of the live preview, or `"right"` |
+| `image_folder`  | `"images"`  | where `:paste` saves pictures, from the note's folder |
+| `image_width`   | `80`        | the widest a picture is if its tag has no size, in % of the text |
+| `run`           | `{}`        | your own commands for [running code](#running-code) |
+| `run_timeout`   | `60`        | seconds until a program is stopped |
+| `fold_output`   | `15`        | outputs with more lines than this start folded |
+| `export_folder` | `"."`       | where `:export` saves, from the note's folder |
+
+A note that a session brings back opens as usual, whatever `mode` is, and a new one isn't opened to read.
 
 ## Running code
 
@@ -265,18 +307,18 @@ print(6 * 7)
 
 Each block is a whole program, run in the note's folder with your own permissions: there's
 no sandbox, so read code from others before running it. Nothing runs by itself. A run is
-stopped after 60 seconds, and the first 200 lines are kept. `Enter` folds the output, and one
+stopped after 60 seconds (the setting `run_timeout`), and the first 200 lines are kept. `Enter` folds the output, and one
 over 15 lines starts folded.
 
 Python, JavaScript, TypeScript, shell, Lua, Ruby, Perl, PHP, R, Julia, Octave, OCaml, Haskell, Elixir,
 Lisp, Scala, Dart, Swift, Go, Java, C, C++, Rust, Zig and Nim run if their own programs are installed
-(`:checkhealth notedown` lists which). To run one another way, or add one, by its filetype:
+(`:checkhealth notedown` lists which). To run one another way, or add one, by its filetype, in the [settings](#settings):
 
 ```lua
-vim.g.notedown_run = {
+run = {
   python = { "uv", "run", "$FILE" },
   c = { { "clang", "-O2", "$FILE", "-o", "$OUT" }, { "$OUT" } }, -- each once the one before is done
-}
+},
 ```
 
 An output can't be edited, only deleted whole: `dd` on its `output` line.
@@ -321,11 +363,7 @@ can set.
 
 Headings, titles and theorem names are drawn in the terminal's font, which has to be installed on the
 system too. Without it, or over ssh, they're in JetBrains Mono or else the system's monospace
-font. To choose another:
-
-```lua
-vim.g.notedown_font = "Fira Code"
-```
+font. The [setting](#settings) `heading_font` has them in another.
 
 `:checkhealth notedown` tells which one is used.
 

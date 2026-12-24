@@ -1,5 +1,5 @@
 -- Finds the font to draw headings and titles in: the terminal's own, so that they match
--- the text. Set vim.g.notedown_font to the name of another one to use that.
+-- the text. Or the one in the setting heading_font.
 --
 -- Ghostty tells us its font, and for kitty we read its config file. If that doesn't
 -- work, as over ssh, or if the font isn't installed, we use JetBrains Mono or else the
@@ -56,7 +56,8 @@ local found, found_for
 
 -- The font to use, as from find(), or nil without fontconfig.
 function M.get()
-  local own = vim.g.notedown_font
+  local own = require("notedown.config").get("heading_font")
+  if own == "auto" then own = nil end
   if found == nil or found_for ~= own then
     found, found_for = false, own
     for _, name in ipairs({ own or terminal() or "", "JetBrainsMono Nerd Font", "JetBrains Mono", "monospace" }) do

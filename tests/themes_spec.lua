@@ -2,6 +2,7 @@
 local t = require("tests.t")
 local highlights = require("notedown.highlights")
 local themes = require("notedown.themes")
+local config = require("notedown.config")
 
 local function by_id(id)
   for _, entry in ipairs(themes.list()) do
@@ -10,8 +11,8 @@ local function by_id(id)
 end
 
 local function saved()
-  local ok, lines = pcall(vim.fn.readfile, vim.fn.stdpath("state") .. "/notedown/theme")
-  return ok and lines[1] or nil
+  local ok, lines = pcall(vim.fn.readfile, config.file())
+  return ok and config.read(table.concat(lines, "\n")).theme or nil
 end
 
 -- How far apart two colors are: 1 to 21, by WCAG.
@@ -101,12 +102,11 @@ end)
 
 t.test("the one kept is on again, and one that's gone isn't", function()
   with_default(function()
-    local path = vim.fn.stdpath("state") .. "/notedown/theme"
     themes.set("default")
-    vim.fn.writefile({ "gone" }, path)
+    config.values.theme = "gone"
     themes.setup()
     t.eq(themes.current, "default")
-    vim.fn.writefile({ "sepia" }, path)
+    config.values.theme = "sepia"
     themes.setup()
     t.eq(themes.current, "sepia")
   end)

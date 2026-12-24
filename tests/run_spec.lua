@@ -1,5 +1,6 @@
 -- Running code blocks (run.lua), with sh, which is everywhere, and commands made of it.
 local t = require("tests.t")
+local config = require("notedown.config")
 local run = require("notedown.run")
 
 local function lines() return vim.api.nvim_buf_get_lines(0, 0, -1, false) end
@@ -72,10 +73,9 @@ t.test("stopped, by Shift-Enter or for how long it takes, with all it started", 
   t.eq({ lines()[4], lines()[5] }, { ">> output stopped", "a" })
   t.wait(900)
   t.eq(vim.fn.filereadable(mark), 0)
-  local before = run.TIMEOUT
-  run.TIMEOUT = 200
+  config.values.run_timeout = 0.2
   t.eq(ran({ ">> sh", "sleep 20", "<<" }, 1)[4], ">> output stopped after 0 s")
-  run.TIMEOUT = before
+  config.values.run_timeout = nil
 end)
 
 t.test("a long output is cut short, and starts folded", function()
@@ -100,7 +100,7 @@ t.test("a long output is cut short, and starts folded", function()
 end)
 
 t.test("commands: a language's own, a compiler's, one that isn't there", function()
-  vim.g.notedown_run = {
+  config.values.run = {
     python = { "sh", "-c", 'tr a-z A-Z < "$1"', "sh", "$FILE" },
     c = { { "sh", "-c", 'grep -q main "$1" || { echo "$1:1: no main"; exit 1; }; echo "echo made" > "$2"; chmod +x "$2"', "sh", "$FILE", "$OUT" },
       { "sh", "$OUT" } },
@@ -113,7 +113,7 @@ t.test("commands: a language's own, a compiler's, one that isn't there", functio
   t.eq(run.notes(0)[0][1], " · ✗ no-such-compiler isn't installed")
   ran({ ">> json", "{}", "<<" }, 1)
   t.eq(run.notes(0)[0][1], " · ✗ can't be run")
-  vim.g.notedown_run = nil
+  config.values.run = nil
 end)
 
 t.test("packages: a .venv over the note, node_modules, a block's own, and what's missing", function()
@@ -145,7 +145,7 @@ t.test("packages: a .venv over the note, node_modules, a block's own, and what's
   t.eq(run.notes(0)[3][1], ' · add #require "stdio";; at the top')
   note({ ">> javascript", "x", "<<" })
   t.eq(run.notes(0)[3][1], " · nope isn't in a node_modules by the note")
-  vim.g.notedown_run = nil
+  config.values.run = nil
   if vim.fn.executable("deno") + vim.fn.executable("bun") + vim.fn.executable("tsx") == 0 then
     local out, dir = note({ ">> typescript", "x", "<<" }, function(dir) vim.fn.mkdir(dir .. "/node_modules/foo", "p") end)
     t.eq(out[6], "foo")

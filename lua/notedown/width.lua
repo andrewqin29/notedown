@@ -130,6 +130,7 @@ function M.set(width)
 end
 
 function M.setup()
+  M.width = require("notedown.config").get("width")
   local group = vim.api.nvim_create_augroup("notedown.width", { clear = true })
   local later = function() vim.schedule(M.layout) end
   vim.api.nvim_create_autocmd({ "WinNew", "WinClosed", "BufWinEnter", "FileType", "VimResized", "TabEnter" },

@@ -2,6 +2,7 @@
 local t = require("tests.t")
 local autoindent = require("notedown.autoindent")
 local blocks = require("notedown.blocks")
+local config = require("notedown.config")
 local export = require("notedown.export")
 
 local function lines() return vim.api.nvim_buf_get_lines(0, 0, -2, false) end -- without t.open's last one
@@ -14,9 +15,9 @@ end
 
 -- Runs fn with it on.
 local function on(fn)
-  autoindent.set(true)
+  config.set("autoindent", true)
   local ok, problem = pcall(fn)
-  autoindent.set(false)
+  config.set("autoindent", false)
   if not ok then error(problem, 0) end
 end
 
@@ -85,7 +86,7 @@ t.test(":autoindent on does it on each save, and is remembered", function()
   vim.cmd("silent write")
   t.eq(lines(), note, "off at first")
   t.keys(":autoindent on<CR>")
-  t.eq(vim.fn.readfile(vim.fn.stdpath("state") .. "/notedown/autoindent"), { "on" })
+  t.eq(config.read(table.concat(vim.fn.readfile(config.file()), "\n")).autoindent, true)
   vim.api.nvim_win_set_cursor(0, { 2, 2 })
   t.keys("ix<Esc>")
   vim.cmd("silent write")

@@ -135,10 +135,11 @@ local function wrap(line, skip, columns, marks, formulas, picture)
   -- One column short of the window, like other paragraphs.
   local fit = math.max(1, columns - hang - 1)
   local out = {}
+  local even = require("notedown.config").get("justify")
   local lines = justify.break_lines(words(text, fit), fit, not plain)
   for n, list in ipairs(lines) do
     local shown = n == 1 and vim.tbl_map(pieces.chunk, prefix) or { { (" "):rep(hang) } }
-    local extra = plain and justify.stretch(list, fit) or {}
+    local extra = plain and even and justify.stretch(list, fit) or {}
     for k, word in ipairs(list) do
       for _, piece in ipairs(word.pieces) do shown[#shown + 1] = pieces.chunk(piece) end
       if k < #list and word.gap > 0 then
@@ -152,7 +153,7 @@ end
 
 -- A cache key of everything that affects how a line shows, except its math images.
 local function key(line, columns, marks)
-  local parts = { columns, line }
+  local parts = { columns, line, tostring(require("notedown.config").get("justify")) }
   for _, mark in ipairs(marks) do
     local opts = mark.opts
     vim.list_extend(parts, { mark.col, opts.end_col or "", tostring(mark.typed), opts.hl_group or "", opts.virt_text_pos or "" })

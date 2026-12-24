@@ -10,29 +10,12 @@
 -- This is only to make the text easier to read. blocks.lua takes the spaces off again, so
 -- the note is drawn, run and exported the same way with and without them.
 --
--- :autoindent on does it each time a note is saved, until :autoindent off. This is remembered.
+-- :autoindent on does it each time a note is saved, until :autoindent off. That's a
+-- setting (config.lua).
 
 local M = {}
 
-local function file() return vim.fn.stdpath("state") .. "/notedown/autoindent" end
-
-local on -- nil until it's read from the file
-
-function M.on()
-  if on == nil then
-    local ok, lines = pcall(vim.fn.readfile, file())
-    on = ok and lines[1] == "on"
-  end
-  return on
-end
-
-function M.set(value)
-  on = value
-  vim.fn.mkdir(vim.fs.dirname(file()), "p")
-  if not pcall(vim.fn.writefile, { value and "on" or "off" }, file()) then
-    vim.notify("notedown: can't write " .. file(), vim.log.levels.WARN)
-  end
-end
+function M.on() return require("notedown.config").get("autoindent") end
 
 -- The spaces to add in a block that's being typed.
 function M.step() return M.on() and (" "):rep(require("notedown.blocks").STEP) or "" end
@@ -103,7 +86,7 @@ end
 function M.setup()
   vim.api.nvim_create_user_command("Autoindent", function(args)
     if args.args == "on" or args.args == "off" then
-      M.set(args.args == "on")
+      require("notedown.config").set("autoindent", args.args == "on")
       return vim.notify(M.on() and "Notes are indented when they're saved" or "Notes aren't indented when they're saved")
     elseif args.args ~= "" then
       return vim.notify("It's :autoindent, :autoindent on or :autoindent off", vim.log.levels.WARN)

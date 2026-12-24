@@ -13,9 +13,9 @@
 --
 -- Every block is a separate program, run in the note's folder. Compiled languages are
 -- built in a temporary folder first. You can set your own commands by filetype, either
--- one or a list to run in order:
+-- one or a list to run in order, in the setting `run`:
 --
---   vim.g.notedown_run = {
+--   run = {
 --     python = { "uv", "run", "$FILE" },
 --     c = { { "clang", "-O2", "$FILE", "-o", "$OUT" }, { "$OUT" } },
 --   }
@@ -28,9 +28,9 @@ local M = {}
 
 local ns = vim.api.nvim_create_namespace("notedown.run")
 
--- Limits: time per run (ms), lines of output kept, bytes kept per line, and bytes of
+-- Limits: lines of output kept, bytes kept per line, and bytes of
 -- output after which a run is stopped.
-M.TIMEOUT, M.LINES, M.WIDTH, M.MOST = 60000, 200, 1000, 20 * 1024 * 1024
+M.LINES, M.WIDTH, M.MOST = 200, 1000, 20 * 1024 * 1024
 
 local function compiled(compiler, ...) return { { compiler, ... }, { "$OUT" } } end
 
@@ -83,7 +83,7 @@ local function above(cwd, names, kind) return vim.fs.find(names, { path = cwd, u
 -- Adapts the commands and code for that. Returns nil and a message if something is
 -- missing.
 local function with_packages(filetype, steps, code, cwd)
-  if (vim.g.notedown_run or {})[filetype] then return steps, code end
+  if require("notedown.config").get("run")[filetype] then return steps, code end
   if filetype == "python" then
     if ("\n" .. code):find("\n# /// script%s*\n") then
       if vim.fn.executable("uv") == 0 then return nil, "uv isn't installed, which gets what the block depends on" end
@@ -131,7 +131,7 @@ local buffers = {}
 -- The commands for a filetype as a list of steps, or nil and the reason why there are
 -- none.
 local function command_for(filetype)
-  local own = (vim.g.notedown_run or {})[filetype]
+  local own = require("notedown.config").get("run")[filetype]
   local choices = own and { own } or COMMANDS[filetype]
   if not choices then return nil, "can't be run" end
   local missing
@@ -144,12 +144,12 @@ local function command_for(filetype)
 end
 
 -- Whether we have a command for the filetype, even if its program isn't installed.
-function M.knows(filetype) return ((vim.g.notedown_run or {})[filetype] or COMMANDS[filetype]) ~= nil end
+function M.knows(filetype) return (require("notedown.config").get("run")[filetype] or COMMANDS[filetype]) ~= nil end
 
 -- For :checkhealth: which languages can and can't be run.
 function M.languages()
   local can, cannot = {}, {}
-  local all = vim.tbl_extend("force", COMMANDS, vim.g.notedown_run or {})
+  local all = vim.tbl_extend("force", COMMANDS, require("notedown.config").get("run"))
   for filetype in vim.spairs(all) do
     table.insert(command_for(filetype) and can or cannot, filetype)
   end
@@ -302,8 +302,9 @@ local function start(steps, filetype, code, cwd, done)
     process = result
   end
 
-  timer:start(M.TIMEOUT, 0, vim.schedule_wrap(function()
-    kill(("stopped after %d s"):format(M.TIMEOUT / 1000))
+  local seconds = require("notedown.config").get("run_timeout")
+  timer:start(math.floor(seconds * 1000), 0, vim.schedule_wrap(function()
+    kill(("stopped after %d s"):format(seconds))
   end))
   step(1)
   return kill
@@ -357,7 +358,7 @@ local function put(buf, run, lines, how)
   text[#text + 1] = space .. "<<"
   local first, last = block.last + 1, block.last + 1
   local folds = require("notedown.folds")
-  local open = before and before.last - before.first - 1 > folds.LONG and not folds.closed_at(buf, before.first)
+  local open = before and folds.long(before.last - before.first - 1) and not folds.closed_at(buf, before.first)
   if before then first, last = before.first, before.last + 1 end
   if not vim.deep_equal(vim.list_slice(scan.raw, first + 1, last), text) then
     local modifiable = vim.bo[buf].modifiable
@@ -365,7 +366,7 @@ local function put(buf, run, lines, how)
     vim.api.nvim_buf_set_lines(buf, first, last, false, text)
     vim.bo[buf].modifiable = modifiable
     require("notedown.locked").accept(buf)
-    folds.close(buf, first, #lines > folds.LONG and not open)
+    folds.close(buf, first, folds.long(#lines) and not open)
   end
 end
 

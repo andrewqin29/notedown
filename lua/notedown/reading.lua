@@ -205,15 +205,42 @@ M.leave = exit
 function M.active() return state ~= nil end
 
 -- The command that opens the note as it's shown now, and the window it's for, or nil if it's
--- shown normally. For a config to keep it when Neovim restarts, which sessions don't.
+-- shown normally. With M.show, a config can keep it when Neovim restarts, which sessions don't.
 function M.command()
   if state then return state.raw and "Raw" or "Read", state.win end
   return require("notedown.live").command()
 end
 
+-- Goes to the mode of a command from M.command, or the normal one for nil. Unlike the
+-- commands, it doesn't leave the mode if it's in it.
+function M.show(command)
+  if M.command() == command then return end
+  require("notedown.live").close()
+  exit()
+  if command then vim.cmd(command) end
+end
+
+-- Opens a note in the mode of the settings, the first time that it's shown in a window. Not
+-- if a session brings it back, in a diff, or if another note is being read or previewed.
+local function first(event)
+  local buf, win = event.buf, vim.api.nvim_get_current_win()
+  if vim.bo[buf].filetype ~= "notedown" or vim.bo[buf].buftype ~= "" or vim.b[buf].notedown_opened then return end
+  if vim.api.nvim_win_get_config(win).relative ~= "" or vim.wo[win].previewwindow then return end
+  vim.b[buf].notedown_opened = true
+  local mode = require("notedown.config").get("mode")
+  if mode == "normal" or vim.g.SessionLoad == 1 then return end
+  -- There's nothing to read in a new note.
+  if mode == "read" and not vim.uv.fs_stat(vim.api.nvim_buf_get_name(buf)) then return end
+  vim.schedule(function()
+    if M.command() or vim.api.nvim_get_current_win() ~= win or vim.api.nvim_get_current_buf() ~= buf or vim.wo[win].diff then return end
+    if mode == "live" then require("notedown.live").toggle() else M.toggle(mode == "raw") end
+  end)
+end
+
 function M.setup()
   local group = vim.api.nvim_create_augroup("notedown.reading", { clear = true })
   vim.api.nvim_create_autocmd("BufWinEnter", { group = group, callback = switched })
+  vim.api.nvim_create_autocmd("BufWinEnter", { group = group, callback = first })
   vim.api.nvim_create_autocmd("WinNew", { group = group, callback = split })
   vim.api.nvim_create_autocmd("SessionLoadPost", { group = group, callback = session_loaded })
   vim.api.nvim_create_autocmd("WinClosed", {
