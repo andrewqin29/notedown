@@ -198,8 +198,8 @@ end
 
 -- The image's size in cells: its own size, or if that's too large, the largest that
 -- keeps its shape. A small image inside a line of text is made one row tall. Inline
--- math is always one row.
-function M.size(image, max_width, max_height, inline)
+-- math is always one row. With `fill`, it's as large as fits, even if that's enlarged.
+function M.size(image, max_width, max_height, inline, fill)
   local cell = terminal.cell()
   if image.kind == "inline" then
     local width = image.width / image.height * cell.height / cell.width
@@ -209,6 +209,11 @@ function M.size(image, max_width, max_height, inline)
   local width = math.max(1, math.ceil(image.width / cell.width - 0.001))
   local height = math.max(1, math.ceil(image.height / cell.height - 0.001))
   if image.cells then width, height = image.cells[1], image.cells[2] end
+  if fill then
+    width, height = max_width, max_width * cell.width * image.height / image.width / cell.height
+    if height > max_height then width, height = width * max_height / height, max_height end
+    return math.max(1, math.floor(width + 0.5)), math.max(1, math.floor(height + 0.5))
+  end
   if width > max_width or height > max_height then
     local shape = width / height
     local w, h = math.min(max_width, width), math.min(max_height, height)

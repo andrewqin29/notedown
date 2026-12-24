@@ -91,13 +91,9 @@ t.test("math still being made shows as typed, and bold and links as ever", funct
   end, true)
 end)
 
-t.test("left as it was: math in a line that fits, with a picture, or with nothing beside it to go by", function()
+t.test("left as it was: math in a line that fits", function()
   with_math(function()
-    local long = WORDS .. MATH .. " " .. WORDS .. WORDS .. "end"
-    for _, lines in ipairs({ { "", "a " .. MATH .. " b" }, { "", long .. " ![a](" .. PICTURE .. ")" } }) do
-      local buf = t.open(lines)
-      local groups = require("notedown.paragraphs").find(buf, require("notedown.blocks").scan(buf), 80, function() end)
-      t.eq(#groups, 0, lines[2])
-    end
+    local buf = t.open({ "", "a " .. MATH .. " b" })
+    t.eq(#require("notedown.paragraphs").find(buf, require("notedown.blocks").scan(buf), 80, function() end), 0)
   end)
 end)

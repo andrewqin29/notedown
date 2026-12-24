@@ -18,13 +18,24 @@ end
 
 t.test("finds headings, blocks, pictures and inline math", function()
   t.eq(found({ "# A *title*", "### small", ">> latex", "x", "y", "<<", ">> mermaid", "graph LR", "<<",
-    "![a](" .. PICTURE .. ") and $z^2$" }), {
+    ">> image", PICTURE, "<<", "![a](" .. PICTURE .. ") and $z^2$" }), {
     "heading 0-0 A title",
     "math 2-5 \\begin{gather*}\nx \\\\\ny\n\\end{gather*}",
     "chart 6-8 graph LR",
-    "picture 9-9 " .. PICTURE,
-    "math 9-9 z^2",
+    "picture 9-11 " .. PICTURE,
+    "math 12-12 z^2",
   })
+end)
+
+t.test("a picture's caption is in quotes after the tag, with a size and a side or without", function()
+  local function read(title)
+    local item = find.items(t.open({ "- a", "  >> image " .. title, "", "  " .. PICTURE, "  <<", ">> image", "<<" }))[1]
+    return { item.caption or false, item.share or false, item.align, item.source.path == PICTURE }
+  end
+  t.eq(read('40 left "This is $x$ and *more*"'), { "This is $x$ and *more*", 0.4, "left", true })
+  t.eq(read('"The right 50, \'so\' "called""'), { "The right 50, 'so' \"called\"", false, "center", true })
+  t.eq(read('""'), { false, false, "center", true })
+  t.eq(read('right "not clo'), { false, false, "right", true })
 end)
 
 t.test("lines from a \\begin to its \\end are one formula, a display is typeset as it is", function()
@@ -71,15 +82,17 @@ t.test("an image over its lines, centered, with more below", function()
 end)
 
 t.test("an image in a line of text: in it when one row tall, else below", function()
-  local item = { type = "picture", col = 2, end_col = 3, caption = "cap" }
+  local item = { col = 2, end_col = 3 }
   t.eq(marks(item, { lines = { "a b c" }, width = 4, height = 1 }), { "0:2 hide inline <4>" })
   t.eq(marks(item, { lines = { "a b c" }, width = 4, height = 2 }),
-    { "0:2 hide inline \u{f03e}  / 0 <4> / 0 <4> / 8 cap" })
+    { "0:2 hide inline \u{f0a9a}  / 0 <4> / 0 <4>" })
 end)
 
 t.test("with the cursor on it: a picture below its line, others blank", function()
   t.eq(marks({ type = "picture", caption = "cap" }, { lines = { "a" }, width = 4, height = 2, hidden = true }),
     { "0:0 / 8 <4> / 8 <4> / 8 cap" })
+  t.eq(marks({ type = "picture", caption = "cap" }, { lines = { "a", "b" }, width = 4, height = 1 })[3], "0:0 / 8 cap",
+    "the caption shows below a small one too")
   t.eq(marks({}, { lines = { "a" }, width = 4, height = 2, hidden = true }), { "0:0 / 0" })
   t.eq(marks({}, { lines = { "a", "b", "c" }, width = 4, height = 1, hidden = true }), {})
 end)
@@ -92,6 +105,27 @@ t.test("sizes keep an image's shape", function()
   t.eq({ store.size(image, 80, 5) }, { 20, 5 })
   image.height = 2 * cell.height
   t.eq({ store.size(image, 80, 20, true) }, { 22, 1 })
+  image.height = 10 * cell.height
+  t.eq({ store.size(image, 80, 30, false, true) }, { 80, 20 }, "enlarged")
+  t.eq({ store.size(image, 80, 10, false, true) }, { 40, 10 }, "to the height")
+end)
+
+t.test("a picture and its caption are on the left, on the right or in the center", function()
+  local function placed(title, lines)
+    local item = find.items(t.open(lines or { ">> image " .. title .. ' "cap"', "a.png", "<<" }))[1]
+    return marks(item, { lines = { "a" }, width = 4, height = 2, hidden = true })
+  end
+  t.eq(placed(""), { "2:0 / 8 <4> / 8 <4> / 8 cap" })
+  t.eq(placed("50 center"), placed(""))
+  t.eq(placed("left 50"), { "2:0 / 0 <4> / 0 <4> / 0 cap" })
+  t.eq(placed("50 right"), { "2:0 / 16 <4> / 16 <4> / 17 cap" })
+  t.eq(placed("", { "- a", "  >> image left", "  a.png", "  <<" }), { "3:0 / 4 <4> / 4 <4>" }, "under the item's text")
+end)
+
+t.test("a number after >> image is its share of the width, from 1 to 100", function()
+  for title, share in pairs({ ["50"] = 0.5, ["5%"] = 0.05, ["100"] = 1, [""] = false, ["0"] = false, ["101"] = false, big = false }) do
+    t.eq(find.items(t.open({ ">> image " .. title, "a.png", "<<" }))[1].share or false, share, title)
+  end
 end)
 
 -- Run fn with a terminal that shows images; what's sent to it is in sent.
@@ -115,15 +149,15 @@ end
 
 t.test("a picture is sent and placed once, however often it's shown", function()
   with_terminal(function(sent)
-    local line = "![one](" .. PICTURE .. ")"
-    local buf = t.open({ line, "", line, "" })
+    local buf = t.open({ ">> image", PICTURE, "<<", "", '>> image "one"', PICTURE, "<<", "" })
     t.eq({ count(sent, "a=t"), count(sent, "a=p") }, { 1, 1 })
     t.ok(#image_marks(buf) >= 4)
     t.cursor(1)
     t.cursor(4)
+    t.cursor(7)
     t.eq({ count(sent, "a=t"), count(sent, "a=p") }, { 1, 1 }, "after moving over it")
     store.resend()
-    t.cursor(5)
+    t.cursor(8)
     t.eq(count(sent, "a=t"), 2, "after the terminal lost it")
   end)
 end)
@@ -151,7 +185,7 @@ end)
 
 t.test("a picture goes when its text does, or rendering is off", function()
   with_terminal(function()
-    local buf = t.open({ "![one](" .. PICTURE .. ")", "" })
+    local buf = t.open({ ">> image", PICTURE, "<<", "" })
     t.ok(#image_marks(buf) > 0)
     vim.cmd("Notedown")
     t.settle()
@@ -159,7 +193,7 @@ t.test("a picture goes when its text does, or rendering is off", function()
     vim.cmd("Notedown")
     t.settle()
     t.ok(#image_marks(buf) > 0, "on")
-    vim.api.nvim_buf_set_lines(buf, 0, 1, false, { "text" })
+    vim.api.nvim_buf_set_lines(buf, 0, 3, false, { "text" })
     vim.api.nvim_exec_autocmds("TextChanged", { buffer = buf })
     t.settle()
     t.eq(#image_marks(buf), 0, "deleted")
@@ -170,11 +204,11 @@ t.test("a picture far from the window isn't drawn until it's near", function()
   with_terminal(function(sent)
     local lines = {}
     for i = 1, 300 do lines[i] = "text" end
-    lines[1] = "![one](" .. PICTURE .. ")"
+    lines[1], lines[2], lines[3] = ">> image", PICTURE, "<<"
     local buf = t.open(lines)
     t.eq({ count(sent, "a=t"), #image_marks(buf) }, { 0, 0 })
     vim.cmd("normal! gg")
-    t.cursor(3)
+    t.cursor(4)
     t.eq(count(sent, "a=t"), 1)
   end)
 end)

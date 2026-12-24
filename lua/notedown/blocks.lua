@@ -15,6 +15,8 @@
 --   latex     formulas, one per line
 --   tikz      a drawing. \begin{tikzpicture} is optional.
 --   mermaid   a diagram
+--   image     the path or URL of a picture. After the tag there can be its width, as a
+--             percentage of the text's, left, right or center, and a caption in quotes.
 --   video     the path of a video. After the tag there can be auto, loop and mute.
 --   title, subtitle
 --             large centered text. A subtitle can be inside a title. "boxed" after the tag
@@ -24,7 +26,7 @@
 --             highlighted code in any language. Shift-Enter runs it (run.lua).
 --   output    what the code above it printed
 --
--- latex, tikz, mermaid, video and title blocks are shown as images (images/). In
+-- latex, tikz, mermaid, image, video and title blocks are shown as images (images/). In
 -- terminals that can't show images, their text shows as typed.
 --
 -- Callouts and theorems can contain other blocks, including callouts. Each << ends the
@@ -70,6 +72,7 @@ M.kinds = {
   tikz      = { chart = "tikz" },
   mermaid   = { chart = "mermaid" },
   video     = { video = true },
+  image     = { picture = true },
   boxed     = { box = true },
   output    = { code = "text", name = "output", output = true, folds = true },
   title     = { banner = 2.25 }, -- its size, relative to the text
@@ -203,7 +206,7 @@ end
 --   open      the blocks that have no <<, outermost first
 --   block     the rows of all blocks, including >> and <<
 --   verbatim  rows that aren't markdown: >> and << lines, and the contents of code, latex,
---             tikz, mermaid, video and title blocks
+--             tikz, mermaid, image, video and title blocks
 --   code      rows of the contents of those, except for titles
 --   note      rows inside callouts, with the kind of the innermost one
 --   indent    rows inside callouts, with the columns before their text
@@ -646,7 +649,7 @@ function M.marks(buf, scan, add, pictures)
       for row = block.first + 1, block.last - 1 do
         if not markers[row] then add(row, 0, false, { end_col = #lines[row + 1], hl_group = "NotedownTitle" }) end
       end
-    elseif kind.chart or kind.math or kind.video then
+    elseif kind.chart or kind.math or kind.video or kind.picture then
       -- An image covers the block (images/). Without images, its text shows.
     else
       local title = { { (kind.icon or "") .. " " .. (kind.title or ""), kind.fg } }

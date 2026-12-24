@@ -2,6 +2,7 @@
 --
 --   after >>             block names and languages; accepting one adds the closing <<
 --   after >> video       auto, loop, mute
+--   after >> image       left, right, center
 --   after >> title       boxed (and the other way around)
 --   after @              the names of the note's theorems
 
@@ -28,6 +29,7 @@ local TAGS = {
   { "latex", "formulas" },
   { "tikz", "drawing" },
   { "mermaid", "diagram" },
+  { "image", "picture file" },
   { "video", "video file" },
   { "boxed", "box" },
   { "output", "what code printed" },
@@ -47,9 +49,16 @@ local VIDEO_WORDS = {
   { "mute", "without its sound" },
 }
 
+local SIDES = {
+  { "left", "on the left" },
+  { "right", "on the right" },
+  { "center", "in the center, as without a word" },
+}
+
 -- The words that can come after a tag.
 local WORDS = {
   video = VIDEO_WORDS,
+  image = SIDES,
   title = { { "boxed", "in a box" } },
   subtitle = { { "boxed", "in a box" } },
   boxed = { { "title", "large, centered" }, { "subtitle", "smaller, also in a title" } },
@@ -104,7 +113,7 @@ function M.items(buf, row, col)
   local start, space, typed = before:match("^ *>>()(%s*)([%w%+#_-]*)$")
   local tag, words = before:match("^ *>>%s*(%a+)%s+(.*)$")
   local offered = tag and WORDS[tag:lower()]
-  if start or not offered then words = nil end
+  if start or not offered or words:find('"', 1, true) then words = nil end
   if not (start or words) then return labels(buf, scan, row, col, before) end
 
   local list, from, prefix, suffix = {}, nil, "", ""
@@ -118,8 +127,8 @@ function M.items(buf, row, col)
     from = col - #typed
     local used = " " .. scan.lines[row + 1]:lower() .. " "
     for _, word in ipairs(offered) do
-      -- A video can have several words; the others only one.
-      local fits = tag:lower() == "video" or words == typed
+      -- A video can have several words, and an image a size too. The others only have one.
+      local fits = tag:lower() == "video" or tag:lower() == "image" or words == typed
       local block = blocks.kinds[word[1]] and word[1] or tag:lower()
       if tag:lower() ~= "boxed" and word[1] == "boxed" then block = tag:lower() end
       if fits and can_start(scan, row, block) and not used:find(" " .. word[1] .. " ", 1, true) then list[#list + 1] = word end

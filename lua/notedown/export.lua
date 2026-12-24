@@ -142,18 +142,20 @@ end
 -- Text that isn't in the note's rows by itself, like a theorem's name.
 function Page:words(text, at) return self:line(text .. "\n", {}, pieces.math(text), at) end
 
--- An image on its own, centered on the page.
-function Page:display(source, rows, at)
+-- An image on its own, centered on the page. `share` and `align` are from find.lua.
+function Page:display(source, rows, at, share, align)
   local asset = self.asset(source, at.color)
   if not asset then return "" end
   if asset.problem then return self:typed(rows[1], rows[2]) end
   local style
-  if source.kind == "latex" or source.kind == "tikz" then
+  if share then
+    style = ("width:%d%%"):format(share * 100 + 0.5)
+  elseif source.kind == "latex" or source.kind == "tikz" then
     style = ("width:%.3fem"):format(asset.width * EM)
   else
     style = ("width:%.1fpx;max-width:%s"):format(asset.width, source.kind == "mermaid" and "100%" or "80%")
   end
-  return '<div class="display">' .. image(asset, style, source.text) .. "</div>"
+  return ('<div class="display" style="text-align:%s">'):format(align or "center") .. image(asset, style, source.text) .. "</div>"
 end
 
 function Page:typed(first, last)
@@ -242,7 +244,12 @@ function Page:block(block, at)
   local item = self.items[block.first]
   if not item then return self:typed(block.first, block.last) end
   if kind.banner then return self:banner(item.source) end
-  return self:display(item.source, { block.first, block.last }, at)
+  local shown = self:display(item.source, { block.first, block.last }, at, item.share, item.align)
+  if not kind.picture or not item.caption then return shown end
+  -- Also in the first round, which finds the caption's math.
+  local color, asset = "NotedownImageCaption", self.asset(item.source)
+  local caption = ('<div class="caption" style="%stext-align:%s">%s</div>'):format(css({ color }), item.align, self:words(item.caption, { color = color }))
+  return asset and asset.problem and shown or shown .. caption
 end
 
 function Page:table(found, at)
@@ -263,8 +270,7 @@ function Page:table(found, at)
   return (found.center and '<table class="center">' or "<table>") .. table.concat(out, "\n") .. "</tbody></table>"
 end
 
--- Lines of text with their pictures below. A formula or picture on its own isn't in a
--- paragraph.
+-- Lines of text. A formula on its own isn't in a paragraph.
 function Page:paragraph(slices, at, tag)
   local out, figures, left = {}, {}, {}
   local function finish()
@@ -277,12 +283,7 @@ function Page:paragraph(slices, at, tag)
     for _, item in ipairs(self.inline[slice[1]] or {}) do
       local line = self.scan.lines[slice[1] + 1]
       local only = not (line:sub(slice[2] + 1, item.col) .. line:sub(item.end_col + 1)):find("%S")
-      if item.type == "picture" then
-        local asset = self.asset(item.source)
-        figures[#figures + 1] = self:display(item.source, { slice[1], slice[1] }, at)
-          .. (item.caption and asset and not asset.problem and ('<div class="caption" style="%s">%s</div>'):format(css({ "NotedownImageCaption" }), self:words(item.caption, { color = "NotedownImageCaption" })) or "")
-        alone = alone or only
-      elseif only and item.source.kind == "latex" then
+      if only and item.source.kind == "latex" then
         figures[#figures + 1] = self:display(item.source, { slice[1], slice[1] }, at)
         alone = true
       end
@@ -471,7 +472,7 @@ function Page:read()
   for _, item in ipairs(require("notedown.images.find").items(buf)) do
     if item.block then
       self.items[item.first] = item
-    elseif item.type == "picture" or item.type == "math" then
+    elseif item.type == "math" then
       self.inline[item.first] = self.inline[item.first] or {}
       table.insert(self.inline[item.first], item)
     end

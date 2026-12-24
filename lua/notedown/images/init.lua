@@ -7,7 +7,7 @@
 --   >> video     a video; Space plays and pauses it
 --   >> title     the note's title, large and centered
 --   # and ##     larger headings
---   ![alt](...)  a picture, centered, with its alt text as a caption
+--   >> image     a picture, centered, with its caption
 --   $x$          math in a line of text
 --
 -- An image replaces its text. With the cursor on it, the text shows instead
@@ -78,10 +78,13 @@ local function limits(item, size, bars)
   local width, height = size.width, math.min(size.height, MAX_ROWS)
   if item.type == "math" or item.type == "heading" then
     width = math.min(width, size.columns - bars)
+  elseif item.share then
+    -- Leave rows for the caption and the breadcrumb, since a taller one can't be scrolled.
+    width, height = math.floor((size.columns - bars) * item.share + 0.5), size.height - 3
   else
     width, height = math.min(width, math.floor(size.columns * PICTURE_WIDTH)), math.min(height, PICTURE_ROWS)
   end
-  return math.max(1, math.min(width, layout.MAX)), math.max(1, height)
+  return math.max(1, math.min(width, layout.MAX)), math.max(1, math.min(height, layout.MAX))
 end
 
 -- Returns a function that tells whether a row, or any row in a range (from 0), is in
@@ -111,7 +114,7 @@ end
 -- version of it would become an image. In normal mode, formulas and diagrams are made
 -- right away, so they're ready when the cursor leaves.
 local function being_edited(item)
-  return item.type == "heading" or item.type ~= "picture" and vim.fn.mode():find("^[iR]") ~= nil
+  return item.type == "heading" or vim.fn.mode():find("^[iR]") ~= nil
 end
 
 -- Whether the item's marks are still in the right rows. Changes elsewhere in the note
@@ -210,7 +213,7 @@ local function put(buf, item, drawn, lines, callouts, size, before_shows, after_
   end
   local before, after = layout.around(item, lines)
   local max_width, max_height = limits(item, size, bars)
-  local width, height = store.size(drawn.image, max_width, max_height, #lines == 1 and (before or after))
+  local width, height = store.size(drawn.image, max_width, max_height, #lines == 1 and (before or after), item.share ~= nil)
   drawn.size = { width, height }
   local marks, hides = layout.marks(item, {
     lines = lines,

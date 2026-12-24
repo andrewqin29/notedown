@@ -64,7 +64,8 @@ end
 --
 -- Neovim's own commands still work, because they take an argument: ":read file" inserts
 -- a file, and ":help topic" opens Neovim's help.
-local LOWERCASE = { read = "Read", raw = "Raw", live = "Live", toc = "Toc", help = "Help", h = "Help", export = "Export" }
+local LOWERCASE = { read = "Read", raw = "Raw", live = "Live", toc = "Toc", help = "Help", h = "Help", export = "Export",
+  paste = "Paste" }
 
 local function lowercase()
   local line = vim.fn.getcmdtype() == ":" and vim.fn.getcmdline() or ""
@@ -75,6 +76,8 @@ local function lowercase()
   if theme then command = vim.trim("Theme " .. theme) end
   local live = line:match("^live%s+(%S*)%s*$")
   if live then command = vim.trim("Live " .. live) end
+  local paste = line:match("^paste%s+(.-)%s*$")
+  if paste then command = vim.trim("Paste " .. paste) end
   -- Also in the table of contents of a note that's being read.
   local ours = vim.bo.filetype == "notedown" or vim.bo.filetype:find("^notedown_") and require("notedown.reading").active()
   if command and ours then
@@ -134,6 +137,10 @@ function M.setup()
     require("notedown.live").to_editor()
     require("notedown.export_box").open()
   end, { desc = "Save the note as a PDF" })
+  vim.api.nvim_create_user_command("Paste", function(args)
+    require("notedown.live").to_editor()
+    require("notedown.paste").paste(args.args)
+  end, { nargs = "?", desc = "Add the clipboard's picture to the note" })
   vim.api.nvim_create_user_command("Help", function() require("notedown.help").open() end,
     { desc = "notedown's help" })
   vim.keymap.set("c", "<CR>", lowercase, { expr = true, desc = "Bare :read, :toc and :help in notes" })
