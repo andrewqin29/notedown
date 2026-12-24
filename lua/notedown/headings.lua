@@ -5,13 +5,16 @@
 local M = {}
 
 -- Prepares a heading's text for drawing as an image (images/convert.lua). Markup and
--- closing #s are removed, and punctuation is made typographic. Two control characters
+-- closing #s are removed, and punctuation is made typographic. Control characters
 -- are used:
 --
 --   \2 and a letter  where a style starts or ends: h highlight, i italic,
 --                    s strikethrough, u underline
 --   \3               a literal $, since $math$ is left as typed
+--
+-- and \1 for what's set aside. Any in the note itself are dropped.
 M.marked = require("notedown.memo")(function(text)
+  text = text:gsub("[\1-\3]", "")
   text = text:gsub("%s+#+%s*$", "") -- closing #s
   local kept = {}
   local function keep(part)
@@ -55,6 +58,7 @@ end)
 
 -- A heading as plain text, without markup or footnotes.
 M.plain = require("notedown.memo")(function(text)
+  text = text:gsub("[\1-\3]", "")
   -- Set code aside first, so that something like [^1] in it isn't taken for a footnote.
   local code = {}
   text = text:gsub("(`+)(.-)%1", function(ticks, inside)

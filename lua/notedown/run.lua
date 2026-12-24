@@ -160,20 +160,32 @@ end
 -- itself, as progress bars do, only the final text is kept.
 function M.clean(text)
   text = text:gsub("\27%][^\7\27]*[\7\27]\\?", ""):gsub("\27%[[%d;:?<=>]*[ -/]*[@-~]", ""):gsub("\27[ -/]*[0-~]", "")
-  text = text:gsub("\r+\n", "\n")
   local lines = vim.split(text, "\n", { plain = true })
   if lines[#lines] == "" then lines[#lines] = nil end
+  -- A line can be megabytes long, so go over it only once.
   for i, line in ipairs(lines) do
-    line = line:gsub("\r+$", ""):match("[^\r]*$")
-    while line:find("[^\b]\b") do line = line:gsub("[^\b]\b", "") end
-    -- Expand tabs, since they'd be off by the bar in front of the output.
-    local at = line:find("\t", 1, true)
-    while at do
-      local before = line:sub(1, at - 1)
-      line = before .. (" "):rep(8 - vim.api.nvim_strwidth((before:gsub("%c", ""))) % 8) .. line:sub(at + 1)
-      at = line:find("\t", 1, true)
+    local final = ""
+    for part in line:gmatch("[^\r]+") do final = part end
+    if final:find("\b", 1, true) then
+      local kept = {}
+      for char in final:gmatch("[%z\1-\127\192-\255][\128-\191]*") do
+        if char == "\b" then kept[#kept] = nil else kept[#kept + 1] = char end
+      end
+      final = table.concat(kept)
     end
-    line = line:gsub("%c", "")
+    -- Expand tabs, since they'd be off by the bar in front of the output.
+    local parts, columns, bytes = {}, 0, 0
+    for part, tab in final:gmatch("([^\t]*)(\t?)") do
+      part = part:gsub("%c", "")
+      columns = columns + vim.api.nvim_strwidth(part)
+      if tab ~= "" then
+        local spaces = 8 - columns % 8
+        part, columns = part .. (" "):rep(spaces), columns + spaces
+      end
+      parts[#parts + 1], bytes = part, bytes + #part
+      if bytes > M.WIDTH then break end
+    end
+    line = table.concat(parts)
     if #line > M.WIDTH then line = line:sub(1, M.WIDTH + (vim.str_utf_start(line, M.WIDTH + 1))) .. "…" end
     -- Escape << on its own line, which would end the block.
     lines[i] = line:gsub("^(%s*)<<(%s*)$", "%1\\<<%2")
