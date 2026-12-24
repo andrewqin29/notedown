@@ -8,27 +8,39 @@ notedown is a Neovim plugin that provides custom formatting for math and code. I
 
 A page of notes.
 
-<img src="demo/images/page.gif" width="75%" alt="A page of notes, with a title, a definition, formulas and an animation">
+<p align="center">
+  <img src="demo/images/page.gif" width="75%" alt="A page of notes, with a title, a definition, formulas and an animation">
+</p>
 
 Raw and rendered text.
 
-<img src="demo/images/raw.png" width="75%" alt="A note as typed, beside its live preview">
+<p align="center">
+  <img src="demo/images/raw.png" width="75%" alt="A note as typed, beside its live preview">
+</p>
 
 A TikZ diagram and a table
 
-<img src="demo/images/diagrams.png" width="75%" alt="A TikZ diagram and a table">
+<p align="center">
+  <img src="demo/images/diagrams.png" width="75%" alt="A TikZ diagram and a table">
+</p>
 
 A block of code, run in the note
 
-<img src="demo/images/run.gif" width="75%" alt="A block of code run in the note, then edited and run again">
+<p align="center">
+  <img src="demo/images/run.gif" width="75%" alt="A block of code run in the note, then edited and run again">
+</p>
 
 Reading mode, with a video playing
 
-<img src="demo/images/animation.gif" width="75%" alt="Reading mode, with a video playing">
+<p align="center">
+  <img src="demo/images/animation.gif" width="75%" alt="Reading mode, with a video playing">
+</p>
 
 Various color themes are supported.
 
-<img src="demo/images/themes.png" width="75%" alt="One note in four themes: autumn, nord, sepia and paper">
+<p align="center">
+  <img src="demo/images/themes.png" width="75%" alt="One note in four themes: autumn, nord, sepia and paper">
+</p>
 
 
 ## Install
