@@ -142,3 +142,33 @@ t.test("a held key draws one row at a time", function()
   t.ok(rows > 10, rows)
   vim.cmd("Read")
 end)
+
+t.test("a table and a paragraph taller than the window go by a row at a time", function()
+  local lines = { "| a | b |", "|---|---|" }
+  for i = 1, 60 do lines[#lines + 1] = ("| R%d %s | %d |"):format(i, ("words "):rep(12 + i % 19), i) end
+  local words = {}
+  for i = 1, 400 do words[i] = "word" .. i end
+  vim.list_extend(lines, { "", table.concat(words, " "), "" })
+  for i = 1, 40 do lines[#lines + 1] = "line " .. i end
+  t.open(lines)
+  vim.cmd("Read")
+  t.settle()
+  local seen = {}
+  for key, line in vim.spairs({ j = vim.fn.line("$"), k = 1 }) do
+    vim.api.nvim_win_set_cursor(0, { line == 1 and vim.fn.line("$") or 1, 0 })
+    t.settle()
+    t.wait(600)
+    for i = 1, 250 do
+      if vim.fn.line(".") == line then break end
+      local before = t.body()
+      t.keys(key)
+      local after = t.body()
+      t.ok((key == "j" and shift(before, after) or key == "k" and shift(after, before) or 9) <= 1, key .. " " .. i)
+      for row in table.concat(after, "\n"):gmatch("│ R(%d+) ") do seen[tonumber(row)] = true end
+    end
+    t.eq(vim.fn.line("."), line, key)
+    t.eq(#seen, 60, "every row")
+    seen = {}
+  end
+  vim.cmd("Read")
+end)

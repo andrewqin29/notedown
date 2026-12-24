@@ -249,7 +249,19 @@ function M.marks(buf, scan, add, columns, by_row, editing, near, again)
     if all then at.before, at.after = hidden.beside(buf, scan, found.first, found.last) end
     if all and not at.before and not at.after or found.first == 0 then at.hidden[found.first] = false end
 
+    hidden.keep(buf, at)
     hidden.add(at, add)
+    for row, starts in pairs(at.kept or {}) do
+      add(row, 0, { found.first, found.last }, { end_col = at.ends[row], conceal = "" })
+      for i, col in ipairs(starts) do
+        local shows = row + i - 1
+        add(row, col, { found.first, found.last }, {
+          virt_text = pieces.on_tint(scan.note[shows], shown[shows]),
+          virt_text_win_col = indent,
+          hl_mode = "combine",
+        })
+      end
+    end
     for row = found.first, found.last do
       if not at.hidden[row] then
         add(row, 0, true, {

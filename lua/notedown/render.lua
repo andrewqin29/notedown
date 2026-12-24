@@ -74,7 +74,7 @@ M.enabled = true
 --   hidden        the marks hidden for the cursor
 --   instead       the marks shown in place of those
 --   whens         the marks that have `when`
---   tick, width, widest  what the marks were made for
+--   tick, width, widest, height  what the marks were made for
 --   unfinished    { first, last } rows to draw again when they're no longer being edited
 --   everywhere    true in reading mode: the cursor's line is rendered too
 --   held, folded  the same, while the cursor is on a held or folded line
@@ -297,6 +297,7 @@ local function draw_marks(buf, win, state)
 
   local tick = vim.api.nvim_buf_get_changedtick(buf)
   local width, widest = require("notedown.window").columns(buf)
+  local height = require("notedown.window").height(buf)
   local editing = typing and buf == vim.api.nvim_get_current_buf() and vim.api.nvim_win_get_cursor(win)[1] - 1 or nil
   local typed = state.unfinished
   local finished = typed and not (editing and editing >= typed.first and editing <= typed.last)
@@ -305,10 +306,11 @@ local function draw_marks(buf, win, state)
     and select(2, require("notedown.tables").find(require("notedown.blocks").scan(buf)))[editing]
   local moves = entered and entered.center
   local nearer = require("notedown.pieces").keep(buf, images.near(buf))
-  if tick ~= state.tick or width ~= state.width or widest ~= state.widest or finished or moves or nearer then
+  if tick ~= state.tick or width ~= state.width or widest ~= state.widest or height ~= state.height or finished or moves or nearer then
     vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
     state.marks, state.rows, state.unfinished = marks(buf, state, width, editing)
-    state.tick, state.width, state.widest, state.shown, state.instead = tick, width, widest, false, nil
+    state.tick, state.width, state.widest, state.height = tick, width, widest, height
+    state.shown, state.instead = false, nil
   end
 
   -- In the current buffer, hide the typed marks on the cursor's line, or in insert
