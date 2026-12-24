@@ -37,7 +37,7 @@ local WIDE, SLACK = 1.2, 1.1
 --   glide           the timer of the preview's scrolling, and `target`, the view it ends at
 local state
 
--- Whether the preview is before the note: on the left, or above. Kept until Neovim closes.
+-- Whether :live flip swapped the windows. Kept until Neovim closes.
 local flipped = false
 
 local function valid(win, buf) return vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == buf end
@@ -199,14 +199,8 @@ end
 
 -- Replaces the lines of the copy that differ from the note's.
 local function copy_text(s)
-  local new = vim.api.nvim_buf_get_lines(s.note, 0, -1, false)
-  local old = vim.api.nvim_buf_get_lines(s.copy, 0, -1, false)
-  local first, last = 1, 0
-  while first <= #new and first <= #old and new[first] == old[first] do first = first + 1 end
-  while last < #new - first + 1 and last < #old - first + 1 and new[#new - last] == old[#old - last] do last = last + 1 end
-  if first > #new and first > #old then return end
   vim.bo[s.copy].modifiable = true
-  vim.api.nvim_buf_set_lines(s.copy, first - 1, #old - last, false, vim.list_slice(new, first, #new - last))
+  require("notedown.blocks").update(s.copy, vim.api.nvim_buf_get_lines(s.note, 0, -1, false))
   vim.bo[s.copy].modifiable = false
 end
 
@@ -246,9 +240,9 @@ local function wide(columns, rows, before)
   return shape > (before and WIDE / SLACK or WIDE * SLACK)
 end
 
--- The side of the editor that the preview is on.
+-- The side of the editor that the preview is on: left, or below.
 local function side(beside)
-  if beside then return flipped and "left" or "right" end
+  if beside then return flipped and "right" or "left" end
   return flipped and "above" or "below"
 end
 
@@ -430,6 +424,11 @@ function M.flip()
   vim.api.nvim_win_set_config(s.preview, { split = side(s.beside), win = s.editor })
   arrange(true)
   follow(false)
+end
+
+-- For reading.command.
+function M.command()
+  if state then return flipped and "Live flip" or "Live", state.editor end
 end
 
 -- Goes to the editor if this is the preview. For commands that need the note itself.

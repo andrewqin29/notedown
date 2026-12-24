@@ -13,7 +13,8 @@ local function buffer_for(filetype)
   if hidden[filetype] and vim.api.nvim_buf_is_valid(hidden[filetype]) then return hidden[filetype] end
   local buf = vim.api.nvim_create_buf(false, true)
   hidden[filetype] = buf
-  local width = vim.fn.shiftwidth()
+  -- The indent for languages that Neovim has none for. 'shiftwidth' is for the note's text.
+  local width = vim.bo.tabstop
   vim.bo[buf].undolevels = -1
   vim.api.nvim_buf_call(buf, function()
     vim.bo.expandtab, vim.bo.shiftwidth, vim.bo.softtabstop, vim.bo.tabstop = true, width, width, 8
@@ -34,11 +35,25 @@ local function buffer_for(filetype)
   return buf
 end
 
--- The code block containing the row, not counting its >> and << lines.
-local function block_at(row)
-  for _, block in ipairs(require("notedown.blocks").scan(0).blocks) do
-    if block.kind.code and block.first < row and row < block.last then return block end
+-- The innermost block containing the row, not counting its >> and << lines. And the spaces
+-- before what's in it: those of the list item it's in, and those that autoindent.lua adds.
+local function around(row)
+  local scan = require("notedown.blocks").scan(0)
+  for _, block in ipairs(scan.blocks) do
+    if block.first < row and row < block.last then
+      local margin = (" "):rep(block.left + block.indent)
+      if block.pad == 0 and not table.concat(scan.lines, "", block.first + 2, block.last):find("%S") then
+        margin = margin .. require("notedown.autoindent").step()
+      end
+      return block, margin
+    end
   end
+end
+
+-- The same if it's a code block.
+local function block_at(row)
+  local block, margin = around(row)
+  if block and block.kind.code then return block, margin end
 end
 
 -- Whether the cursor is in a code block.
@@ -112,13 +127,10 @@ local given
 function M.line(typed)
   local row, col = unpack(vim.api.nvim_win_get_cursor(0))
   row = row - 1
-  local block = block_at(row)
+  local block, margin = block_at(row)
   if not block then return end
-  local code, lines = {}, require("notedown.blocks").scan(0).lines
-  for i = block.first + 1, block.last - 1 do
-    -- Leave out the indent of the list item the block is in.
-    code[#code + 1] = lines[i + 1]:sub(math.min(block.indent, #lines[i + 1]:match("^ *")) + 1)
-  end
+  local scan = require("notedown.blocks").scan(0)
+  local code, lines = require("notedown.blocks").inside(scan, block), scan.raw
   local at = row - block.first
   -- Remove the spaces we gave the line above if it was left empty.
   if not typed and at > 1 and lines[row]:find("^%s+$") then
@@ -134,10 +146,10 @@ function M.line(typed)
   end
   local tabs = vim.bo[buf].expandtab and 0 or math.floor(columns / vim.bo[buf].tabstop)
   local new = ("\t"):rep(tabs) .. (" "):rep(columns - tabs * vim.bo[buf].tabstop)
-  if not typed then given = { buf = vim.api.nvim_get_current_buf(), row = row + 1, space = (" "):rep(block.indent) .. new } end
+  if not typed then given = { buf = vim.api.nvim_get_current_buf(), row = row + 1, space = margin .. new } end
   if new == space or typed == "out" and vim.fn.strdisplaywidth(new) >= vim.fn.strdisplaywidth(space) then return end
   local now = #lines[row + 1]:match("^%s*")
-  new = (" "):rep(block.indent) .. new
+  new = margin .. new
   vim.api.nvim_buf_set_text(0, row, 0, row, now, { new })
   vim.api.nvim_win_set_cursor(0, { row + 1, math.max(#new, col + #new - now) })
 end
@@ -200,22 +212,30 @@ function M.again(done)
   given = { buf = buf, row = row, space = vim.api.nvim_get_current_line():match("^%s*"), why = why, hand = hand }
 end
 
--- 'indentexpr' for notes. It keeps the previous one, except in code blocks. There,
--- nvim-treesitter's would treat the code as markdown and undo our indent. We can't use
--- our rules here, because Neovim doesn't allow changing buffers in 'indentexpr'.
+-- 'indentexpr' for notes. It keeps the previous one, except in code blocks and indented ones.
+-- There, nvim-treesitter's would undo our indent, since it only knows markdown. So a line keeps
+-- what it has from the one above, and is at least as far in as the block's text. We can't use
+-- our rules for code here, because Neovim doesn't allow changing buffers in 'indentexpr'.
 local EXPR = "v:lua.require'notedown.indent'.expr()"
 
 function M.expr()
-  if block_at(vim.v.lnum - 1) then return -1 end
+  local block, margin = around(vim.v.lnum - 1)
+  if block and (block.kind.code or #margin > 0) then
+    return vim.fn.indent(vim.v.lnum) < #margin and #margin or -1
+  end
   local own = vim.b.notedown_indentexpr or ""
   return own == "" and -1 or vim.api.nvim_eval(own)
 end
 
-local function take(buf)
+-- Called before a line is added, because by then other plugins have set theirs. On InsertEnter
+-- too, but with o and O that's after the line was added.
+function M.take(buf)
   local own = vim.bo[buf].indentexpr
-  if own == "" or own == EXPR then return end
+  if own == EXPR then return end
   vim.b[buf].notedown_indentexpr = own
   vim.bo[buf].indentexpr = EXPR
+  -- Only for new lines. By default typing } or else uses it too, which turns tabs into spaces.
+  vim.bo[buf].indentkeys = "!^F,o,O"
 end
 
 function M.attach(buf)
@@ -225,8 +245,7 @@ function M.attach(buf)
     buffer = buf,
     callback = function() M.again() end,
   })
-  -- On InsertEnter, because by then other plugins have set theirs.
-  vim.api.nvim_create_autocmd("InsertEnter", { group = group, buffer = buf, callback = function() take(buf) end })
+  vim.api.nvim_create_autocmd("InsertEnter", { group = group, buffer = buf, callback = function() M.take(buf) end })
 end
 
 return M

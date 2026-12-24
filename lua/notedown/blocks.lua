@@ -39,6 +39,9 @@
 --     |S| = |S^G| + \sum |\text{orbit}|
 --     <<
 --
+-- What's in a block can be indented by two more spaces, blocks in it too (autoindent.lua).
+-- That's only to make the text easier to read, and changes nothing about how it's drawn.
+--
 -- A block without a << isn't drawn, and neither is one inside a ``` fence. The >> and
 -- << lines show as typed while the cursor is on them. Other markdown viewers, such as
 -- GitHub, show them as plain text.
@@ -151,6 +154,9 @@ M.BAR = BAR
 M.BAR_WIDTH = 2
 -- How far lists are indented (markdown.lua).
 M.LIST_SHIFT = 2
+-- The spaces that autoindent.lua adds before what's in a block. A callout's bar takes the
+-- same space, so there the bar goes over them.
+M.STEP = M.BAR_WIDTH
 
 -- For 'formatlistpat', which decides how far wrapped lines are indented: as many
 -- columns as it matches at the start of the line ('breakindentopt' is list:-1, see
@@ -170,40 +176,77 @@ M.list_pattern = table.concat({
   [=[^\%(>\s\?\)\+]=],
 }, [[\|]])
 
+local MARGIN = 20
+
 -- Sets 'formatlistpat'. Lines in callouts and outputs have a bar that isn't part of the
 -- text, so no general pattern can match them. For each of those lines, we add a pattern
--- that matches the start of exactly that line, and is longer by the width of the bars.
+-- that matches the start of exactly that line, and is longer by the width of the bars. Only
+-- for those that may wrap, since Neovim tries every pattern on every line that it draws.
+--
+-- Lines with the same spaces in front and the same width share a pattern, which is faster.
 local function set_list_pattern(buf, scan)
-  local extra = {}
-  for _, block in ipairs(scan.blocks) do
+  local columns = require("notedown.window").columns(buf) or 0
+  local out, groups, done = {}, {}, {}
+  local function add(row, width)
+    local raw = scan.raw[row + 1]
+    -- MARGIN is for what drawing adds: bullets, checkboxes, and math wider than its text.
+    if done[row] or not raw:find("%S") or #raw + width + MARGIN <= columns then return end
+    done[row] = true
+    local space, text = raw:match("^( *)(.*)$")
+    local key = #space .. " " .. width
+    if not groups[key] then
+      groups[key] = { space = space, width = width }
+      out[#out + 1] = groups[key]
+    end
+    table.insert(groups[key], vim.fn.escape(vim.fn.strcharpart(text, 0, 40), [[\]]))
+  end
+  for _, block in ipairs(scan.blocks) do -- inner ones first
     for row = block.first + 1, block.last - 1 do
-      local line = scan.lines[row + 1]
-      if block.kind.output and line:find("%S") then
-        local start = vim.fn.escape(vim.fn.strcharpart(line, 0, 40), [[\]])
-        extra[#extra + 1] = [[^\%(\V]] .. start .. [[\m\)\@=]] .. ("."):rep(block.at + M.BAR_WIDTH)
-      elseif scan.note[row] and line:find("%S") then
-        local match = vim.fn.matchstrpos(line, M.list_pattern)
-        local width = scan.indent[row] + (match[2] >= 0 and math.max(0, match[3] - match[2] - (scan.skip[row] or 0)) or 0)
-        local start = vim.fn.escape(vim.fn.strcharpart(line, 0, 40), [[\]])
-        extra[#extra + 1] = [[^\%(\V]] .. start .. [[\m\)\@=]] .. ("."):rep(width)
+      if block.kind.output then
+        add(row, block.at + M.BAR_WIDTH)
+      elseif scan.note[row] then
+        local match = vim.fn.matchstrpos(scan.lines[row + 1], M.list_pattern)
+        add(row, scan.indent[row] + (match[2] >= 0 and math.max(0, match[3] - match[2] - (scan.skip[row] or 0)) or 0))
       end
     end
   end
-  extra[#extra + 1] = M.list_pattern
-  local pattern = table.concat(extra, [[\|]])
+  -- Leave the spaces that autoindent.lua added out of the others.
+  for row = 0, #scan.lines - 1 do
+    if scan.pad[row] > 0 and not done[row] then
+      local match = vim.fn.matchstrpos(scan.lines[row + 1], M.list_pattern)
+      add(row, match[2] >= 0 and match[3] - match[2] or #scan.lines[row + 1]:match("^ *"))
+    end
+  end
+  local patterns = vim.tbl_map(function(group)
+    return [[^\%(]] .. group.space .. [[\%(\V]] .. table.concat(group, [[\|]]) .. [[\m\)\)\@=]] .. ("."):rep(group.width)
+  end, out)
+  patterns[#patterns + 1] = M.list_pattern
+  local pattern = table.concat(patterns, [[\|]])
   if vim.bo[buf].formatlistpat ~= pattern then vim.bo[buf].formatlistpat = pattern end
 end
 
 -- What M.scan returns, by buffer. It's read from the note's lines once per change. Rows
 -- are from 0:
 --
---   lines     the buffer's lines
+--   raw       the buffer's lines
+--   lines     the same without the spaces that autoindent.lua added. Everything that draws
+--             the note uses these, so its columns count from here too. They're turned into
+--             the buffer's columns when marks are placed (M.place).
+--   pad       for each row, how many spaces that is
+--   was       the tags whose blocks are indented, or were before they lost their <<
+--   added     rows added in edits that aren't indented like the rest of their block
+--   flat      the tags whose blocks were read as not indented because a << is missing
+--   missing   how many << are missing
+--   concealed how many of them have to be hidden, for rows where no bar goes over them all.
+--             Set when the note is drawn.
 --   blocks    a list of { first, last, kind, title, ... }, with inner blocks first:
 --               parents  the callouts around it, outermost first
 --               inner    the subtitles in a title; for those, `within` is the title
 --               indent   the spaces before its >>, if it's in a list item
 --               shift    how far that list item is indented by markdown.lua
 --               at       the column where it's drawn
+--               pad      the spaces added before what's in it, 0 or M.STEP
+--               left     those, and the ones added before the block itself
 --   open      the blocks that have no <<, outermost first
 --   block     the rows of all blocks, including >> and <<
 --   verbatim  rows that aren't markdown: >> and << lines, and the contents of code, latex,
@@ -233,6 +276,8 @@ local function block_start(line)
   if kind then return kind, title, #space end
 end
 
+function M.starts(line) return block_start(line) ~= nil end
+
 -- Updates `items` for a line: the list items it's in, outermost first, including one it
 -- starts. Each is { content, shift }: the column where its text starts, and how far
 -- markdown.lua indents its other lines.
@@ -245,8 +290,57 @@ local function in_items(items, line, after_blank)
   if item then items[#items + 1] = { content = item.content, shift = item.box and 0 or M.LIST_SHIFT } end
 end
 
-local function read(lines)
-  local scan = { lines = lines, blocks = {}, block = {}, verbatim = {}, code = {}, note = {}, indent = {},
+-- Whether what's in the block that starts on line `i` is indented by autoindent.lua.
+-- Callouts go by their first line, since they can have others in lists. In code every line
+-- has to be. `code` is the block that this is the output of, if any: outputs are indented if
+-- their code is, since a program can print spaces itself.
+local function indented(raw, i, kind, code)
+  if code and code.pad == 0 then return false end
+  local tag = #raw[i]:match("^ *")
+  local any, spaces = false, false
+  for j = i + 1, #raw do
+    local line = raw[j]
+    local space = #line:match("^ *")
+    if not line:find("%S") then
+      spaces = spaces or space >= tag + M.STEP
+    elseif space <= tag and line:find("^ *<<%s*$") then
+      break
+    elseif space < tag + M.STEP then
+      return false
+    elseif kind.bg or kind.banner then
+      return true
+    else
+      any = true
+    end
+  end
+  return any or spaces
+end
+
+-- Whether a block that was indented before an edit still is. Lines that were added don't
+-- count if they aren't, or one would change how all the others are read.
+local function still_indented(raw, i, added)
+  local tag, count = #raw[i]:match("^ *"), 0
+  for j = i + 1, #raw do
+    local space = #raw[j]:match("^ *")
+    if raw[j]:find("%S") then
+      if space >= tag + M.STEP then
+        count = count + 1
+      elseif not added[j - 1] then
+        if space <= tag and raw[j]:find("^ *<<%s*$") then break end
+        count = count - 1
+      end
+    end
+  end
+  return count > 0
+end
+
+-- `was` and `added` are from `carry`. `flat` has the rows of tags whose blocks don't count as
+-- indented because they have no <<.
+local function read(raw, was, added, flat)
+  was, added, flat = was or {}, added or {}, flat or {}
+  local lines = {}
+  local code -- the last code block, if only blank lines came after it
+  local scan = { raw = raw, lines = lines, was = was, added = added, pad = {}, concealed = {}, blocks = {}, block = {}, verbatim = {}, code = {}, note = {}, indent = {},
     skip = {}, inset = {}, box = {}, fenced = {} }
   local stack, fence = {}, nil -- the open blocks, innermost last
   -- The list items around the line, by how many blocks are open, and whether the
@@ -267,9 +361,26 @@ local function read(lines)
     local from = open and open.kind.bg and open.at + M.BAR_WIDTH - open.indent or open and open.at - open.indent or 0
     return { kind = kind, title = title, indent = indent, at = from + indent + shift, shift = shift, parents = {} }
   end
-  for i, line in ipairs(lines) do
+  local function enter(block, i)
+    local inside = was[i - 1] and still_indented(raw, i, added) or indented(raw, i, block.kind, block.kind.output and code)
+    block.pad = inside and not flat[i - 1] and M.STEP or 0
+    block.left = scan.pad[i - 1] + block.pad
+  end
+  -- Whether the line is the open block's <<. It can be as far in as what's in the block,
+  -- except in code, where that's more code.
+  local function closes(i, open)
+    local space = raw[i]:match("^( *)<<%s*$")
+    local most = open.left - open.pad + open.indent + ((open.kind.bg or open.kind.banner) and open.pad or 0)
+    return space ~= nil and #space <= most
+  end
+  for i, line in ipairs(raw) do
     local row = i - 1
     local open = stack[#stack]
+    local closing = open and closes(i, open)
+    local pad = open and math.min(#line:match("^ *"), closing and open.left - open.pad or open.left) or 0
+    line = line:sub(pad + 1)
+    lines[i], scan.pad[row] = line, pad
+    if pad > 0 and pad == open.left then added[row] = nil end
     local marker, rest = line:match("^%s*(```+)(.*)$")
     if not marker then marker, rest = line:match("^%s*(~~~+)(.*)$") end
     -- ```x``` is inline code, and a line that ends a fence has nothing after the marks.
@@ -282,10 +393,10 @@ local function read(lines)
         fence = nil
       end
     elseif open then
-      local space = line:match("^( *)<<%s*$")
-      if space and #space <= open.indent then
+      if closing then
         open.last = row
         scan.blocks[#scan.blocks + 1] = open
+        code = open.kind.code and not open.kind.output and open or nil
         stack[#stack] = nil
       elseif open.kind.bg or open.kind.banner then
         local block = start(line, open)
@@ -301,6 +412,7 @@ local function read(lines)
           end
           stack[#stack + 1] = block
           items[#stack] = {}
+          enter(block, i)
         elseif line:find("%S") then
           in_items(items[#stack], line, blank)
         end
@@ -312,12 +424,28 @@ local function read(lines)
       if block then
         block.first = row
         stack[1], items[1] = block, {}
+        enter(block, i)
       elseif line:find("%S") then
         in_items(items[0], line, blank)
       end
     end
     blank = not line:find("%S")
+    if not blank and not closing then code = nil end
   end
+  -- What's in a block without a << shows as typed.
+  local again = false
+  for _, block in ipairs(stack) do
+    if block.pad > 0 then flat[block.first], again = true, true end
+  end
+  if again then
+    local scan_flat = read(raw, was, added, flat)
+    scan_flat.missing = #stack
+    return scan_flat
+  end
+  scan.flat, scan.missing = flat, #stack
+  -- One without a << for now, as while a block is typed in it, is remembered too.
+  for _, block in ipairs(scan.blocks) do was[block.first] = block.pad > 0 or nil end
+  for row in pairs(flat) do was[row] = true end
   scan.open = stack
   -- Outer blocks first, so that inner ones replace them.
   local outer_first = vim.list_slice(scan.blocks)
@@ -343,11 +471,47 @@ local function read(lines)
   return scan
 end
 
+-- The number of lines that are the same at the start and at the end of two lists.
+local function common(old, new)
+  local first, last = 0, 0
+  local most = math.min(#old, #new)
+  while first < most and old[first + 1] == new[first + 1] do first = first + 1 end
+  while last < most - first and old[#old - last] == new[#new - last] do last = last + 1 end
+  return first, last
+end
+
+-- What to remember from the scan before an edit: the tags whose blocks were indented, and the
+-- lines that were added since, as they may not be. Both by row in `raw`.
+local function carry(before, raw)
+  local was, added = {}, {}
+  local first, last = common(before.raw, raw)
+  local by = #raw - #before.raw
+  -- Lines that only lost spaces weren't added.
+  local spaces = {}
+  for row = first, #before.raw - last - 1 do
+    local space, text = before.raw[row + 1]:match("^( *)(.*)$")
+    if not before.added[row] then spaces[text] = math.max(spaces[text] or 0, #space) end
+  end
+  for row = 0, #raw - 1 do
+    local edited = row >= first and row < #raw - last
+    local old = row < first and row or (not edited or by == 0) and row - by or nil
+    if edited then
+      local space, text = raw[row + 1]:match("^( *)(.*)$")
+      added[row] = (spaces[text] or 0) <= #space or nil
+    else
+      added[row] = before.added[old]
+    end
+    was[row] = old and before.was[old] and raw[row + 1]:find("^ *>>") and true or nil
+  end
+  return was, added
+end
+
 function M.scan(buf)
   if buf == 0 then buf = vim.api.nvim_get_current_buf() end
   local tick = vim.api.nvim_buf_get_changedtick(buf)
   if scans[buf] and scans[buf].tick == tick then return scans[buf] end
-  local scan = read(vim.api.nvim_buf_get_lines(buf, 0, -1, false))
+  local raw = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  local scan = read(raw, scans[buf] and carry(scans[buf], raw))
   scan.tick = tick
   scans[buf] = scan
   return scan
@@ -360,11 +524,13 @@ function M.unclosed(buf, row)
   for _, block in ipairs(scan.open) do
     if block.first == row then return true end
   end
+  local lines = vim.list_slice(scan.raw)
+  table.remove(lines, row + 1)
+  local without = read(lines)
+  if without.missing < scan.missing then return true end
   for _, block in ipairs(scan.blocks) do
     if block.first == row then
-      local lines = vim.list_slice(scan.lines)
-      table.remove(lines, row + 1)
-      for _, other in ipairs(read(lines).blocks) do
+      for _, other in ipairs(without.blocks) do
         if other.last == block.last - 1 then return true end
       end
     end
@@ -396,6 +562,93 @@ function M.closed(buf, at)
   return true
 end
 
+-- Replaces the lines of a buffer that differ.
+function M.update(buf, lines)
+  local old = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  local first, last = common(old, lines)
+  if first == #old and first == #lines then return end
+  vim.api.nvim_buf_set_lines(buf, first, #old - last, false, vim.list_slice(lines, first + 1, #lines - last))
+end
+
+-- Turns a mark's columns from those of scan.lines into the buffer's.
+function M.place(scan, row, col, opts)
+  local pad = scan.pad[row] or 0
+  if opts.end_col then opts.end_col = opts.end_col + (scan.pad[opts.end_row or row] or 0) end
+  return col + pad, opts
+end
+
+local function has_pad(scan)
+  if scan.padded == nil then
+    scan.padded = false
+    for _, pad in pairs(scan.pad) do
+      if pad > 0 then scan.padded = true break end
+    end
+  end
+  return scan.padded
+end
+
+-- Markdown takes a line that's indented by 4 as code. So where autoindent.lua added spaces,
+-- the syntax tree for drawing is that of a hidden buffer with scan.lines, whose columns are
+-- those of the marks. Returns that buffer, or the note's own if there are none.
+local flats = {}
+
+function M.flat(buf)
+  local scan = M.scan(buf)
+  if not has_pad(scan) then return buf end
+  if not (flats[buf] and vim.api.nvim_buf_is_valid(flats[buf])) then
+    flats[buf] = vim.api.nvim_create_buf(false, true)
+    vim.bo[flats[buf]].undolevels = -1
+  end
+  M.update(flats[buf], scan.lines)
+  return flats[buf]
+end
+
+-- And the tree that Neovim highlights the note with leaves those spaces out. Called before
+-- it's parsed.
+local PARTS = 30 -- the least in a tree, except the last
+local parts = {} -- by buffer, the change that it was last set for
+
+function M.set_parts(buf)
+  local scan = M.scan(buf)
+  if parts[buf] == scan.tick or not parts[buf] and not has_pad(scan) then return end
+  local parser = vim.treesitter.get_parser(buf, "notedown", { error = false })
+  if not parser then return end
+  if not has_pad(scan) then
+    parts[buf] = nil
+    parser:set_included_regions({})
+    return
+  end
+  parts[buf] = scan.tick
+  -- Neovim goes through all of a tree's parts for each line it draws. So make a new tree now
+  -- and then, at a tag or heading after a blank line, where markdown starts over.
+  local trees, list, from, offset = {}, {}, { 0, 0, 0 }, 0
+  local comment = false
+  local function cut(row, resume)
+    if offset > from[3] then list[#list + 1] = { from[1], from[2], from[3], row, 0, offset } end
+    from = { row, resume, offset + resume }
+  end
+  for i, line in ipairs(scan.raw) do
+    local row, pad = i - 1, scan.pad[i - 1]
+    local fresh = #list >= PARTS and not comment and scan.raw[i - 1] == "" and line:find("^[>#][># ]")
+      and not scan.fenced[row] and not (scan.block[row] and scan.block[row - 1])
+    if pad > 0 or fresh then cut(row, pad) end
+    if fresh then trees[#trees + 1], list = list, {} end
+    local opens = line:match(".*()<!%-%-")
+    if opens or comment then comment = not line:find("-->", opens or 1, true) end
+    offset = offset + #line + 1
+  end
+  cut(#scan.raw, 0)
+  trees[#trees + 1] = list
+  local before = parser:included_regions()
+  local new = #before ~= #trees
+  parser:set_included_regions(trees)
+  -- Neovim only parses the trees on the screen, and at the next change it forgets the others.
+  -- Then they'd all be new here, and be made again. Parsing any line makes the whole tree.
+  for i, tree in ipairs(trees) do
+    if (new or not before[i]) and tree[1] then parser:parse({ tree[1][1], tree[1][1] + 1 }) end
+  end
+end
+
 -- For the highlight queries (queries.lua): whether the row is code in a >> block.
 -- Always false in buffers that aren't rendered.
 function M.is_code(buf, row)
@@ -414,7 +667,15 @@ end
 
 vim.api.nvim_create_autocmd("BufUnload", {
   group = vim.api.nvim_create_augroup("notedown.blocks", { clear = true }),
-  callback = function(ev) scans[ev.buf] = nil end,
+  callback = function(ev)
+    local flat = flats[ev.buf]
+    scans[ev.buf], parts[ev.buf], flats[ev.buf] = nil, nil, nil
+    if flat then
+      vim.schedule(function()
+        if vim.api.nvim_buf_is_valid(flat) then vim.api.nvim_buf_delete(flat, { force = true }) end
+      end)
+    end
+  end,
 })
 
 -- Highlights code with a tree-sitter parser. Returns the group for each byte, by row
@@ -516,6 +777,15 @@ end
 -- the math on a row (pieces.lua).
 function M.marks(buf, scan, add, pictures)
   local lines = scan.lines
+  -- A bar goes over spaces that autoindent.lua added, if there are any left on the row, and
+  -- else before the text. Either way it's drawn at its column too, on every screen row.
+  local left = {}
+  local function covers(row)
+    left[row] = left[row] or scan.pad[row]
+    if left[row] < M.BAR_WIDTH then return false end
+    left[row] = left[row] - M.BAR_WIDTH
+    return true
+  end
   local devicons -- false if it isn't installed
   set_list_pattern(buf, scan)
   require("notedown.theorems").list(buf, scan)
@@ -565,11 +835,10 @@ function M.marks(buf, scan, add, pictures)
       for row = block.first + 1, block.last - 1 do
         local line = lines[row + 1]
         local from = math.min(start, #line:match("^ *"))
-        add(row, from, false, {
-          virt_text = { { (" "):rep(start - from) .. bar[1], bar[2] } },
-          virt_text_pos = "inline",
-          right_gravity = false,
-        })
+        local before = (" "):rep(start - from) .. (covers(row) and "" or bar[1])
+        if before ~= "" then
+          add(row, from, false, { virt_text = { { before, bar[2] } }, virt_text_pos = "inline", right_gravity = false })
+        end
         if #line > 0 then
           add(row, 0, false, { end_col = #line, hl_group = "NotedownOutput", priority = 200 })
           add(row, 0, false, { virt_text = { bar }, virt_text_win_col = block.at,
@@ -627,11 +896,15 @@ function M.marks(buf, scan, add, pictures)
       })
       for row = block.first + 1, block.last - 1 do
         local line = lines[row + 1]
-        add(row, math.min(start, #line:match("^ *")), false, {
-          virt_text = { { "│ ", border } },
-          virt_text_pos = "inline",
-          right_gravity = false,
-        })
+        if covers(row) then
+          add(row, 0, false, { virt_text = { { "│ ", border } }, virt_text_win_col = block.at, hl_mode = "combine" })
+        else
+          add(row, math.min(start, #line:match("^ *")), false, {
+            virt_text = { { "│ ", border } },
+            virt_text_pos = "inline",
+            right_gravity = false,
+          })
+        end
         if #line > 0 then
           add(row, 0, false, { end_col = #line, hl_group = "NotedownBoxText", priority = 200 })
         end
@@ -711,12 +984,11 @@ function M.marks(buf, scan, add, pictures)
         local spaces = #lines[row + 1]:match("^ *")
         local from = math.min(start, spaces)
         local pad = block.shift + start - from - (around and around.indent - math.min(around.indent, spaces) or 0)
-        add(row, from, false, {
-          virt_text = pad > 0 and { { (" "):rep(pad) }, { BAR .. " ", hl } } or { { BAR .. " ", hl } },
-          virt_text_pos = "inline",
-          right_gravity = false,
-          priority = depth,
-        })
+        local before = { pad > 0 and { (" "):rep(pad) } or nil }
+        if not covers(row) then before[#before + 1] = { BAR .. " ", hl } end
+        if #before > 0 then
+          add(row, from, false, { virt_text = before, virt_text_pos = "inline", right_gravity = false, priority = depth })
+        end
         add(row, 0, false, {
           -- Include the space, because Neovim doesn't draw the background below a
           -- wrapped line's indent.
@@ -755,6 +1027,14 @@ function M.marks(buf, scan, add, pictures)
       if block.followed then
         add(block.last, 0, true, { virt_text = { { BAR .. " ", hl } }, virt_text_pos = "overlay" }, nil, next_folded)
       end
+    end
+  end
+  -- Hide the added spaces that no bar goes over, as in code.
+  for row, pad in pairs(scan.pad) do
+    local rest = left[row] or pad
+    if rest > 0 then
+      scan.concealed[row] = rest
+      add(row, -pad, false, { end_col = rest - pad, conceal = "" })
     end
   end
 end

@@ -109,7 +109,7 @@ end
 -- LSP completion items for the text before the cursor. row and col start from 0.
 function M.items(buf, row, col)
   local scan = blocks.scan(buf)
-  local before = (scan.lines[row + 1] or ""):sub(1, col)
+  local before = (scan.raw[row + 1] or ""):sub(1, col)
   local start, space, typed = before:match("^ *>>()(%s*)([%w%+#_-]*)$")
   local tag, words = before:match("^ *>>%s*(%a+)%s+(.*)$")
   local offered = tag and WORDS[tag:lower()]
@@ -121,7 +121,7 @@ function M.items(buf, row, col)
     list = vim.tbl_filter(function(entry) return can_start(scan, row, entry[1]) end, TAGS)
     from = start - 1 + #space
     if space == "" then prefix = " " end
-    if not blocks.closed(buf, row) then suffix = "\n$0\n<<" end
+    if not blocks.closed(buf, row) then suffix = "\n" .. require("notedown.autoindent").step() .. "$0\n<<" end
   else
     typed = words:match("%S*$")
     from = col - #typed

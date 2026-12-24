@@ -410,6 +410,7 @@ function M.marks(buf, scan, add)
       add(comment[1], comment[2] - 1, false, { end_col = comment[3] - 1, hl_group = "NotedownDash", priority = 200 })
     end
   end
+  buf = require("notedown.blocks").flat(buf)
   local ok, parser = pcall(vim.treesitter.get_parser, buf, "notedown")
   if not ok or not parser then return end
   parser:parse(true)

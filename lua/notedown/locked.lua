@@ -25,7 +25,7 @@ local function find(buf)
       if output then outputs[#outputs + 1] = { first = output.first, last = output.last } end
     end
   end
-  return outputs, scan.lines
+  return outputs, scan.raw
 end
 
 local function state_of(buf, lines, outputs)

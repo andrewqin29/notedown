@@ -204,6 +204,13 @@ M.leave = exit
 
 function M.active() return state ~= nil end
 
+-- The command that opens the note as it's shown now, and the window it's for, or nil if it's
+-- shown normally. For a config to keep it when Neovim restarts, which sessions don't.
+function M.command()
+  if state then return state.raw and "Raw" or "Read", state.win end
+  return require("notedown.live").command()
+end
+
 function M.setup()
   local group = vim.api.nvim_create_augroup("notedown.reading", { clear = true })
   vim.api.nvim_create_autocmd("BufWinEnter", { group = group, callback = switched })

@@ -212,7 +212,9 @@ local function put(buf, item, drawn, lines, callouts, size, before_shows, after_
   -- how many rows all lines take.
   local widest, fitting, rows_typed = 0, 0, 0
   for i, line in ipairs(lines) do
-    local width = vim.api.nvim_strwidth(line) + bars
+    -- Before Neovim 0.13, the hidden spaces before a line count when it wraps.
+    local spaces = vim.fn.has("nvim-0.13") == 0 and blocks.scan(buf).concealed[item.first + i - 1] or 0
+    local width = vim.api.nvim_strwidth(line) + bars + spaces
     widest = math.max(widest, width)
     if width <= size.wrap and fitting == i - 1 then fitting = i end
     rows_typed = rows_typed + (size.wrap == math.huge and 1 or math.max(1, math.ceil(width / size.wrap)))
@@ -239,10 +241,10 @@ local function put(buf, item, drawn, lines, callouts, size, before_shows, after_
     hidden = drawn.hidden,
     caption = caption(item, drawn, size, redraw),
   })
-  local ids, rows = {}, {}
+  local ids, rows, scan = {}, {}, blocks.scan(buf)
   for i, mark in ipairs(marks) do
     mark[3].id = drawn.ids[i]
-    ids[i] = vim.api.nvim_buf_set_extmark(buf, ns, mark[1], mark[2], mark[3])
+    ids[i] = vim.api.nvim_buf_set_extmark(buf, ns, mark[1], blocks.place(scan, unpack(mark)))
     rows[i] = mark[1] - item.first
   end
   for i = #marks + 1, #drawn.ids do vim.api.nvim_buf_del_extmark(buf, ns, drawn.ids[i]) end
@@ -256,7 +258,7 @@ local function put_problem(buf, item, drawn, callouts, size)
   drawn.ids, drawn.rows, drawn.hides = {}, {}, false
   local function add(row, col, opts)
     opts.strict = false
-    drawn.ids[#drawn.ids + 1] = vim.api.nvim_buf_set_extmark(buf, ns, row, col, opts)
+    drawn.ids[#drawn.ids + 1] = vim.api.nvim_buf_set_extmark(buf, ns, row, blocks.place(blocks.scan(buf), row, col, opts))
     drawn.rows[#drawn.rows + 1] = row - item.first
   end
   local inline = item.source.kind == "inline"
@@ -319,7 +321,7 @@ function M.draw(buf)
     -- Everything the image and its marks depend on, except its row. (A picture's file
     -- is checked again when the cursor enters or leaves it.)
     local before, after = beside(scan, item)
-    local around = { window, item.col, item.end_col, tostring(before), tostring(after), table.concat(lines, "\n") }
+    local around = { window, scan.pad[item.first], item.col, item.end_col, tostring(before), tostring(after), table.concat(lines, "\n") }
     for _, callout in ipairs(callouts) do around[#around + 1] = callout.kind.bg end
     local text = table.concat(around, "\n")
     if drawn and drawn.text == text and drawn.hidden == hidden and there(drawn) and in_place(buf, item, drawn) then
@@ -371,6 +373,7 @@ end
 function M.ready(buf, shown, row, col, again)
   if not terminal.supported() then return true end
   local size, scan, ready = room(shown), blocks.scan(buf), true
+  col = col - (scan.pad[row] or 0)
   for _, item in ipairs(find.items(buf)) do
     local inside = row >= item.first and row <= item.last
       and (item.source.kind ~= "inline" or item.first ~= item.last or col >= item.col and col <= item.end_col)

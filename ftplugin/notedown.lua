@@ -10,7 +10,8 @@ vim.opt_local.formatoptions:append("tcqln")
 vim.opt_local.formatoptions:remove({ "r", "o" })
 vim.bo.formatexpr = "v:lua.require'notedown.format'.expr()"
 vim.bo.expandtab = true
-vim.bo.tabstop, vim.bo.softtabstop, vim.bo.shiftwidth = 4, 4, 4
+-- Tab moves by two, as :autoindent does. Code is indented by 'tabstop' (indent.lua).
+vim.bo.tabstop, vim.bo.softtabstop, vim.bo.shiftwidth = 4, 2, 2
 vim.b.undo_ftplugin = "setl com< cms< fo< fex< et< ts< sts< sw<"
 
 pcall(vim.treesitter.start, 0, "notedown")

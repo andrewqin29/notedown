@@ -26,7 +26,8 @@
 --
 --   lists        Enter, Tab and Shift-Tab in lists
 --   complete     suggests >> tags in blink.cmp
---   indent       indents code in >> blocks
+--   indent       indents code in >> blocks while it's typed
+--   autoindent   :autoindent, indents what's in >> blocks, also on each save
 --   run          Shift-Enter runs a code block
 --   locked       protects the output of code from edits
 --   folds        Enter folds proofs, examples and outputs
@@ -53,6 +54,8 @@ local function note(buf)
     require("notedown.footnotes").attach(buf)
     require("notedown.lists").attach(buf)
     require("notedown.locked").attach(buf)
+    -- After the ones above, which also change the note when it's saved.
+    require("notedown.autoindent").attach(buf)
     require("notedown.complete").setup()
   end
   vim.keymap.set("n", "<F1>", function() require("notedown.help").open() end, { buffer = buf, desc = "notedown help" })
@@ -65,7 +68,7 @@ end
 -- Neovim's own commands still work, because they take an argument: ":read file" inserts
 -- a file, and ":help topic" opens Neovim's help.
 local LOWERCASE = { read = "Read", raw = "Raw", live = "Live", toc = "Toc", help = "Help", h = "Help", export = "Export",
-  paste = "Paste" }
+  paste = "Paste", autoindent = "Autoindent" }
 
 local function lowercase()
   local line = vim.fn.getcmdtype() == ":" and vim.fn.getcmdline() or ""
@@ -76,6 +79,8 @@ local function lowercase()
   if theme then command = vim.trim("Theme " .. theme) end
   local live = line:match("^live%s+(%S*)%s*$")
   if live then command = vim.trim("Live " .. live) end
+  local autoindent = line:match("^autoindent%s+(%S*)%s*$")
+  if autoindent then command = vim.trim("Autoindent " .. autoindent) end
   local paste = line:match("^paste%s+(.-)%s*$")
   if paste then command = vim.trim("Paste " .. paste) end
   -- Also in the table of contents of a note that's being read.
@@ -112,6 +117,7 @@ function M.setup()
   require("notedown.folds").setup()
   require("notedown.run").setup()
   require("notedown.themes").setup()
+  require("notedown.autoindent").setup()
 
   vim.api.nvim_create_autocmd("FileType", {
     group = vim.api.nvim_create_augroup("notedown", { clear = true }),
