@@ -265,6 +265,11 @@ local CALLS = {
 local INDENT = "<Cmd>lua require('notedown.indent').line()<CR>"
 local earlier = {}
 
+vim.api.nvim_create_autocmd("BufUnload", {
+  group = vim.api.nvim_create_augroup("notedown.lists", { clear = true }),
+  callback = function(ev) earlier[ev.buf] = nil end,
+})
+
 -- Does what the key would do without notedown: the buffer's earlier mapping, then the
 -- global one, then the key itself.
 local function otherwise(key)

@@ -15,6 +15,8 @@
 
 local M = {}
 
+local rows_of = require("notedown.window").rows_of
+
 -- Presses closer together than this (ms) count as holding the key.
 M.HOLD = 70
 -- For a held key: top speed (rows per second, one per frame on most screens), and the
@@ -60,13 +62,6 @@ local function more_below(win)
   local first = vim.api.nvim_win_text_height(win, { start_row = v.topline - 1, end_row = v.topline - 1 }).fill
   local skipped = v.skipcol > 0 and math.ceil(v.skipcol / math.max(1, info.width - info.textoff)) or 0
   return rows - (v.topline > 1 and first - v.topfill or 0) - skipped > height(win)
-end
-
--- The number of screen rows a line takes: virtual ones above it (such as images), and
--- its own (0 if hidden). A fold counts as its first line.
-local function rows_of(win, line)
-  local size = vim.api.nvim_win_text_height(win, { start_row = line - 1, end_row = line - 1 })
-  return size.fill, size.all - size.fill
 end
 
 -- The first line from `line`, going up or down, that takes up any rows.

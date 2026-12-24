@@ -408,7 +408,7 @@ function M.callouts(scan, row)
   return list
 end
 
-vim.api.nvim_create_autocmd("BufWipeout", {
+vim.api.nvim_create_autocmd("BufUnload", {
   group = vim.api.nvim_create_augroup("notedown.blocks", { clear = true }),
   callback = function(ev) scans[ev.buf] = nil end,
 })

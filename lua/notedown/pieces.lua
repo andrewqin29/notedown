@@ -235,7 +235,7 @@ function M.keep(buf, near)
   return false
 end
 
-vim.api.nvim_create_autocmd("BufWipeout", {
+vim.api.nvim_create_autocmd("BufUnload", {
   group = vim.api.nvim_create_augroup("notedown.pieces", { clear = true }),
   callback = function(ev) used[ev.buf], far[ev.buf], colors[ev.buf], epochs[ev.buf] = nil, nil, nil, nil end,
 })

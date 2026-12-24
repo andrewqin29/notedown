@@ -372,7 +372,7 @@ local function draw_all(buf)
   draw_marks(buf, win, state)
   folds.draw(buf, state.shown == true)
   require("notedown.run").draw(buf)
-  images.draw(buf, win)
+  images.draw(buf)
   -- Some marks depend on whether an image is shown, so update them.
   if #(state.whens or {}) > 0 then draw_marks(buf, win, state) end
 end
@@ -462,6 +462,17 @@ end
 
 local group = vim.api.nvim_create_augroup("notedown.render", { clear = true })
 
+local function detach(buf)
+  local state = buffers[buf]
+  if not state then return end
+  buffers[buf] = nil
+  images.detach(buf)
+  folds.detach(buf)
+  state.timer:close()
+  state.rest:close()
+  if vim.api.nvim_buf_is_valid(buf) then vim.api.nvim_clear_autocmds({ group = group, buffer = buf }) end
+end
+
 -- Starts rendering the buffer, and returns whether it does.
 function M.attach(buf)
   if buffers[buf] then
@@ -507,19 +518,13 @@ function M.attach(buf)
       end
     end,
   })
-  vim.api.nvim_create_autocmd("BufWipeout", {
+  -- Not if it's loaded again right away, by :edit.
+  vim.api.nvim_create_autocmd("BufUnload", {
     group = group,
     buffer = buf,
-    callback = function()
-      local state = buffers[buf]
-      buffers[buf] = nil
-      images.detach(buf)
-      folds.detach(buf)
-      if state then
-        state.timer:close()
-        state.rest:close()
-      end
-    end,
+    callback = vim.schedule_wrap(function()
+      if not vim.api.nvim_buf_is_loaded(buf) then detach(buf) end
+    end),
   })
   M.request(buf)
   return true

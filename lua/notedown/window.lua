@@ -71,10 +71,10 @@ function M.row_starts(buf, row)
   return starts
 end
 
--- The virtual rows above a line of the current window, and the line's own rows (0 if it's
--- hidden).
-local function rows_of(line)
-  local size = vim.api.nvim_win_text_height(0, { start_row = line - 1, end_row = line - 1 })
+-- The number of screen rows a line takes: virtual ones above it (such as images), and
+-- its own (0 if hidden). A fold counts as its first line. `win` can be 0.
+function M.rows_of(win, line)
+  local size = vim.api.nvim_win_text_height(win, { start_row = line - 1, end_row = line - 1 })
   return size.fill, size.all - size.fill
 end
 
@@ -85,6 +85,11 @@ vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace("notedown.win
     drawn[win] = top + 1
     return false
   end,
+})
+
+vim.api.nvim_create_autocmd("WinClosed", {
+  group = vim.api.nvim_create_augroup("notedown.window", { clear = true }),
+  callback = function(ev) drawn[tonumber(ev.match)] = nil end,
 })
 
 -- When the page has moved, Neovim moves the lines on the screen and only draws the new ones.
@@ -98,7 +103,7 @@ function M.scrolled(win)
     if not before or math.abs(before - top) > 3 * vim.fn.winheight(0) then return end
     local function hidden(from, to)
       for line = from, math.min(to, vim.fn.line("$")) do
-        if select(2, rows_of(line)) == 0 then return true end
+        if select(2, M.rows_of(0, line)) == 0 then return true end
       end
     end
     local bottom = vim.fn.line("w$")
@@ -117,7 +122,7 @@ function M.line_changed(buf, line)
   if line > vim.api.nvim_buf_line_count(buf) then return end
   for _, win in ipairs(vim.fn.win_findbuf(buf)) do
     local rows = vim.api.nvim_win_call(win, function()
-      return line >= vim.fn.line("w$") and line <= vim.fn.line("w$") + 1 and select(2, rows_of(line)) or 0
+      return line >= vim.fn.line("w$") and line <= vim.fn.line("w$") + 1 and select(2, M.rows_of(0, line)) or 0
     end)
     if rows > 1 then vim.api.nvim__redraw({ win = win, valid = false }) end
   end
@@ -134,7 +139,7 @@ function M.fix_top(win, why)
   vim.api.nvim_win_call(win, function()
     local v = vim.fn.winsaveview()
     if v.topfill > 0 then return end
-    local above, own = rows_of(v.topline)
+    local above, own = M.rows_of(0, v.topline)
     if own > 0 or above == 0 then return end
     local some = math.min(above, math.floor(vim.fn.winheight(0) / 2))
     -- The cursor's own line, which is only hidden in reading mode.
@@ -143,7 +148,7 @@ function M.fix_top(win, why)
       local fill = why == "up" and 1 or some
       -- That moves the lines down, so the cursor may have to go up to stay on the page.
       for line = v.lnum, math.max(v.topline + 1, v.lnum - vim.fn.winheight(0)), -1 do
-        if select(2, rows_of(line)) > 0 then
+        if select(2, M.rows_of(0, line)) > 0 then
           vim.fn.winrestview({ topline = v.topline, topfill = fill, lnum = line })
           vim.fn.winline() -- lets Neovim move the page if it has to
           local now = vim.fn.winsaveview()
@@ -155,7 +160,7 @@ function M.fix_top(win, why)
     local top = v.topline
     repeat
       top = top + 1
-      above, own = rows_of(math.min(top, vim.fn.line("$")))
+      above, own = M.rows_of(0, math.min(top, vim.fn.line("$")))
     until above + own > 0 or top >= v.lnum
     vim.fn.winrestview({ topline = math.min(top, v.lnum), topfill = above, lnum = v.lnum, col = v.col, curswant = v.curswant })
   end)

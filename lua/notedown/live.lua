@@ -12,6 +12,8 @@
 
 local M = {}
 
+local rows_of = require("notedown.window").rows_of
+
 -- How long to wait after a key before updating the preview, and the longest it can be
 -- behind while typing (ms).
 local PAUSE, BEHIND = 60, 250
@@ -44,16 +46,10 @@ local function inserting() return vim.fn.mode():find("^[iR]") ~= nil end
 
 -- Position ----------------------------------------------------------------
 
--- The rows a line takes in the current window: virtual ones above it, and its own.
-local function rows_of(line)
-  local size = vim.api.nvim_win_text_height(0, { start_row = line - 1, end_row = line - 1 })
-  return size.fill, size.all - size.fill
-end
-
 -- The first line from `line` that takes any rows of its own. On a hidden one, Neovim would
 -- move the page to show the cursor.
 local function shown_from(line)
-  while line < vim.fn.line("$") and select(2, rows_of(line)) == 0 do line = line + 1 end
+  while line < vim.fn.line("$") and select(2, rows_of(0, line)) == 0 do line = line + 1 end
   return line
 end
 
@@ -63,12 +59,12 @@ local function view_of(line, row, height, width)
   local last = vim.fn.line("$")
   local function view(from, rows)
     local top = vim.fn.foldclosed(from) ~= -1 and vim.fn.foldclosed(from) or from
-    local fill = rows_of(top)
+    local fill = rows_of(0, top)
     if rows <= fill then return { topline = top, topfill = math.max(0, rows), skipcol = 0 } end
     rows = rows - fill
     while top > 1 do
       local before = vim.fn.foldclosed(top - 1) ~= -1 and vim.fn.foldclosed(top - 1) or top - 1
-      local above, own = rows_of(before)
+      local above, own = rows_of(0, before)
       if rows == 0 then break end
       if rows <= own then return { topline = before, topfill = 0, skipcol = (own - rows) * width } end
       if rows <= own + above then return { topline = before, topfill = rows - own, skipcol = 0 } end
@@ -76,7 +72,7 @@ local function view_of(line, row, height, width)
     end
     return { topline = top, topfill = fill, skipcol = 0 }
   end
-  local own = select(2, rows_of(last))
+  local own = select(2, rows_of(0, last))
   local found, lowest = view(line, row), view(last, height - own)
   local past = found.topline > lowest.topline
     or found.topline == lowest.topline and (found.topfill < lowest.topfill or found.skipcol > lowest.skipcol)
