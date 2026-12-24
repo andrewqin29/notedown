@@ -52,6 +52,19 @@ local function commands(value)
   end
 end
 
+local function sizes(value)
+  local size = number(1, 4)
+  if type(value) ~= "table" or #value ~= 2 or size(value[1]) or size(value[2]) then
+    return "two numbers from 1 to 4, such as { 1.5, 1.25 }"
+  end
+end
+
+local function colors(value)
+  if type(value) ~= "table" then return 'a table of colors, such as { link = "#88aaff" }' end
+  local problem = require("notedown.themes").check(value)
+  return problem and ('a table of colors, such as { link = "#88aaff" } (%s)'):format(problem)
+end
+
 -- By section: each setting's name, default, check, and what it does.
 M.SETTINGS = {
   { title = "Opening notes",
@@ -64,6 +77,9 @@ M.SETTINGS = {
     { "breadcrumb", true, yes_or_no, "the current headings, at the top of the window" },
     { "smooth_scroll", true, yes_or_no, "scroll smoothly in reading mode and the live preview" },
     { "heading_font", "auto", text, 'the font of large headings. "auto" is the terminal\'s' },
+    { "heading_sizes", { 1.5, 1.25 }, sizes, "how large # and ## are, compared to the text" },
+    { "title_size", 2.25, number(1, 6), "how large >> title is, compared to the text. Subtitles follow it" },
+    { "colors", {}, colors, 'colors to change in the theme, such as { link = "#88aaff" }: see the guide' },
   },
   { title = "Writing",
     { "autoindent", false, yes_or_no, "indent what's in blocks on each save. :autoindent on changes this too" },
@@ -176,7 +192,10 @@ local APPLY = {
   width = function() require("notedown.width").set(M.get("width")) end,
   justify = redraw,
   breadcrumb = function() require("notedown.breadcrumb").update_all() end,
+  colors = function() require("notedown.themes").apply() end,
   heading_font = images,
+  heading_sizes = images,
+  title_size = images,
   image_width = images,
   live_side = function() require("notedown.live").place() end,
   run = redraw,
@@ -243,17 +262,25 @@ local function parse(lua)
   return all, values
 end
 
--- The text with lines added at the end of the table.
-local function append(lua, all, lines)
+-- The text with lines added to the table: on the lines after the one with `field`, or at the
+-- end if there's no field, or something else follows on its line.
+local function add(lua, all, lines, field)
   local _, _, close = all:end_()
-  local head, tail = lua:sub(1, close - 1), lua:sub(close)
-  -- The last one may have no comma after it.
   local last = all:named_child(all:named_child_count() - 1)
   while last and last:type() == "comment" do last = last:prev_named_sibling() end
+  local at = close - 1
+  if field then
+    local _, _, stop = field:end_()
+    local _, line_end = lua:find("^[ \t]*[,;]?[ \t]*\n", stop + 1)
+    if not line_end then _, line_end = lua:find("^[ \t]*[,;]?[ \t]*%-%-[^%[\n][^\n]*\n", stop + 1) end
+    if line_end then last, at = field, line_end end
+  end
+  local head, tail = lua:sub(1, at), lua:sub(at + 1)
+  -- It may have no comma after it.
   if last then
-    local _, _, at = last:end_()
+    local _, _, stop = last:end_()
     local after = last:next_sibling()
-    if after:type() ~= "," and after:type() ~= ";" then head = head:sub(1, at) .. "," .. head:sub(at + 1) end
+    if after:type() ~= "," and after:type() ~= ";" then head = head:sub(1, stop) .. "," .. head:sub(stop + 1) end
   end
   head = head:gsub("[ \t]+$", "")
   return head .. (head:sub(-1) == "\n" and "" or "\n") .. indented(lines) .. tail
@@ -265,26 +292,37 @@ function M.edit(lua, name, value)
   local all, values = parse(lua)
   if not all then return nil end
   local old = values[name]
-  if not old then return append(lua, all, { ("%s = %s,"):format(name, vim.inspect(value)) }) end
+  if not old then return add(lua, all, { ("%s = %s,"):format(name, vim.inspect(value)) }) end
   if not vim.list_contains({ "string", "number", "true", "false", "nil" }, old:type()) then return nil end
   local _, _, from = old:start()
   local _, _, to = old:end_()
   return lua:sub(1, from) .. vim.inspect(value) .. lua:sub(to + 1)
 end
 
--- The text with the settings added that aren't in it.
+-- The text with the settings added that aren't in it: each after the others of its section, or
+-- the whole section after the one before.
 function M.complete(lua)
-  local all, values = parse(lua)
-  if not all then return lua end
-  local lines = {}
+  local last -- the name of the setting to add them after
   for _, section in ipairs(M.SETTINGS) do
-    local missing = {}
+    local all, values = parse(lua)
+    if not all then return lua end
+    local missing, found = {}, nil
     for _, setting in ipairs(section) do
-      if not values[setting[1]] then missing[#missing + 1] = setting end
+      local value = values[setting[1]]
+      if not value then
+        missing[#missing + 1] = setting
+      elseif not found or select(3, value:start()) > select(3, values[found]:start()) then
+        found = setting[1]
+      end
     end
-    vim.list_extend(lines, lines_of(missing, M.get))
+    last = found or last
+    if #missing > 0 then
+      local lines = found and {} or { last and "" or nil, "-- " .. section.title:upper() }
+      lua = add(lua, all, vim.list_extend(lines, lines_of(missing, M.get)), last and values[last]:parent())
+      last = missing[#missing][1]
+    end
   end
-  return #lines > 0 and append(lua, all, lines) or lua
+  return lua
 end
 
 -- Writes the file. Returns why not if it can't.

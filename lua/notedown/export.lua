@@ -196,7 +196,7 @@ function Page:banner(source)
       or "<div>" .. self:words(part, { color = "NotedownTitle" }) .. "</div>"
   end
   return ('<div class="banner"><div class="%s" style="font-size:%.3frem">%s</div></div>'):format(source.boxed and "boxed" or "",
-    source.scale, table.concat(out))
+    source.scale * require("notedown.config").get("title_size"), table.concat(out))
 end
 
 -- A callout or theorem.
@@ -489,7 +489,7 @@ p { margin: 0.7em 0; text-align: ALIGN; orphans: 2; widows: 2; }
 a { color: inherit; text-decoration: none; }
 p:has(+ .display), p:has(+ .codeblock), p:has(+ table) { break-after: avoid; }
 h1, h2, h3, h4, h5, h6 { margin: 1.3em 0 0.5em; line-height: 1.3; break-after: avoid; break-inside: avoid; }
-h1 { font-size: 1.5rem; } h2 { font-size: 1.25rem; } h3, h4, h5, h6 { font-size: 1rem; }
+h1 { font-size: FIRST; } h2 { font-size: SECOND; } h3, h4, h5, h6 { font-size: 1rem; }
 h3, h4, h5, h6 { padding: 0.1em 0.4em; margin-left: -0.4em; }
 body > :first-child, .callout > :first-child { margin-top: 0; }
 img { break-inside: avoid; }
@@ -543,6 +543,7 @@ function M.html(page, asset)
   page.asset, page.ruled = asset, nil
   local body = page:flow(0, #page.scan.lines - 1, {})
   local function color(name, what) return hex(highlights.get(name)[what or "fg"]) end
+  local sizes = require("notedown.config").get("heading_sizes")
   local bg, font = highlights.page(), require("notedown.images.font").get()
   local colors = {
     BG = hex(bg),
@@ -551,6 +552,8 @@ function M.html(page, asset)
     BORDER = color("NotedownTableBorder") or "gray",
     TITLE = color("NotedownTitle"),
     ALIGN = require("notedown.config").get("justify") and "justify" or "left",
+    FIRST = sizes[1] .. "rem",
+    SECOND = sizes[2] .. "rem",
     CODE = color("NotedownCode", "bg") or "transparent",
     FONT = (font and '"' .. font.family .. '", ' or "") .. "monospace",
   }

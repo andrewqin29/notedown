@@ -26,13 +26,9 @@ local COLORS = { "bg", "fg", "title", "strong", "dim", "link", "note", "tip", "i
 -- The current theme.
 M.current = DEFAULT
 
--- Returns what's wrong with a theme, or nil if it's fine.
-local function problem(theme)
-  if type(theme) ~= "table" then return "it doesn't return a table" end
+-- What's wrong with a table of colors, or nil if it's fine.
+local function bad_colors(theme)
   local function bad(value) return value ~= nil and not (type(value) == "string" and value:find("^#%x%x%x%x%x%x$")) end
-  for _, name in ipairs({ "bg", "fg" }) do
-    if theme[name] == nil then return "it has no " .. name end
-  end
   for _, name in ipairs(COLORS) do
     if bad(theme[name]) then return name .. ' isn\'t a color like "#1a2b3c"' end
   end
@@ -42,6 +38,25 @@ local function problem(theme)
       if bad(value) then return ('%s %s isn\'t a color like "#1a2b3c"'):format(name, key) end
     end
   end
+end
+
+-- Returns what's wrong with a theme, or nil if it's fine.
+local function problem(theme)
+  if type(theme) ~= "table" then return "it doesn't return a table" end
+  for _, name in ipairs({ "bg", "fg" }) do
+    if theme[name] == nil then return "it has no " .. name end
+  end
+  return bad_colors(theme)
+end
+
+-- The same for the setting `colors`, which can have any of a theme's.
+function M.check(colors)
+  for name in pairs(colors) do
+    if name ~= "headings" and name ~= "syntax" and not vim.list_contains(COLORS, name) then
+      return "there's no color " .. tostring(name)
+    end
+  end
+  return bad_colors(colors)
 end
 
 -- All themes, as { id, name, theme }, with Default first. The files are read every
@@ -74,7 +89,7 @@ end
 -- Windows -----------------------------------------------------------------
 
 local function wants(win)
-  if M.current == DEFAULT then return false end
+  if not highlights.differs() then return false end
   if vim.w[win].notedown_pad or vim.w[win].notedown_popup then return true end
   local buf = vim.api.nvim_win_get_buf(win)
   return require("notedown.window").is_note(buf)
@@ -110,6 +125,11 @@ function M.window(win)
   end
 end
 
+-- Uses the namespace of highlights.lua as it is now.
+function M.windows()
+  for _, win in ipairs(vim.api.nvim_list_wins()) do M.window(win) end
+end
+
 -- Applies the theme to one of notedown's popups.
 function M.popup(win)
   vim.w[win].notedown_popup = true
@@ -123,10 +143,9 @@ local settle
 
 -- Switches to a theme from M.list(), without remembering it.
 local function show(entry)
-  if entry.id == M.current and entry.id == DEFAULT then return end
   M.current = entry.id
   highlights.use(entry.theme)
-  for _, win in ipairs(vim.api.nvim_list_wins()) do M.window(win) end
+  M.windows()
   cursor()
   settle = settle or assert(vim.uv.new_timer())
   settle:start(SETTLE, 0, vim.schedule_wrap(function() require("notedown.images").recolor() end))
@@ -140,10 +159,13 @@ local function named(name)
   vim.notify("notedown: no theme " .. name, vim.log.levels.WARN)
 end
 
--- Switches to the theme in the settings.
+-- Switches to the theme and colors in the settings.
 function M.apply()
   local entry = named(require("notedown.config").get("theme"))
-  if entry then show(entry) end
+  if entry then return show(entry) end
+  for _, now in ipairs(M.list()) do
+    if now.id == M.current then show(now) end
+  end
 end
 
 local function keep() require("notedown.config").set("theme", M.current) end
@@ -247,7 +269,7 @@ end
 
 function M.setup()
   -- The default needs no reading of files.
-  if require("notedown.config").get("theme") ~= DEFAULT then M.apply() end
+  if require("notedown.config").get("theme") ~= DEFAULT or next(require("notedown.config").get("colors")) then M.apply() end
   local group = vim.api.nvim_create_augroup("notedown.themes", { clear = true })
   vim.api.nvim_create_autocmd({ "BufWinEnter", "FileType", "WinNew", "WinEnter" }, {
     group = group,
@@ -257,6 +279,8 @@ function M.setup()
       vim.schedule(cursor)
     end,
   })
+  -- highlights.lua has set the new colors by then.
+  vim.api.nvim_create_autocmd("ColorScheme", { group = group, callback = M.windows })
   vim.api.nvim_create_autocmd("CmdlineEnter", { group = group, callback = function() cursor() end })
   vim.api.nvim_create_autocmd("CmdlineLeave", { group = group, callback = function() vim.schedule(cursor) end })
   for _, name in ipairs({ "Theme", "Themes" }) do

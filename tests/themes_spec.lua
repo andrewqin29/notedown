@@ -149,3 +149,45 @@ t.test("a drawing made for a dark page is turned around on a light one, and no o
     end
   end)
 end)
+
+t.test("colors changes a theme's, and only in notes", function()
+  local function fg(name) return ("#%06x"):format(highlights.get(name).fg) end
+  local function colors(value)
+    config.values.colors = value
+    themes.apply()
+  end
+  with_default(function()
+    local own, bullet = highlights.colorscheme("NotedownFootnoteRef").fg, highlights.get("NotedownBullet")
+    local normal = vim.api.nvim_get_hl(0, { name = "Normal" })
+    vim.cmd("new")
+    local other = vim.api.nvim_get_current_win()
+    vim.cmd("wincmd p")
+    t.open({ "# A", "[a](b)" })
+    local win = vim.api.nvim_get_current_win()
+    local function used(w) return vim.api.nvim_get_hl_ns({ winid = w }) == highlights.NS end
+
+    -- On the colorscheme.
+    colors({ link = "#123456", headings = { [3] = "#654321" } })
+    t.eq({ fg("NotedownFootnoteRef"), fg("NotedownH3"), used(win), used(other) }, { "#123456", "#654321", true, false })
+    t.eq(highlights.get("NotedownBullet"), bullet, "the others stay")
+    t.eq({ highlights.colorscheme("NotedownFootnoteRef").fg, vim.api.nvim_get_hl(0, { name = "Normal" }) }, { own, normal }, "outside of notes")
+    vim.cmd("colorscheme habamax")
+    t.eq({ fg("NotedownFootnoteRef"), used(win) }, { "#123456", true })
+    vim.cmd("colorscheme default")
+    colors({ bg = "#202020" })
+    t.eq({ highlights.page(), highlights.get("Normal").bg }, { 0x202020, 0x202020 })
+    colors({})
+    t.eq({ highlights.get("NotedownFootnoteRef").fg, used(win) }, { own, false })
+
+    -- On a theme, which follows them.
+    config.values.theme = "winter"
+    colors({ headings = { "#ff0000" }, note = "#00ff00" })
+    t.eq({ fg("NotedownH1"), fg("NotedownH2"), fg("NotedownNote"), used(win) }, { "#ff0000", "#d0d0d0", "#00ff00", true })
+    t.eq(highlights.with(by_id("print").theme, function() return fg("NotedownH1") end), "#000000", "not in a printed page")
+    t.eq(fg("NotedownH1"), "#ff0000")
+    config.values.theme, config.values.colors = nil, nil
+    themes.apply()
+  end)
+  t.eq({ themes.check({ linc = "#123456" }), themes.check({ link = "red" }), themes.check({ link = "#123456" }) },
+    { "there's no color linc", 'link isn\'t a color like "#1a2b3c"' })
+end)

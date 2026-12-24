@@ -79,8 +79,8 @@ M.kinds = {
   image     = { picture = true },
   boxed     = { box = true },
   output    = { code = "text", name = "output", output = true, folds = true },
-  title     = { banner = 2.25 }, -- its size, relative to the text
-  subtitle  = { banner = 1.5 },
+  title     = { banner = 1 }, -- its size, relative to the setting title_size
+  subtitle  = { banner = 2 / 3 },
 }
 
 -- Tags that can be combined, in any order. The keys have them in alphabetical order.

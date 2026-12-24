@@ -31,8 +31,8 @@ local LARGE_VIDEO = 720
 -- How many programs can run at once, and how long each may take (ms).
 local AT_ONCE, TIMEOUT = math.max(3, math.min(6, math.floor(vim.uv.available_parallelism() / 2))), 30000
 
--- Text size of # and ## compared to normal text, and the least rows a heading takes.
-local HEADING_SCALE, HEADING_ROWS = { 1.5, 1.25 }, 2
+-- The least rows a heading takes.
+local HEADING_ROWS = 2
 -- How far an underline is below the baseline, relative to the size of the text.
 local UNDERLINE = 0.1
 
@@ -554,7 +554,7 @@ end
 -- A heading that is wider than the window wraps, instead of getting smaller.
 function kinds.heading(source, columns)
   local cell = terminal.cell()
-  local scale = HEADING_SCALE[source.level]
+  local scale = require("notedown.config").get("heading_sizes")[source.level]
   local color = "#" .. hex("NotedownH" .. source.level)
   local high = source.text:find("\2h", 1, true) and vim.inspect(highlights.get("NotedownHighlight")) or ""
   local key = table.concat({ source.text, scale, color, columns, cell.width, cell.height, font_key(), STRUT, high, 6 }, "\n")
@@ -583,7 +583,7 @@ end
 -- ImageMagick's arguments to draw a title block (find.lua): its lines, centered, and
 -- its subtitles the same way.
 local function banner(source, font, glyph, color, room, base, files)
-  local size = math.floor(terminal.cell().width / glyph.width * source.scale + 0.5)
+  local size = math.floor(terminal.cell().width / glyph.width * source.scale * require("notedown.config").get("title_size") + 0.5)
   local style = text_style(font, color, size)
   -- The box: the thickness of its line, and the space beside and above the text.
   local line, beside, over = math.max(1, math.floor(size / 14 + 0.5)), math.floor(size * 0.8), math.floor(size * 0.2)
@@ -619,7 +619,8 @@ end
 function kinds.banner(source, columns)
   local cell = terminal.cell()
   local color = "#" .. hex("NotedownTitle")
-  local key = table.concat({ source.id, color, columns, cell.width, cell.height, cell.scale, font_key(), STRUT }, "\n")
+  local key = table.concat({ source.id, require("notedown.config").get("title_size"), color, columns, cell.width, cell.height, cell.scale,
+    font_key(), STRUT }, "\n")
   return key, function(out, base)
     local font, glyph = heading_font()
     if not font then return false end

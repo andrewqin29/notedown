@@ -5,6 +5,9 @@
 --   from a theme          only if one is on, in a namespace (NS) used by notes' windows
 --                         (themes.lua). See themes/README.md.
 --
+-- The setting `colors` changes some of a theme's colors. Without a theme, the groups that those
+-- change are in a namespace too.
+--
 -- No other file names a color. Images use these groups too, through M.get.
 
 local M = {}
@@ -91,7 +94,9 @@ local is_light = M.is_light
 -- The readable text color on a background: black or white.
 local function against(color) return is_light(color) and BLACK or WHITE end
 
-local theme -- the current theme, filled in, or nil
+-- The theme that's on, as given, or nil. And the colors in the namespace, filled in, or nil if it
+-- isn't used.
+local theme, colors
 
 -- A group's colors in the colorscheme. We follow links ourselves, because Neovim would
 -- follow them through the current window's theme. If @a.b.c isn't set, falls back to
@@ -113,13 +118,13 @@ local colorscheme = M.colorscheme
 
 -- A group's colors as shown in notes.
 function M.get(name)
-  local own = theme and vim.api.nvim_get_hl(M.NS, { name = name })
+  local own = colors and vim.api.nvim_get_hl(M.NS, { name = name })
   return own and next(own) and own or colorscheme(name)
 end
 
 -- The background to draw diagrams on: the theme's, or else black or white.
 function M.page()
-  if theme then return theme.bg end
+  if theme or colors and require("notedown.config").get("colors").bg then return colors.bg end
   return is_light(colorscheme("Normal").bg or BLACK) and WHITE or BLACK
 end
 
@@ -234,13 +239,13 @@ local SYNTAX = {
     "Delimiter" },
 }
 
-local function number(color) return tonumber(color:sub(2), 16) end
+local function number(color) return type(color) == "number" and color or tonumber(color:sub(2), 16) end
 
 -- Converts a theme's colors to numbers, and works out the ones it leaves out.
 function M.fill(given)
   local t = { headings = {}, syntax = {} }
   for name, value in pairs(given) do
-    if type(value) == "string" and value:find("^#") then t[name] = number(value) end
+    if type(value) == "number" or type(value) == "string" and value:find("^#") then t[name] = number(value) end
   end
   t.gray = given.gray == true
   t.strong = t.strong or t.fg
@@ -273,14 +278,13 @@ local function markup(t, capture)
   if capture:find("^markup") then return t.fg end
 end
 
-local function from_theme(t)
+-- The groups of a theme, by name.
+local function groups_of(t)
+  local groups = {}
   local function set(name, opts)
     opts.default = nil
-    vim.api.nvim_set_hl(M.NS, name, opts)
+    groups[name] = opts
   end
-  -- The cursor on light pages (themes.lua). Not in the namespace, as it's shared by all
-  -- windows.
-  vim.api.nvim_set_hl(0, "NotedownCursor", { fg = t.bg, bg = t.fg })
   -- The window itself.
   local page, quiet = { fg = t.fg, bg = t.bg }, { fg = t.dim, bg = t.bg }
   for name, colors in pairs({
@@ -321,29 +325,96 @@ local function from_theme(t)
   set("@markup.raw.notedown_inline", { fg = t.fg, bg = t.code })
   shared({ bg = t.bg, fg = t.fg, title = t.title, strong = t.strong, dim = t.dim, highlight = t.highlight, code = t.fg,
     callout = function(name) return t[name] end }, set)
+  return groups
+end
+
+-- The colorscheme's colors, as a theme.
+local function own_theme()
+  local function of(group, what) return colorscheme(group)[what or "fg"] end
+  local bg = of("Normal", "bg") or BLACK
+  local t = { bg = bg, fg = of("Normal") or against(bg), title = is_light(bg) and TITLE.light or TITLE.dark,
+    strong = against(bg), dim = of("Comment"), link = of("@markup.link.label.notedown_inline"), code = of("NotedownCode", "bg"),
+    selection = of("Visual", "bg"), headings = {}, syntax = {} }
+  for level = 1, 6 do t.headings[level] = of("NotedownH" .. level) end
+  for name, group in pairs(CALLOUTS) do t[name] = of(group) end
+  for kind, names in pairs(SYNTAX) do t.syntax[kind] = of(names[1]) end
+  return t
+end
+
+-- A theme with the colors of the setting.
+local function changed(given)
+  local t = vim.deepcopy(given)
+  for name, value in pairs(require("notedown.config").get("colors")) do
+    if type(value) == "table" then
+      t[name] = t[name] or {}
+      for key, color in pairs(value) do t[name][key] = color end
+    else
+      t[name] = value
+    end
+  end
+  return t
+end
+
+-- The cursor on light pages (themes.lua). Not in the namespace, as it's shared by all windows.
+local function set_cursor() vim.api.nvim_set_hl(0, "NotedownCursor", { fg = colors.bg, bg = colors.fg }) end
+
+local function put(groups)
+  for name, opts in pairs(groups) do vim.api.nvim_set_hl(M.NS, name, opts) end
+  set_cursor()
+end
+
+local THEME_NS, count = M.NS, 0
+
+-- Fills the namespace for the theme and the setting.
+local function fill_namespace()
+  if theme then
+    M.NS, colors = THEME_NS, M.fill(changed(theme))
+    return put(groups_of(colors))
+  end
+  colors = nil
+  if not next(require("notedown.config").get("colors")) then return end
+  -- Only what differs because of the setting. The namespace is a new one, since a group can't
+  -- be taken out of one.
+  count = count + 1
+  M.NS = vim.api.nvim_create_namespace("notedown.colors." .. count)
+  local own = own_theme()
+  colors = M.fill(changed(own))
+  local before, groups = groups_of(M.fill(own)), {}
+  for name, opts in pairs(groups_of(colors)) do
+    for key, value in pairs(opts) do
+      if value ~= before[name][key] then
+        groups[name] = groups[name] or colorscheme(name)
+        groups[name][key], groups[name].default = value, nil
+      end
+    end
+  end
+  put(groups)
 end
 
 -- Defines all groups. Runs again when the colorscheme changes.
 function M.define()
   from_colorscheme()
-  if theme then from_theme(theme) end
+  fill_namespace()
 end
 
 -- Turns a theme on, or off with nil.
 function M.use(given)
-  theme = given and M.fill(given)
-  if theme then from_theme(theme) end
+  theme = given
+  fill_namespace()
 end
 
--- Runs fn as if a theme were on (nil for none) and returns its result. Nothing is
--- redrawn.
+-- Whether notes have other colors than the colorscheme's, in NS.
+function M.differs() return colors ~= nil end
+
+-- Runs fn as if a theme were on and returns its result. It's the theme as it is, without the
+-- setting's colors, which may not suit a printed page. Nothing is redrawn.
 function M.with(given, fn)
-  local before = theme
-  theme = given and M.fill(given)
-  if theme then from_theme(theme) end
+  local before = { theme, colors, M.NS }
+  theme, colors, M.NS = given, M.fill(given), THEME_NS
+  put(groups_of(colors))
   local ok, result = xpcall(fn, debug.traceback)
-  theme = before
-  if theme then from_theme(theme) end
+  theme, colors, M.NS = before[1], before[2], before[3]
+  if theme then put(groups_of(colors)) elseif colors then set_cursor() end
   if not ok then error(result, 0) end
   return result
 end
