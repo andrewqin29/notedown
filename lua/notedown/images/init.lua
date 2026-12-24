@@ -43,9 +43,9 @@ local M = {}
 
 local ns = vim.api.nvim_create_namespace("notedown.images")
 
--- The largest size of a picture or diagram, in rows and as a part of the window's
+-- The most rows of a picture or diagram without a size. The setting image_width has its
 -- width. Other images can be as wide as the text, and MAX_ROWS tall.
-local PICTURE_ROWS, PICTURE_WIDTH = convert.VIDEO_ROWS, 0.8
+local PICTURE_ROWS = convert.VIDEO_ROWS
 local MAX_ROWS = 40
 
 -- How long to wait after the last change of the window's size, or of the text's size
@@ -82,7 +82,7 @@ local function limits(item, size, bars)
     -- Leave rows for the caption and the breadcrumb, since a taller one can't be scrolled.
     width, height = math.floor((size.columns - bars) * item.share + 0.5), size.height - 3
   else
-    width, height = math.min(width, math.floor(size.columns * PICTURE_WIDTH)), math.min(height, PICTURE_ROWS)
+    width, height = math.min(width, math.floor(size.columns * require("notedown.config").get("image_width") / 100)), math.min(height, PICTURE_ROWS)
   end
   return math.max(1, math.min(width, layout.MAX)), math.max(1, math.min(height, layout.MAX))
 end

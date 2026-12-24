@@ -362,9 +362,12 @@ local function frame(m)
   return true
 end
 
+local function smooth() return require("notedown.config").get("smooth_scroll") end
+
 local function start(m)
   m.clock, m.done, m.last = 0, 0, vim.uv.hrtime() / 1e6
   state.motion = m
+  if not smooth() then return finish() end
   if m.held then
     m.drawn = m.drawn or m.last
     m.due = m.drawn
@@ -419,7 +422,7 @@ local function press(down, count)
   state.pressed = { at = now, down = down }
   -- Pressed again while slowing down: speed up again.
   local coasting = m and m.due and m.down == down
-  if before and before.down == down and (now - before.at < M.HOLD or coasting) then
+  if smooth() and before and before.down == down and (now - before.at < M.HOLD or coasting) then
     if coasting and m.held then return end
     start({ down = down, held = true, from = math.max(SET_OFF / 1000, m and m.down == down and speed(m) or 0), x = 0,
       drawn = coasting and m.drawn or nil })
@@ -432,6 +435,7 @@ end
 
 -- The cursor jumped somewhere else. Scroll there smoothly from where the page was.
 local function follow(win)
+  if not smooth() then return end
   local target, from = vim.fn.winsaveview(), state.view
   if not from or vim.fn.mode() ~= "n" or from.topline > vim.fn.line("$") then return end
   local rows = between(win, from, target)

@@ -52,6 +52,7 @@ local SECTIONS = {
     { ":paste  :paste name", "saves the clipboard's picture in images/ and adds it below the cursor" },
     { ":autoindent", "indents what's in >> blocks by two spaces, which only shows in the text as typed" },
     { ":autoindent on", "does that each time a note is saved; :autoindent off stops it" },
+    { ":config", "all settings, in one file; F1 there lists the defaults" },
     { ":export", "saves the note as a PDF: type where, pick its colors" },
     { ":Notedown", "rendering off and on" },
     { ":help  F1", "this help; :help topic for nvim's" },
@@ -78,16 +79,13 @@ local function contents()
   return lines, hls
 end
 
-function M.open()
-  local lines, hls = contents()
+-- Shows lines in a popup in the middle of the screen, until q, Esc or F1. Returns its buffer.
+function M.popup(lines, title, filetype)
   local buf = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-  for _, hl in ipairs(hls) do
-    vim.api.nvim_buf_set_extmark(buf, ns, hl[1], hl[2], { end_col = hl[3], hl_group = hl[4] })
-  end
   vim.bo[buf].modifiable = false
   vim.bo[buf].bufhidden = "wipe"
-  vim.bo[buf].filetype = "notedown_help"
+  vim.bo[buf].filetype = filetype
 
   local widest = 0
   for _, line in ipairs(lines) do widest = math.max(widest, vim.api.nvim_strwidth(line)) end
@@ -101,7 +99,7 @@ function M.open()
     width = math.max(width, 1),
     height = math.max(height, 1),
     border = "rounded",
-    title = " notedown ",
+    title = title,
     title_pos = "center",
     style = "minimal",
   })
@@ -115,6 +113,15 @@ function M.open()
     vim.keymap.set("n", key, close, { buffer = buf, nowait = true })
   end
   vim.api.nvim_create_autocmd("WinLeave", { buffer = buf, once = true, callback = close })
+  return buf
+end
+
+function M.open()
+  local lines, hls = contents()
+  local buf = M.popup(lines, " notedown ", "notedown_help")
+  for _, hl in ipairs(hls) do
+    vim.api.nvim_buf_set_extmark(buf, ns, hl[1], hl[2], { end_col = hl[3], hl_group = hl[4] })
+  end
 end
 
 return M

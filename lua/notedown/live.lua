@@ -240,9 +240,9 @@ local function wide(columns, rows, before)
   return shape > (before and WIDE / SLACK or WIDE * SLACK)
 end
 
--- The side of the editor that the preview is on: left, or below.
+-- The side of the editor that the preview is on: that of the setting live_side, or below.
 local function side(beside)
-  if beside then return flipped and "right" or "left" end
+  if beside then return (require("notedown.config").get("live_side") == "right") ~= flipped and "right" or "left" end
   return flipped and "above" or "below"
 end
 
@@ -415,15 +415,22 @@ function M.toggle()
   M.open(win)
 end
 
+-- Puts the preview on its side again.
+function M.place()
+  local s = state
+  if not s then return end
+  stop_gliding()
+  vim.api.nvim_win_set_config(s.preview, { split = side(s.beside), win = s.editor })
+  arrange(true)
+  follow(false)
+end
+
 -- Swaps the two windows. If there's no preview in this tab, opens one the other way around.
 function M.flip()
   flipped = not flipped
   local s = state
   if not s or vim.api.nvim_win_get_tabpage(s.editor) ~= vim.api.nvim_get_current_tabpage() then return M.toggle() end
-  stop_gliding()
-  vim.api.nvim_win_set_config(s.preview, { split = side(s.beside), win = s.editor })
-  arrange(true)
-  follow(false)
+  M.place()
 end
 
 -- For reading.command.

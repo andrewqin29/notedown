@@ -1,6 +1,6 @@
 -- Themes set the colors of notes, and nothing else in Neovim. :theme lists them: j/k
 -- previews, Enter keeps, Esc or q goes back. ":theme winter" picks one directly. The
--- choice is remembered between sessions.
+-- choice is a setting (config.lua).
 --
 -- A theme is a file, lua/notedown/themes/<name>.lua, in this plugin, your config or
 -- another plugin (see themes/README.md). "Default" uses the colorscheme. highlights.lua
@@ -25,9 +25,6 @@ local COLORS = { "bg", "fg", "title", "strong", "dim", "link", "note", "tip", "i
 
 -- The current theme.
 M.current = DEFAULT
-
--- The file that remembers the choice.
-local function file() return vim.fn.stdpath("state") .. "/notedown/theme" end
 
 -- Returns what's wrong with a theme, or nil if it's fine.
 local function problem(theme)
@@ -135,25 +132,29 @@ local function show(entry)
   settle:start(SETTLE, 0, vim.schedule_wrap(function() require("notedown.images").recolor() end))
 end
 
-local function keep()
-  vim.fn.mkdir(vim.fs.dirname(file()), "p")
-  if not pcall(vim.fn.writefile, { M.current }, file()) then
-    vim.notify("notedown: can't write " .. file(), vim.log.levels.WARN)
-  end
-end
-
--- Switches to a theme by file name or display name, and remembers it. False if there's
--- no such theme.
-function M.set(name)
+-- The theme with this file name or display name, or nil and a warning.
+local function named(name)
   for _, entry in ipairs(M.list()) do
-    if entry.id == name:lower() or entry.name:lower() == name:lower() then
-      show(entry)
-      keep()
-      return true
-    end
+    if entry.id == name:lower() or entry.name:lower() == name:lower() then return entry end
   end
   vim.notify("notedown: no theme " .. name, vim.log.levels.WARN)
-  return false
+end
+
+-- Switches to the theme in the settings.
+function M.apply()
+  local entry = named(require("notedown.config").get("theme"))
+  if entry then show(entry) end
+end
+
+local function keep() require("notedown.config").set("theme", M.current) end
+
+-- Switches to a theme and changes the setting. False if there's no such theme.
+function M.set(name)
+  local entry = named(name)
+  if not entry then return false end
+  show(entry)
+  keep()
+  return true
 end
 
 -- The list ------------------------------------------------------------------
@@ -245,13 +246,8 @@ function M.open()
 end
 
 function M.setup()
-  -- Restore the remembered theme.
-  local ok, saved = pcall(vim.fn.readfile, file())
-  if ok and saved[1] and saved[1] ~= DEFAULT then
-    for _, entry in ipairs(M.list()) do
-      if entry.id == saved[1] then show(entry) end
-    end
-  end
+  -- The default needs no reading of files.
+  if require("notedown.config").get("theme") ~= DEFAULT then M.apply() end
   local group = vim.api.nvim_create_augroup("notedown.themes", { clear = true })
   vim.api.nvim_create_autocmd({ "BufWinEnter", "FileType", "WinNew", "WinEnter" }, {
     group = group,

@@ -1,10 +1,9 @@
 -- :paste saves the picture on the clipboard and adds it to the note, as an >> image block
--- below the cursor's line. It goes in the images folder next to the note, named after the
+-- below the cursor's line. It goes in the setting image_folder, images/ next to the note, named after the
 -- note and numbered, or as typed: `:paste cosets` makes images/cosets.png.
 
 local M = {}
 
-local FOLDER = "images"
 local WAIT = 5000 -- ms
 
 -- The kinds of picture we take, best first, and their file extensions.
@@ -46,14 +45,17 @@ function M.clipboard()
   return nil, "there's no picture on the clipboard"
 end
 
+-- Where a path in the note is.
+local function at(folder, path) return path:find("^[/~]") and vim.fs.normalize(path) or folder .. "/" .. path end
+
 -- The first path of the form images/note-1.png that isn't taken.
-local function numbered(folder, note, extension)
+local function numbered(folder, images, note, extension)
   local n = 0
   local path
   repeat
     n = n + 1
-    path = ("%s/%s-%d.%s"):format(FOLDER, note, n, extension)
-  until not vim.uv.fs_stat(folder .. "/" .. path)
+    path = ("%s/%s-%d.%s"):format(images, note, n, extension)
+  until not vim.uv.fs_stat(at(folder, path))
   return path
 end
 
@@ -94,9 +96,10 @@ function M.paste(name)
   if not data then return problem(extension) end
   local folder = vim.fs.dirname(note)
   name = vim.trim(name or ""):gsub("%.%a+$", "")
-  local path = name ~= "" and ("%s/%s.%s"):format(FOLDER, name, extension)
-    or numbered(folder, vim.fn.fnamemodify(note, ":t:r"), extension)
-  local full = folder .. "/" .. path
+  local images = require("notedown.config").get("image_folder"):gsub("(.)/+$", "%1")
+  local path = name ~= "" and ("%s/%s.%s"):format(images, name, extension)
+    or numbered(folder, images, vim.fn.fnamemodify(note, ":t:r"), extension)
+  local full = at(folder, path)
   if vim.uv.fs_stat(full) then return problem(path .. " exists already") end
   local ok, why = pcall(function()
     vim.fn.mkdir(vim.fs.dirname(full), "p")

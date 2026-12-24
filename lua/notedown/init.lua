@@ -27,6 +27,7 @@
 --   lists        Enter, Tab and Shift-Tab in lists
 --   complete     suggests >> tags in blink.cmp
 --   indent       indents code in >> blocks while it's typed
+--   config       :config, all settings
 --   autoindent   :autoindent, indents what's in >> blocks, also on each save
 --   run          Shift-Enter runs a code block
 --   locked       protects the output of code from edits
@@ -68,7 +69,7 @@ end
 -- Neovim's own commands still work, because they take an argument: ":read file" inserts
 -- a file, and ":help topic" opens Neovim's help.
 local LOWERCASE = { read = "Read", raw = "Raw", live = "Live", toc = "Toc", help = "Help", h = "Help", export = "Export",
-  paste = "Paste", autoindent = "Autoindent" }
+  paste = "Paste", autoindent = "Autoindent", config = "Config" }
 
 local function lowercase()
   local line = vim.fn.getcmdtype() == ":" and vim.fn.getcmdline() or ""
@@ -105,6 +106,7 @@ function M.setup()
   if done then return end
   done = true
 
+  require("notedown.config").setup()
   vim.filetype.add({ extension = { nd = "notedown" } })
   require("notedown.queries").setup()
   require("notedown.highlights").setup()

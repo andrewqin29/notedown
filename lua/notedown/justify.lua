@@ -173,6 +173,7 @@ end
 -- Adds the marks for render.lua. In a >> note, lines are narrower and the added spaces
 -- have the block's background.
 function M.marks(buf, scan, add)
+  if not require("notedown.config").get("justify") then return end
   local win = require("notedown.window").of(buf)
   if not win or not vim.wo[win].wrap or not vim.wo[win].linebreak then return end
   -- In a window of another width the lines break elsewhere, and the added spaces would

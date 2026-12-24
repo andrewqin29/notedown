@@ -10,8 +10,12 @@ local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
 vim.opt.rtp:prepend(root)
 package.path = root .. "/?.lua;" .. package.path
 
--- (the theme picked is kept there)
-vim.env.XDG_STATE_HOME = vim.fn.tempname()
+-- (the settings are kept there, and were in the other before)
+vim.env.XDG_CONFIG_HOME, vim.env.XDG_STATE_HOME = vim.fn.tempname(), vim.fn.tempname()
+-- (a link, as many have to their dotfiles)
+local dotfiles = vim.fn.tempname()
+vim.fn.mkdir(dotfiles, "p")
+assert(vim.uv.fs_symlink(dotfiles, vim.env.XDG_CONFIG_HOME))
 vim.o.columns, vim.o.lines = 80, 40
 vim.o.laststatus = 0
 vim.o.ruler = false

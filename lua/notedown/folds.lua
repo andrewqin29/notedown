@@ -12,8 +12,8 @@
 
 local M = {}
 
--- Outputs with more lines than this start folded.
-M.LONG = 15
+-- Whether an output with this many lines starts folded.
+function M.long(count) return count > require("notedown.config").get("fold_output") end
 
 local ns = vim.api.nvim_create_namespace("notedown.folds")
 local EXPR = "v:lua.require'notedown.folds'.level()"
@@ -177,7 +177,7 @@ function M.update(buf, win)
     if vim.w[w].notedown_folded ~= buf and vim.wo[w].foldmethod == "expr" then
       vim.w[w].notedown_folded = buf
       for _, fold in ipairs(state.list) do
-        if fold.output and fold.count > M.LONG and not state.restored then M.close_in(w, fold.first, true) end
+        if fold.output and M.long(fold.count) and not state.restored then M.close_in(w, fold.first, true) end
       end
     end
   end
