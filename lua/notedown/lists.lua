@@ -57,15 +57,26 @@ end
 M.parse = parse
 
 -- The items of the list around the row, in order. Adds to each: row, last (the last row
--- of its text), parent (the item it's in) and follows ("next" if its number is one more
--- than the previous item's, "same" if equal). `fresh` is the row of a new item, which
+-- of its text), blocks (the >> blocks in it), parent (the item it's in) and follows ("next"
+-- if its number is one more than the previous item's, "same" if equal). `fresh` is the row of a new item, which
 -- isn't counted as a previous one.
 local function list_around(buf, row, fresh)
   local scan = require("notedown.blocks").scan(buf)
   local lines = scan.lines
-  -- Whether the list ends before this row: at a tag, a heading, or an unindented
+  -- The rows of indented blocks, which belong to an item, with the outermost block. Not if
+  -- the cursor is in it, since then the list is inside the block.
+  local inside = {}
+  for _, block in ipairs(scan.blocks) do
+    if block.indent > 0 and (row < block.first or row > block.last) then
+      for r = block.first, block.last do
+        if not inside[r] or block.first < inside[r].first then inside[r] = block end
+      end
+    end
+  end
+  -- Whether the list ends before this row: at another tag, a heading, or an unindented
   -- paragraph.
   local function ends(r)
+    if inside[r] then return false end
     local line = lines[r + 1]
     if not line or scan.fenced[r] or scan.verbatim[r] or line:match("^#+%s") then return true end
     return line:match("^%S") and not parse(line) and not (lines[r] or ""):find("%S")
@@ -76,11 +87,17 @@ local function list_around(buf, row, fresh)
 
   local items, open, before = {}, {}, {}
   for r = first, last do
-    local item = parse(lines[r + 1])
-    if item then
+    local item = not inside[r] and parse(lines[r + 1])
+    if inside[r] then
+      if inside[r].first == r and #open > 0 then
+        local owner = open[1]
+        for _, other in ipairs(open) do owner = other.content <= inside[r].indent and other or owner end
+        table.insert(owner.blocks, inside[r])
+      end
+    elseif item then
       while #open > 0 and item.indent < open[#open].content do open[#open] = nil end
       local parent = open[#open]
-      item.row, item.last, item.parent = r, r, parent
+      item.row, item.last, item.parent, item.blocks = r, r, parent, {}
       items[#items + 1], open[#open + 1] = item, item
       local previous = before[parent or 0]
       if previous and previous.number and item.number then
@@ -91,14 +108,15 @@ local function list_around(buf, row, fresh)
       items[#items].last = r
     end
   end
-  return items, lines
+  return items, lines, inside
 end
 
 -- Rewrites the lines of the items to match their parents. `moved` is the item that was
--- moved or added. Keeps the cursor on the same text.
-local function write(buf, items, lines, moved)
+-- moved or added, and `inside` is from list_around. Keeps the cursor on the same text.
+local function write(buf, items, lines, moved, inside)
   local cursor = vim.api.nvim_win_get_cursor(0)
   local before = {} -- the last item so far, by parent
+  local shifted = false
   for _, item in ipairs(items) do
     local parent, previous = item.parent, before[item.parent or 0]
     before[parent or 0] = item
@@ -137,11 +155,21 @@ local function write(buf, items, lines, moved)
     local by = item.to_content - item.content
     for r = item.row + 1, by ~= 0 and item.last or item.row do
       local indented = lines[r + 1]:match("^%s+")
-      if indented and lines[r + 1]:find("%S") then
+      if indented and lines[r + 1]:find("%S") and not inside[r] then
         vim.api.nvim_buf_set_text(buf, r, 0, r, #indented, { (" "):rep(math.max(width(indented) + by, 0)) })
       end
     end
+    -- In blocks, only change the spaces in front, since code may be indented with tabs.
+    for _, block in ipairs(by ~= 0 and item.blocks or {}) do
+      for r = block.first, block.last do
+        local spaces = math.min(#lines[r + 1]:match("^ *"), math.max(-by, 0))
+        if lines[r + 1] ~= "" then vim.api.nvim_buf_set_text(buf, r, 0, r, spaces, { (" "):rep(by) }) end
+      end
+      shifted = true
+    end
   end
+  -- Outputs are read-only, but they move with their item.
+  if shifted then require("notedown.locked").accept(buf) end
   vim.api.nvim_win_set_cursor(0, cursor)
 end
 
@@ -163,7 +191,7 @@ end
 -- out, the items that followed it at the same level go under it.
 function M.move(by)
   local buf, row = vim.api.nvim_get_current_buf(), vim.api.nvim_win_get_cursor(0)[1] - 1
-  local items, lines = list_around(buf, row)
+  local items, lines, inside = list_around(buf, row)
   local at, item = find(items, row)
   if not item then return end
   if by > 0 then
@@ -184,7 +212,7 @@ function M.move(by)
     item.parent = out.parent
     match_mark(item, out)
   end
-  write(buf, items, lines, item)
+  write(buf, items, lines, item, inside)
 end
 
 -- Called after a new item is added on the cursor's line. Renumbers the items after it,
@@ -200,13 +228,13 @@ function M.added()
   local space = #line:sub(cursor[2] + 1):match("^%s*")
   if space > 0 then vim.api.nvim_buf_set_text(buf, row, cursor[2], row, cursor[2] + space, {}) end
 
-  local items, lines = list_around(buf, row, row)
+  local items, lines, inside = list_around(buf, row, row)
   local at, new = find(items, row)
   if not new then return end
   for i, other in ipairs(items) do
     if i ~= at and other.parent == new.parent and other.follows == "same" then new.same = true end
   end
-  write(buf, items, lines, new)
+  write(buf, items, lines, new, inside)
 end
 
 -- Ends the list, replacing the cursor's empty item with a blank line. Where there's
