@@ -7,7 +7,7 @@ local export = require("notedown.export")
 -- The page's body, with every formula and picture made.
 local function page(lines)
   local buf = t.open(lines)
-  local html = export.html(buf, function() return { path = "/tmp/x.svg", width = 10, height = 15 } end)
+  local html = export.html(export.read(buf), function() return { path = "/tmp/x.svg", width = 10, height = 15 } end)
   return html:match("<body>\n(.*)\n</body>")
 end
 
