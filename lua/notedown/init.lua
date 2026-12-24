@@ -75,7 +75,9 @@ local function lowercase()
   if theme then command = vim.trim("Theme " .. theme) end
   local live = line:match("^live%s+(%S*)%s*$")
   if live then command = vim.trim("Live " .. live) end
-  if command and (vim.bo.filetype == "notedown" or require("notedown.reading").active()) then
+  -- Also in the table of contents of a note that's being read.
+  local ours = vim.bo.filetype == "notedown" or vim.bo.filetype:find("^notedown_") and require("notedown.reading").active()
+  if command and ours then
     return "<C-u>" .. command .. "<CR>"
   end
   -- Not one of ours. Ctrl-] first expands any abbreviation, which a mapping would skip.
