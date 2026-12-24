@@ -44,6 +44,30 @@ function M.columns(buf)
   return narrowest, widest
 end
 
+-- The height of the lowest window showing the buffer.
+function M.height(buf)
+  local lowest
+  for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+    lowest = math.min(lowest or math.huge, vim.fn.getwininfo(win)[1].height)
+  end
+  return lowest
+end
+
+-- The columns (bytes from 0) where each screen row of a line starts, if it's shown with
+-- its text concealed. Before Neovim 0.13, it still takes as many rows as the typed text.
+-- nil if that differs between windows.
+function M.row_starts(buf, row)
+  if vim.fn.has("nvim-0.13") == 1 then return { 0 } end
+  local width, widest = M.columns(buf)
+  local win = M.of(buf)
+  if not win or width ~= widest then return end
+  local starts = {}
+  for column = 1, vim.fn.virtcol({ row + 1, "$" }, false, win) - 1, width do
+    starts[#starts + 1] = vim.fn.virtcol2col(win, row + 1, column) - 1
+  end
+  return starts
+end
+
 -- The virtual rows above a line of the current window, and the line's own rows (0 if it's
 -- hidden).
 local function rows_of(line)
