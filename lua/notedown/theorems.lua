@@ -29,7 +29,7 @@ M.END = END
 -- Turns a name into a label. Links to headings use the same rule (links.lua).
 function M.slug(text)
   -- One at a time, because a pattern set would match single bytes of these characters.
-  text = vim.trim(text):lower()
+  text = vim.fn.tolower(vim.trim(text)) -- string.lower only knows ASCII
   for from, to in pairs({ ["‘"] = "", ["’"] = "", ["“"] = "", ["”"] = "", ["–"] = "-", ["—"] = "-" }) do
     text = text:gsub(from, to)
   end
@@ -84,7 +84,7 @@ function M.list(buf, scan)
         block.rest = block.name .. ":"
         label = label or M.slug(name)
       end
-      block.label = label and label:lower()
+      block.label = label and vim.fn.tolower(label)
     end
     block.tag = kind.theorem .. (block.rest == "" and ":" or "")
     local before = ends[block.first - 1]
@@ -96,7 +96,7 @@ end
 
 -- The first theorem with this label or number.
 function M.find(buf, scan, label)
-  label = label:lower()
+  label = vim.fn.tolower(label)
   for _, block in ipairs(M.list(buf, scan)) do
     if block.label == label or block.number == label then return block end
   end
@@ -111,9 +111,11 @@ function M.references(buf, scan, line)
   local list = {}
   for from, word in line:gmatch("()@([%w\128-\255][%w\128-\255._-]*)") do
     if not line:sub(1, from - 1):find("[%w@/\\._-]$") then
-      word = word:match("^%d+[%d.]*%f[^%d]") or word:match("^[^.]*")
-      -- Also try without what follows a dash or a quote.
-      for _, label in ipairs({ word, word:match("^(.-)%-%-") or word:match("^[%w_-]+") }) do
+      local number, name = word:match("^%d+[%d.]*%f[^%d]"), word:match("^[^.]*")
+      -- Try names before numbers, for "1st-law". Also without what follows a dash or quote.
+      local labels = name:find("%D") and { name, name:match("^(.-)%-%-") or name:match("^[%w_-]+") } or {}
+      labels[#labels + 1] = number
+      for _, label in ipairs(labels) do
         local block = M.find(buf, scan, label)
         if block then
           list[#list + 1] = { from, from + 1 + #label, block }
