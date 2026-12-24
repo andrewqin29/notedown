@@ -512,6 +512,7 @@ end
 -- the math on a row (pieces.lua).
 function M.marks(buf, scan, add, pictures)
   local lines = scan.lines
+  local devicons -- false if it isn't installed
   set_list_pattern(buf, scan)
   require("notedown.theorems").list(buf, scan)
 
@@ -575,9 +576,13 @@ function M.marks(buf, scan, add, pictures)
     elseif kind.code then
       -- Replace the >> line with the language's icon and name, highlight the code, and
       -- hide the << line. The code itself isn't changed.
-      local ok, devicons = pcall(require, "nvim-web-devicons")
+      -- Only look for the plugin once, since that's slow if it isn't installed.
+      if devicons == nil then
+        local ok, found = pcall(require, "nvim-web-devicons")
+        devicons = ok and found
+      end
       local icon, icon_hl
-      if ok then icon, icon_hl = devicons.get_icon_by_filetype(kind.code) end
+      if devicons then icon, icon_hl = devicons.get_icon_by_filetype(kind.code) end
       add(block.first, start, true, {
         virt_text = { { (icon or " ") .. " ", icon_hl or "NotedownCodeLabel" } },
         virt_text_pos = "overlay",
