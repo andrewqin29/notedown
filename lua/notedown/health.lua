@@ -40,6 +40,11 @@ function M.check()
       health.warn(name .. " isn't installed: needed for " .. use)
     end
   end
+  if require("notedown.paste").supported() then
+    health.ok("the clipboard: :paste")
+  else
+    health.warn("the clipboard can't be read: needed for :paste", "Install wl-clipboard, or xclip on X11")
+  end
   local font = require("notedown.images.font").get()
   if font then health.info("headings are drawn in " .. font.family) end
   local browser = require("notedown.export").browser()
