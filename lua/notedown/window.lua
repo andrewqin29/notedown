@@ -84,9 +84,9 @@ vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace("notedown.win
   end,
 })
 
--- When the page has moved up, Neovim moves the lines on the screen down and only draws the
--- new ones. If any of those are hidden it moves them too little, so one line is missing
--- and another is there twice. Call this before a scrolled window is drawn, to draw all of
+-- When the page has moved, Neovim moves the lines on the screen and only draws the new ones.
+-- If it passed hidden lines it moves them by the wrong amount, so one line is missing and
+-- another is there twice. Call this before a scrolled window is drawn, to draw all of
 -- it then.
 function M.scrolled(win)
   vim.api.nvim_win_call(win, function()
@@ -101,10 +101,23 @@ function M.scrolled(win)
     local bottom = vim.fn.line("w$")
     -- Neovim 0.11 can get it wrong wherever they are on the page. And a jump down to the end
     -- of the file can leave its last lines out.
-    if hidden(top, OLD and bottom + 1 or before) or top > before + 1 and bottom == vim.fn.line("$") then
+    if hidden(math.min(top, before), OLD and bottom + 1 or math.max(top, before))
+      or top > before + 1 and bottom == vim.fn.line("$") then
       vim.api.nvim__redraw({ win = win, valid = false })
     end
   end)
+end
+
+-- If a wrapped line goes on below the window, Neovim may not draw it again when its marks
+-- change after scrolling. So draw all of the window then.
+function M.line_changed(buf, line)
+  if line > vim.api.nvim_buf_line_count(buf) then return end
+  for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+    local rows = vim.api.nvim_win_call(win, function()
+      return line >= vim.fn.line("w$") and line <= vim.fn.line("w$") + 1 and select(2, rows_of(line)) or 0
+    end)
+    if rows > 1 then vim.api.nvim__redraw({ win = win, valid = false }) end
+  end
 end
 
 -- If the page starts at a hidden line, with none of the virtual lines above it showing,
