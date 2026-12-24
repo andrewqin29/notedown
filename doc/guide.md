@@ -95,8 +95,8 @@ number when blocks added before it change the numbers; a name follows its theore
 ### While you write
 
 With [blink.cmp](https://github.com/saghen/blink.cmp), typing `>>` offers the
-tags, and accepting one adds the `<<` after it. After `>> video` it offers `auto`,
-`loop` and `mute`, after `>> image` where it goes, and after an `@`, the note's theorems.
+tags, and accepting one adds the `<<` after it. After `>> video` and
+`>> image` it offers the words they take, and after an `@`, the note's theorems.
 
 Paragraphs are justified, a breadcrumb at the top of the window shows the
 headings above the cursor, and the line under the cursor shows as typed. Images,
@@ -143,6 +143,8 @@ wl-clipboard, or xclip on X11; macOS needs nothing more.
 A `>> video` block holds the path of a video file. `<Space>` with the cursor on
 it plays and pauses. After the tag, `auto` plays it by itself, `loop` plays it
 again when it ends, and `mute` plays it without its sound: `>> video auto loop`.
+A size, a side and a caption work as in an `>> image` block:
+`>> video loop 60 "The square turning by $r$"`. Without a caption, the name of its file shows.
 It waits while it's off the screen, and is read again when its file changes, so a
 [manim](https://www.manim.community) scene can be rendered again beside the note.
 Over ssh only its first frame shows. The block's text shows above the video while

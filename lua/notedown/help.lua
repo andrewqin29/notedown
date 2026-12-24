@@ -21,7 +21,7 @@ local SECTIONS = {
     { ">> mermaid … <<", "a diagram" },
     { ">> tikz … <<", "a TikZ drawing" },
     { '>> image 50 left "caption" … <<', "a picture file, half as wide as the text, on the left; right, center" },
-    { ">> video auto loop mute … <<", "a video file; <Space> on it plays and pauses" },
+    { ">> video auto loop mute … <<", "a video file, also with a size, side and caption; <Space> plays and pauses" },
     { ">> boxed … <<", "its lines in a box" },
     { ">> title … <<", "the note's title, larger still and centered (>> title boxed: in a box)" },
     { ">> subtitle … <<", "the same, smaller, on its own or in a title" },

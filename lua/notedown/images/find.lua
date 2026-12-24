@@ -7,10 +7,10 @@
 --   block         true for a >> block
 --   title         the theorem block, if it's the first line of one
 --   cell          true for math in a table, which tables.lua draws. Only here for errors.
---   caption       a picture's caption
---   share         how much of the text's width a picture takes, up to 1, if the note says
---   align         "left", "right" or "center", for a picture
---   left          the column that a picture on the left starts in
+--   caption       the caption of a picture or video, if the note says
+--   share         how much of the text's width one takes, up to 1, if the note says
+--   align         "left", "right" or "center", for one
+--   left          the column that one on the left starts in
 --   key           identifies the image, even after other parts of the note change
 --
 -- Images come from >> blocks (blocks.lua), # and ## headings (headings.lua), theorem
@@ -101,47 +101,32 @@ local function drawing(lines)
   return "\\begin{tikzpicture}\n" .. text .. "\n\\end{tikzpicture}"
 end
 
--- The first line of a block that has text, or nil.
-local function first_line(scan, block)
+-- Adds an >> image or >> video block. Its first line with text is the file, or for an
+-- image, a URL. After the tag there can be its width, as a percentage of the text's, left,
+-- right or center, and a caption in quotes: >> image 40 left "A caption". And for a video,
+-- auto (play by itself), loop, and mute.
+local function file(buf, scan, block, add)
+  local address
   for row = block.first + 1, block.last - 1 do
-    if scan.lines[row + 1]:find("%S") then return vim.trim(scan.lines[row + 1]) end
+    address = address or vim.trim(scan.lines[row + 1]):match("^.+$")
   end
-end
-
--- Adds a >> video block. Its first line with text is the file. After the tag there can
--- be auto (play by itself), loop, and mute.
-local function video(buf, scan, block, add)
-  local address = first_line(scan, block)
-  if not address or address:find("^%w%w+://") then return end
-  local words = {}
-  for word in block.title:lower():gmatch("%S+") do words[word] = true end
-  add({
-    source = { kind = "video", path = resolve(buf, address), auto = words.auto == true,
-      loop = words.loop == true, sound = not words.mute },
-    type = "video",
-    first = block.first,
-    last = block.last,
-    col = 0,
-    end_col = #scan.lines[block.last + 1],
-    block = true,
-  }, address)
-end
-
--- Adds an >> image block. Its first line with text is the file or URL. After the tag there
--- can be its width, as a percentage of the text's, left, right or center, and a caption in
--- quotes: >> image 40 left "A caption".
-local function picture(buf, scan, block, add)
-  local address = first_line(scan, block)
-  if not address then return end
-  local share, align
+  local video = block.kind.video
+  if not address or video and address:find("^%w%w+://") then return end
+  local words, share, align = {}, nil, "center"
   for word in block.title:gsub('".*', ""):lower():gmatch("%S+") do
+    words[word] = true
     local percent = tonumber(word:match("^(%d+)%%?$"))
     if percent and percent >= 1 and percent <= 100 then share = percent / 100 end
     if word == "left" or word == "right" or word == "center" then align = word end
   end
+  local source = { kind = video and "video" or "picture", path = resolve(buf, address) }
+  if video then
+    source.auto, source.loop, source.sound = words.auto == true, words.loop == true, not words.mute
+    source.large = share ~= nil and share > 0.5
+  end
   add({
-    source = { kind = "picture", path = resolve(buf, address) },
-    type = "picture",
+    source = source,
+    type = source.kind,
     first = block.first,
     last = block.last,
     col = 0,
@@ -149,7 +134,7 @@ local function picture(buf, scan, block, add)
     block = true,
     caption = block.title:match('"%s*(.*%S)%s*"'),
     share = share,
-    align = align or "center",
+    align = align,
     left = block.at,
   }, address)
 end
@@ -183,8 +168,7 @@ end
 local function blocks(buf, scan, add)
   for _, block in ipairs(scan.blocks) do
     local kind = block.kind
-    if kind.video then video(buf, scan, block, add) end
-    if kind.picture then picture(buf, scan, block, add) end
+    if kind.video or kind.picture then file(buf, scan, block, add) end
     local source = kind.banner and not block.within and banner(scan, block)
     if source then
       add({
