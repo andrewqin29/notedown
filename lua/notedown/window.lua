@@ -17,6 +17,9 @@ function M.is_note(buf)
   return vim.bo[buf].filetype == "notedown" and (vim.bo[buf].buftype == "" or vim.b[buf].notedown_live ~= nil)
 end
 
+-- The folder of the note, where links and pictures are looked for. Also for its preview.
+function M.folder(buf) return vim.fs.dirname(vim.api.nvim_buf_get_name(vim.b[buf].notedown_live or buf)) end
+
 -- The window whose cursor and options to use: the current one if it shows the buffer,
 -- otherwise the first that does. nil if none do.
 function M.of(buf)

@@ -31,7 +31,7 @@ local function resolve(buf, address)
   if address:find("^%w%w+://") then return address end
   address = vim.uri_decode(address)
   if address:find("^[/~]") then return vim.fs.normalize(address) end
-  for _, root in ipairs({ vim.fs.dirname(vim.api.nvim_buf_get_name(buf)), vim.uv.cwd() }) do
+  for _, root in ipairs({ require("notedown.window").folder(buf), vim.uv.cwd() }) do
     for _, dir in ipairs({ root, unpack(vim.tbl_map(function(d) return root .. "/" .. d end, PICTURE_DIRS)) }) do
       local path = dir .. "/" .. address
       if vim.fn.filereadable(path) == 1 then return vim.fs.normalize(path) end
@@ -314,11 +314,14 @@ local function math_in_text(buf, scan, add, in_table)
   end
 end
 
-local cache = {} -- by buffer: { tick, items, rows }
+local cache = {} -- by buffer: { tick, place, items, rows }
+
+-- Where the files of pictures are looked for, which can change without the text.
+function M.place(buf) return require("notedown.window").folder(buf) .. "\n" .. (vim.uv.cwd() or "") end
 
 function M.items(buf)
-  local tick = vim.api.nvim_buf_get_changedtick(buf)
-  if cache[buf] and cache[buf].tick == tick then return cache[buf].items end
+  local tick, place = vim.api.nvim_buf_get_changedtick(buf), M.place(buf)
+  if cache[buf] and cache[buf].tick == tick and cache[buf].place == place then return cache[buf].items end
 
   local scan = require("notedown.blocks").scan(buf)
   local items = {}
@@ -349,7 +352,7 @@ function M.items(buf)
       for row = item.first, item.last do rows[row] = true end
     end
   end
-  cache[buf] = { tick = tick, items = items, rows = rows }
+  cache[buf] = { tick = tick, place = place, items = items, rows = rows }
   return items
 end
 

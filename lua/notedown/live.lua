@@ -323,7 +323,6 @@ local function make_copy(note)
   vim.bo[copy].bufhidden = "wipe"
   vim.bo[copy].undolevels = -1
   vim.b[copy].notedown_live = note
-  -- In the same folder, where links and pictures are looked for.
   local name = vim.api.nvim_buf_get_name(note)
   if name ~= "" then pcall(vim.api.nvim_buf_set_name, copy, (name:gsub("%.nd$", "")) .. " (live).nd") end
   return copy

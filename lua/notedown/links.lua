@@ -130,7 +130,7 @@ local function target(buf, address)
   if address:find("^file://") then return { path = vim.uri_to_fname(address) } end
   address = vim.uri_decode(address)
   local function full(path)
-    if not path:find("^[/~]") then path = vim.fs.dirname(vim.api.nvim_buf_get_name(buf)) .. "/" .. path end
+    if not path:find("^[/~]") then path = require("notedown.window").folder(buf) .. "/" .. path end
     return vim.fs.normalize(path)
   end
   -- Check the whole address first, since a file name can contain a #.
