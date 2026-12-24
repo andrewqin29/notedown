@@ -9,6 +9,8 @@
 
 local M = {}
 
+local OLD = vim.fn.has("nvim-0.12") == 0
+
 -- Whether we draw this buffer: a note that is a file, or a live preview (live.lua). Not
 -- others with the filetype, such as a plugin's popups.
 function M.is_note(buf)
@@ -40,6 +42,83 @@ function M.columns(buf)
     end
   end
   return narrowest, widest
+end
+
+-- The virtual rows above a line of the current window, and the line's own rows (0 if it's
+-- hidden).
+local function rows_of(line)
+  local size = vim.api.nvim_win_text_height(0, { start_row = line - 1, end_row = line - 1 })
+  return size.fill, size.all - size.fill
+end
+
+-- The first line of each window when it was last drawn.
+local drawn = {}
+vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace("notedown.window"), {
+  on_win = function(_, win, _, top)
+    drawn[win] = top + 1
+    return false
+  end,
+})
+
+-- When the page has moved up, Neovim moves the lines on the screen down and only draws the
+-- new ones. If any of those are hidden it moves them too little, so one line is missing
+-- and another is there twice. Call this before a scrolled window is drawn, to draw all of
+-- it then.
+function M.scrolled(win)
+  vim.api.nvim_win_call(win, function()
+    local top, before = vim.fn.line("w0"), drawn[win]
+    -- Neovim draws everything anyway if it moved further than this.
+    if not before or math.abs(before - top) > 3 * vim.fn.winheight(0) then return end
+    local function hidden(from, to)
+      for line = from, math.min(to, vim.fn.line("$")) do
+        if select(2, rows_of(line)) == 0 then return true end
+      end
+    end
+    local bottom = vim.fn.line("w$")
+    -- Neovim 0.11 can get it wrong wherever they are on the page. And a jump down to the end
+    -- of the file can leave its last lines out.
+    if hidden(top, OLD and bottom + 1 or before) or top > before + 1 and bottom == vim.fn.line("$") then
+      vim.api.nvim__redraw({ win = win, valid = false })
+    end
+  end)
+end
+
+-- If the page starts at a hidden line, with none of the virtual lines above it showing,
+-- Neovim draws a blank row there but puts the cursor a row higher than its line. So start
+-- it a row earlier or later. `why` is how the page got there:
+--
+--   "up"     scrolled up: show the last virtual line, so that scrolling goes on from there
+--   "down"   scrolled down: start at the next line that shows
+--   "drawn"  the line was hidden just now: show what replaced it, up to half a window
+function M.fix_top(win, why)
+  vim.api.nvim_win_call(win, function()
+    local v = vim.fn.winsaveview()
+    if v.topfill > 0 then return end
+    local above, own = rows_of(v.topline)
+    if own > 0 or above == 0 then return end
+    local some = math.min(above, math.floor(vim.fn.winheight(0) / 2))
+    -- The cursor's own line, which is only hidden in reading mode.
+    if v.lnum == v.topline then return vim.fn.winrestview({ topline = v.topline, topfill = some }) end
+    if why ~= "down" then
+      local fill = why == "up" and 1 or some
+      -- That moves the lines down, so the cursor may have to go up to stay on the page.
+      for line = v.lnum, math.max(v.topline + 1, v.lnum - vim.fn.winheight(0)), -1 do
+        if select(2, rows_of(line)) > 0 then
+          vim.fn.winrestview({ topline = v.topline, topfill = fill, lnum = line })
+          vim.fn.winline() -- lets Neovim move the page if it has to
+          local now = vim.fn.winsaveview()
+          if now.topline == v.topline and now.topfill == fill then return end
+          if why == "drawn" then break end
+        end
+      end
+    end
+    local top = v.topline
+    repeat
+      top = top + 1
+      above, own = rows_of(math.min(top, vim.fn.line("$")))
+    until above + own > 0 or top >= v.lnum
+    vim.fn.winrestview({ topline = math.min(top, v.lnum), topfill = above, lnum = v.lnum, col = v.col, curswant = v.curswant })
+  end)
 end
 
 return M

@@ -204,6 +204,7 @@ local function put()
   local at = vim.api.nvim_win_get_cursor(state.win)
   state.line, state.col = at[1], at[2]
   if not state.motion then state.view = vim.fn.winsaveview() end
+  require("notedown.window").scrolled(state.win)
   require("notedown.render").stepped(state.buf)
 end
 

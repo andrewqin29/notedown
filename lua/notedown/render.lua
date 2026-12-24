@@ -404,6 +404,7 @@ local function draw(buf)
   state.selecting = now
   draw_all(buf)
   if row then cursor_to(row) end
+  for _, win in ipairs(vim.fn.win_findbuf(buf)) do require("notedown.window").fix_top(win, "drawn") end
   if state.drawn then state.drawn() end
 end
 
@@ -576,9 +577,16 @@ function M.setup()
   vim.api.nvim_create_autocmd("WinScrolled", {
     group = group,
     callback = function()
-      for win in pairs(vim.v.event) do
+      for win, by in pairs(vim.v.event) do
         win = tonumber(win)
-        if win and vim.api.nvim_win_is_valid(win) then M.request(vim.api.nvim_win_get_buf(win)) end
+        local buf = win and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win)
+        if buf and buffers[buf] then
+          local up = by.topline < 0 or by.topline == 0 and by.topfill > 0
+          local window = require("notedown.window")
+          window.fix_top(win, up and "up" or "down")
+          window.scrolled(win)
+          M.request(buf)
+        end
       end
     end,
   })
