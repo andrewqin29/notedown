@@ -101,13 +101,17 @@ local function drawing(lines)
   return "\\begin{tikzpicture}\n" .. text .. "\n\\end{tikzpicture}"
 end
 
+-- The first line of a block that has text, or nil.
+local function first_line(scan, block)
+  for row = block.first + 1, block.last - 1 do
+    if scan.lines[row + 1]:find("%S") then return vim.trim(scan.lines[row + 1]) end
+  end
+end
+
 -- Adds a >> video block. Its first line with text is the file. After the tag there can
 -- be auto (play by itself), loop, and mute.
 local function video(buf, scan, block, add)
-  local address
-  for row = block.first + 1, block.last - 1 do
-    address = address or vim.trim(scan.lines[row + 1]):match("^.+$")
-  end
+  local address = first_line(scan, block)
   if not address or address:find("^%w%w+://") then return end
   local words = {}
   for word in block.title:lower():gmatch("%S+") do words[word] = true end
@@ -123,19 +127,14 @@ local function video(buf, scan, block, add)
   }, address)
 end
 
--- Adds an >> image block. Its first line with text is the file or URL, and the others are
--- the caption. After the tag there can be its width, as a percentage of the text's, and
--- left, right or center.
+-- Adds an >> image block. Its first line with text is the file or URL. After the tag there
+-- can be its width, as a percentage of the text's, left, right or center, and a caption in
+-- quotes: >> image 40 left "A caption".
 local function picture(buf, scan, block, add)
-  local text = {}
-  for row = block.first + 1, block.last - 1 do
-    local line = vim.trim(scan.lines[row + 1])
-    if line ~= "" then text[#text + 1] = line end
-  end
-  local address = table.remove(text, 1)
+  local address = first_line(scan, block)
   if not address then return end
   local share, align
-  for word in block.title:lower():gmatch("%S+") do
+  for word in block.title:gsub('".*', ""):lower():gmatch("%S+") do
     local percent = tonumber(word:match("^(%d+)%%?$"))
     if percent and percent >= 1 and percent <= 100 then share = percent / 100 end
     if word == "left" or word == "right" or word == "center" then align = word end
@@ -148,7 +147,7 @@ local function picture(buf, scan, block, add)
     col = 0,
     end_col = #scan.lines[block.last + 1],
     block = true,
-    caption = #text > 0 and table.concat(text, " ") or nil,
+    caption = block.title:match('"%s*(.*%S)%s*"'),
     share = share,
     align = align or "center",
     left = block.at,

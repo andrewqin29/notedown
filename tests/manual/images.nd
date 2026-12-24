@@ -70,9 +70,8 @@ This one flashes and beeps once a second, together: also after pausing, when it 
 
 ## Pictures
 
->> image
+>> image "a test picture"
 picture.png
-a test picture
 <<
 
 >> note

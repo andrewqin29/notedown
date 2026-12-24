@@ -113,7 +113,7 @@ function M.items(buf, row, col)
   local start, space, typed = before:match("^ *>>()(%s*)([%w%+#_-]*)$")
   local tag, words = before:match("^ *>>%s*(%a+)%s+(.*)$")
   local offered = tag and WORDS[tag:lower()]
-  if start or not offered then words = nil end
+  if start or not offered or words:find('"', 1, true) then words = nil end
   if not (start or words) then return labels(buf, scan, row, col, before) end
 
   local list, from, prefix, suffix = {}, nil, "", ""

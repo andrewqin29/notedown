@@ -74,12 +74,12 @@ local function place(buf, row)
   return row, indent or item and item.content or #line:match("^ *"), not line:find("%S")
 end
 
--- Adds the block, and puts the cursor on its path.
+-- Adds the block, and puts the cursor at the end of its tag, where a caption can go.
 local function insert(buf, path)
   local row, indent, blank = place(buf, vim.api.nvim_win_get_cursor(0)[1] - 1)
   local lines = vim.tbl_map(function(line) return (" "):rep(indent) .. line end, { ">> image", path, "<<" })
   vim.api.nvim_buf_set_lines(buf, blank and row or row + 1, row + 1, false, lines)
-  vim.api.nvim_win_set_cursor(0, { row + (blank and 2 or 3), indent })
+  vim.api.nvim_win_set_cursor(0, { row + (blank and 1 or 2), #lines[1] - 1 })
 end
 
 function M.paste(name)

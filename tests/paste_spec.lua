@@ -21,7 +21,7 @@ end
 t.test("a pasted picture is saved next to the note and shown below the cursor", function()
   local lines, folder, line = pasted({ "a", "b" }, 1)
   t.eq(lines, { "a", ">> image", "images/rings-1.png", "<<", "b" })
-  t.eq(line, "images/rings-1.png")
+  t.eq(line, ">> image", "for a caption")
   t.eq(vim.fn.readblob(folder .. "/images/rings-1.png"), "picture")
   t.eq(pasted({ "" }, 1, "cosets.png"), { ">> image", "images/cosets.png", "<<" }, "named")
 end)

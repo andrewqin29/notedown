@@ -27,10 +27,15 @@ t.test("finds headings, blocks, pictures and inline math", function()
   })
 end)
 
-t.test("the lines after a picture's path are its caption, in its block's list item too", function()
-  local buf = t.open({ "- a", "  >> image", "", "  " .. PICTURE, "  A $x$", "  and *more*", "  <<", ">> image", "<<" })
-  local items = find.items(buf)
-  t.eq({ #items, items[1].caption, items[1].source.path }, { 1, "A $x$ and *more*", PICTURE })
+t.test("a picture's caption is in quotes after the tag, with a size and a side or without", function()
+  local function read(title)
+    local item = find.items(t.open({ "- a", "  >> image " .. title, "", "  " .. PICTURE, "  <<", ">> image", "<<" }))[1]
+    return { item.caption or false, item.share or false, item.align, item.source.path == PICTURE }
+  end
+  t.eq(read('40 left "This is $x$ and *more*"'), { "This is $x$ and *more*", 0.4, "left", true })
+  t.eq(read('"The right 50, \'so\' "called""'), { "The right 50, 'so' \"called\"", false, "center", true })
+  t.eq(read('""'), { false, false, "center", true })
+  t.eq(read('right "not clo'), { false, false, "right", true })
 end)
 
 t.test("lines from a \\begin to its \\end are one formula, a display is typeset as it is", function()
@@ -107,13 +112,13 @@ end)
 
 t.test("a picture and its caption are on the left, on the right or in the center", function()
   local function placed(title, lines)
-    local item = find.items(t.open(lines or { ">> image " .. title, "a.png", "cap", "<<" }))[1]
+    local item = find.items(t.open(lines or { ">> image " .. title .. ' "cap"', "a.png", "<<" }))[1]
     return marks(item, { lines = { "a" }, width = 4, height = 2, hidden = true })
   end
-  t.eq(placed(""), { "3:0 / 8 <4> / 8 <4> / 8 cap" })
+  t.eq(placed(""), { "2:0 / 8 <4> / 8 <4> / 8 cap" })
   t.eq(placed("50 center"), placed(""))
-  t.eq(placed("left 50"), { "3:0 / 0 <4> / 0 <4> / 0 cap" })
-  t.eq(placed("50 right"), { "3:0 / 16 <4> / 16 <4> / 17 cap" })
+  t.eq(placed("left 50"), { "2:0 / 0 <4> / 0 <4> / 0 cap" })
+  t.eq(placed("50 right"), { "2:0 / 16 <4> / 16 <4> / 17 cap" })
   t.eq(placed("", { "- a", "  >> image left", "  a.png", "  <<" }), { "3:0 / 4 <4> / 4 <4>" }, "under the item's text")
 end)
 
@@ -144,7 +149,7 @@ end
 
 t.test("a picture is sent and placed once, however often it's shown", function()
   with_terminal(function(sent)
-    local buf = t.open({ ">> image", PICTURE, "<<", "", ">> image", PICTURE, "one", "<<", "" })
+    local buf = t.open({ ">> image", PICTURE, "<<", "", '>> image "one"', PICTURE, "<<", "" })
     t.eq({ count(sent, "a=t"), count(sent, "a=p") }, { 1, 1 })
     t.ok(#image_marks(buf) >= 4)
     t.cursor(1)
@@ -152,7 +157,7 @@ t.test("a picture is sent and placed once, however often it's shown", function()
     t.cursor(7)
     t.eq({ count(sent, "a=t"), count(sent, "a=p") }, { 1, 1 }, "after moving over it")
     store.resend()
-    t.cursor(9)
+    t.cursor(8)
     t.eq(count(sent, "a=t"), 2, "after the terminal lost it")
   end)
 end)

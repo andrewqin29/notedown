@@ -119,22 +119,19 @@ drawings, diagrams and headings are made again at the new size, so they stay sha
 
 ### Pictures
 
-An `>> image` block holds the path of a picture, or its address on the web. The lines after
-it are its caption, if there are any:
+An `>> image` block holds the path of a picture, or its address on the web. After the tag
+there can be a size, a side and a caption in quotes, or none of them:
 
 ```
->> image
+>> image 40 left "The cosets of $H$ in *G*"
 images/cosets.png
-The cosets of $H$ in *G*
 <<
 ```
 
-`>> image 50` makes it 50% as wide as the text, from 1 to 100, larger than the file if need be.
-It always keeps its shape, so a tall one is narrower if it wouldn't fit in the window. Without
-a number it's shown at its own size, up to 80% of the width and 20 rows.
-
-`left`, `right` or `center` after the tag says where it goes, with its caption, alone or with a
-size: `>> image 50 left`. Without one it's in the center.
+- The size is a percentage of the text's width, from 1 to 100, larger than the file if need be.
+  The picture always keeps its shape, so a tall one is narrower if it wouldn't fit in the
+  window. Without a size it's shown at its own, up to 80% of the width and 20 rows.
+- `left`, `right` or `center` is where it goes, with its caption. Without one it's in the center.
 
 `:paste` adds the picture on the clipboard below the cursor, such as a screenshot. It's
 saved in the `images` folder next to the note as `rings-1.png`, `rings-2.png` and so on in
