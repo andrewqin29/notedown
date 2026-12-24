@@ -85,10 +85,13 @@ local function open_pad(note, side)
   return win
 end
 
+-- The note between the pads, and its textoff at the last layout: { win, off }.
+local laid
+
 -- Adds or removes the pads, as the current windows require.
 function M.layout()
   if busy then return end
-  busy = true
+  busy, laid = true, nil
   local ok, err = pcall(function()
     local note = note_window()
     local width = note and M.width > 0 and M.width + textoff(note)
@@ -110,9 +113,15 @@ function M.layout()
     vim.api.nvim_win_set_width(left_pad, left)
     vim.api.nvim_win_set_width(right_pad, sides - left)
     vim.api.nvim_win_set_width(note, width)
+    laid = { win = note, off = textoff(note) }
   end)
   busy = false
   if not ok then vim.notify("notedown: " .. err, vim.log.levels.ERROR) end
+end
+
+-- Runs after a draw: the columns for line numbers and signs may have changed on their own.
+function M.check()
+  if laid and vim.api.nvim_win_is_valid(laid.win) and textoff(laid.win) ~= laid.off then vim.schedule(M.layout) end
 end
 
 function M.set(width)
@@ -125,6 +134,11 @@ function M.setup()
   local later = function() vim.schedule(M.layout) end
   vim.api.nvim_create_autocmd({ "WinNew", "WinClosed", "BufWinEnter", "FileType", "VimResized", "TabEnter" },
     { group = group, callback = later })
+  vim.api.nvim_create_autocmd("OptionSet", {
+    group = group,
+    pattern = { "number", "relativenumber", "numberwidth", "signcolumn", "foldcolumn", "statuscolumn" },
+    callback = later,
+  })
   -- Leave a pad as soon as it's entered.
   vim.api.nvim_create_autocmd("WinEnter", {
     group = group,
