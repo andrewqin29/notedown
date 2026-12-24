@@ -80,7 +80,7 @@ specifier opens a tag, and `<<` closes it.
 
 ```
 >> note
-A note can hold math, such as $e^{i\pi} = -1$, and other tags.
+This is a note tag.
 <<
 ```
 
