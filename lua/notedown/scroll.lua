@@ -123,14 +123,29 @@ local function page(win, down)
   if v.lnum < line then v.lnum, v.col, v.curswant = line, 0, 0 end
   vim.fn.winrestview(v)
   -- If the cursor is on a part of the line that's scrolled off, Neovim moves the page
-  -- back. So put it on the next line.
-  if past > 0 and v.lnum == line and vim.fn.winline() and vim.fn.winsaveview().skipcol ~= v.skipcol then
+  -- back. So put it further on in the line, or on the next one.
+  local function refused() return past > 0 and v.lnum == line and vim.fn.winline() and vim.fn.winsaveview().skipcol ~= v.skipcol end
+  if refused() then
+    v.col = vim.fn.virtcol2col(win, line, math.floor((math.min(past + 1, own - 1) + 0.5) * width)) - 1
+    v.curswant = nil
+    vim.fn.winrestview(v)
+  end
+  if refused() then
     local below = with_rows(win, line + 1, 1)
     if not below then return false end
     v.lnum, v.col, v.curswant = below, 0, 0
     vim.fn.winrestview(v)
   end
   return true
+end
+
+-- The window row where the cursor's line ends. Counted, since winline() can be off by one
+-- on Neovim 0.11.
+local function line_end(win)
+  local v = vim.fn.winsaveview()
+  local info = vim.fn.getwininfo(win)[1]
+  local rows = vim.api.nvim_win_text_height(win, { start_row = v.topline - 1, end_row = v.lnum - 1 }).all
+  return rows - rows_of(win, v.topline) + v.topfill - math.floor(v.skipcol / math.max(1, info.width - info.textoff))
 end
 
 -- Moves the cursor one row of text, unless that passes `limit`. Returns whether it
@@ -171,9 +186,9 @@ local function step(win, down, paging)
       return "cursor"
     end
   end
-  -- On the window's last row, the cursor would stop the page from moving up. Move it
-  -- first.
-  if not down and row >= height(win) then cursor(false, 1) end
+  -- If the cursor's line ends on the window's last row, it would stop the page from moving
+  -- up. Move the cursor first.
+  while not down and line_end(win) >= height(win) and cursor(false, 1) do end
   if page(win, down) then
     -- Put the cursor back on its row, or for j and k, at the margin.
     if not paging then state.row, state.moving = limit, down end
