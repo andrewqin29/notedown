@@ -229,7 +229,7 @@ typed).
 | `:toc`           | table of contents popup               |
 | `:read`          | toggle reading mode                   |
 | `:raw`           | toggle raw mode: the note as typed, which you can edit |
-| `:live`          | toggle a live preview beside the note as typed |
+| `:live`          | toggle a live preview, on the left of the note as typed |
 | `:live flip`     | swap the two                          |
 | `:setwidth 100`  | text 100 columns wide, centered       |
 | `:theme`         | colors for notes, from a list         |
