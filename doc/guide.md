@@ -25,6 +25,7 @@ Everything notedown does. The [README](../README.md) has how to install it and t
 | `$\phi: G \to H$`                                | math in a line of text                                      |
 | `>> mermaid` … `<<`                              | a mermaid diagram                                           |
 | `>> tikz` … `<<`                                 | a TikZ drawing, or a `tikzcd` diagram                       |
+| `>> image` … `<<`                                | a picture, centered, with its caption (below)               |
 | `>> video` … `<<`                                | a video file, played in the note                            |
 | `>> boxed` … `<<`                                | its lines in a box                                          |
 | `>> title` … `<<`                                | the note's title, larger still and centered                 |
@@ -35,7 +36,6 @@ Everything notedown does. The [README](../README.md) has how to install it and t
 | `[x]` `[-]`                                      | a checked and an unchecked box (also after `-`)             |
 | `*bold*` `_italic_` `==highlight==` `--struck--` | bold, italic, highlighted, struck through                   |
 | `__underline__`                                  | underlined                                                  |
-| `![caption](picture.png)`                        | the picture, centered, with its caption                     |
 | `[text](address)`                                | a link (below)                                              |
 | `[^label]`                                       | a numbered footnote (below)                                 |
 | `--` `"quotes"` `1/2` `(c) 2026`                 | — “quotes” ½ ©                                              |
@@ -117,6 +117,27 @@ empty item moves it a level out, and at the outermost level ends the list.
 Zoom with the terminal's own keys (`Ctrl +`, `Ctrl -` and `Ctrl 0` in Ghostty): formulas,
 drawings, diagrams and headings are made again at the new size, so they stay sharp.
 
+### Pictures
+
+An `>> image` block holds the path of a picture, or its address on the web. The lines after
+it are its caption, if there are any:
+
+```
+>> image
+images/cosets.png
+The cosets of $H$ in *G*
+<<
+```
+
+`>> image 50` makes it 50% as wide as the text, from 1 to 100, larger than the file if need be.
+It always keeps its shape, so a tall one is narrower if it wouldn't fit in the window. Without
+a number it's shown at its own size, up to 80% of the width and 20 rows.
+
+`:paste` adds the picture on the clipboard below the cursor, such as a screenshot. It's
+saved in the `images` folder next to the note as `rings-1.png`, `rings-2.png` and so on in
+`rings.nd`, or as `cosets.png` with `:paste cosets`. The clipboard is read with
+wl-clipboard, or xclip on X11; macOS needs nothing more.
+
 ### Videos
 
 A `>> video` block holds the path of a video file. `<Space>` with the cursor on
@@ -178,7 +199,7 @@ Indented lines under a definition are part of it. `\[^label]` shows as typed.
 ### What markdown does that notes don't
 
 Markdown syntax the format replaces does nothing: `> [!NOTE]` callouts,
-```` ``` ```` code blocks, `$$` math, setext headings, `**bold**`,
+```` ``` ```` code blocks, `![pictures](...)`, `$$` math, setext headings, `**bold**`,
 `~~struck~~`, `[ ]` boxes and `[x]` reference links (so `[G : H]` stays as
 typed).
 
@@ -194,6 +215,7 @@ typed).
 | `:live flip`     | swap the two                          |
 | `:setwidth 100`  | text 100 columns wide, centered       |
 | `:theme`         | colors for notes, from a list         |
+| `:paste`         | add the clipboard's picture to the note; `:paste name` names its file |
 | `:export`        | save the note as a PDF                |
 | `:Notedown`      | toggle rendering                      |
 
