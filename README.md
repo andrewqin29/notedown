@@ -1,6 +1,6 @@
 # notedown
 
-notedown is a Neovim plugin that provides custom formatting for math and code. It supports LaTeX rendering, TikZ and mermaid diagrams, numbered theorems, video playback and code execution in the buffer. Images are drawn with the kitty graphics protocol, in a terminal that supports it.
+notedown is a Neovim plugin that provides custom formatting for math and code. It supports LaTeX rendering, TikZ and mermaid diagrams, numbered theorems, video playback and code execution in the buffer. Images are drawn with the kitty graphics protocol and require a terminal that supports it.
 
 ![Typical usage of notedown](demo/images/demo.webp)
 
@@ -8,27 +8,27 @@ notedown is a Neovim plugin that provides custom formatting for math and code. I
 
 A page of notes.
 
-![A page of notes, with a title, a definition, formulas and an animation](demo/images/page.gif)
+<img src="demo/images/page.gif" width="75%" alt="A page of notes, with a title, a definition, formulas and an animation">
 
 Raw and rendered text.
 
-![The same text as typed, and as shown](demo/images/raw.png)
+<img src="demo/images/raw.png" width="75%" alt="A note as typed, beside its live preview">
 
 A TikZ diagram and a table
 
-![A TikZ diagram and a table](demo/images/diagrams.png)
+<img src="demo/images/diagrams.png" width="75%" alt="A TikZ diagram and a table">
 
 A block of code, run in the note
 
-![A block of code, run in the note](demo/images/run.png)
+<img src="demo/images/run.gif" width="75%" alt="A block of code run in the note, then edited and run again">
 
 Reading mode, with a video playing
 
-![Reading mode, with a video playing](demo/images/animation.png)
+<img src="demo/images/animation.gif" width="75%" alt="Reading mode, with a video playing">
 
-One note in four themes: autumn, nord, sepia and paper
+Various color themes are supported.
 
-![One note in four themes: autumn, nord, sepia and paper](demo/images/themes.png)
+<img src="demo/images/themes.png" width="75%" alt="One note in four themes: autumn, nord, sepia and paper">
 
 
 ## Install
