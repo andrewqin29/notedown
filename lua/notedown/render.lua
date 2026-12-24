@@ -81,6 +81,7 @@ M.enabled = true
 --   raw           true in raw mode: nothing is rendered
 --   zone          the zone's extmark
 --   step          the cursor's last line and column, for step_over
+--   line          the cursor's line at the last draw
 --   rest          the timer that ends `held`
 --   timer, pending, scheduled  for limiting how often we render
 --   again         function that makes all marks again
@@ -406,6 +407,11 @@ local function draw(buf)
   state.selecting = now
   draw_all(buf)
   if row then cursor_to(row) end
+  -- The cursor's line at the last draw, which is rendered now.
+  local left = state.line
+  state.line = buf == vim.api.nvim_get_current_buf() and vim.fn.line(".") or nil
+  if left and left ~= state.line then require("notedown.window").line_changed(buf, left) end
+  require("notedown.width").check()
   for _, win in ipairs(vim.fn.win_findbuf(buf)) do require("notedown.window").fix_top(win, "drawn") end
   if state.drawn then state.drawn() end
 end
@@ -562,11 +568,9 @@ function M.raw(buf, on)
   M.request(buf)
 end
 
--- Whether to show images in the buffer. Not when rendering is off, or in raw or visual
--- mode.
-function M.shows(buf)
-  return M.enabled and not (buffers[buf] and buffers[buf].raw) and not selecting(buf)
-end
+-- Whether the buffer is shown rendered, as of the last draw. Not when rendering is off, or
+-- in raw or visual mode, a diff, or a window scrolled sideways.
+function M.shows(buf) return buffers[buf] ~= nil and buffers[buf].shown == true end
 
 function M.toggle()
   M.enabled = not M.enabled
