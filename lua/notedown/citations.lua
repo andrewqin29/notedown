@@ -34,6 +34,26 @@ function M.text(tex)
   return vim.trim((table.concat(out):gsub("%s+", " ")))
 end
 
+-- Addresses, where ~ and -- are only themselves.
+local VERBATIM = { url = true, doi = true, eprint = true }
+
+local function address(tex)
+  return vim.trim((tex:gsub("\\([&%%_#~])", "%1"):gsub("[{}]", "")))
+end
+
+-- The text of a field with names. Spaces and commas in {World Health Organization} are kept
+-- as \1 and \2, since that's one name. people() puts them back.
+local function names(tex)
+  return M.text((tex:gsub("%b{}", function(group)
+    if group:find("[%s,]") then return (M.text(group):gsub("%s", "\1"):gsub(",", "\2")) end
+  end)))
+end
+
+local function field(name, tex)
+  if VERBATIM[name] then return address(tex) end
+  return (name == "author" or name == "editor") and names(tex) or M.text(tex)
+end
+
 -- Reads a .bib file. Returns its sources in order, each { key, type, row (from 0), fields }.
 -- A mistake in one only loses that one.
 function M.parse(text)
@@ -63,7 +83,7 @@ function M.parse(text)
         end
         parts[#parts + 1], at = text:sub(at + 1, to - 1), to + 1
       else
-        local word, after = text:match("^([^%s,#{}\"]+)()", at)
+        local word, after = text:match("^([^%s,#{}()\"]+)()", at)
         if not word then return nil end
         parts[#parts + 1], at = strings[word:lower()] or word, after
       end
@@ -83,7 +103,10 @@ function M.parse(text)
       local name, to = text:match("^%s*([^%s=]+)%s*=()", at)
       local got = name and value(to)
       if got then strings[name:lower()] = got end
-    elseif kind ~= "comment" and kind ~= "preamble" then
+    elseif kind == "comment" or kind == "preamble" then
+      -- What's in it isn't a source.
+      at = text:match("^%b{}()", after - 1) or text:match("^%b()()", after - 1) or after
+    else
       local key, to = text:match("^%s*([^%s,{}]+)%s*,()", at)
       if key then
         row = row + select(2, text:sub(counted, from - 1):gsub("\n", ""))
@@ -95,7 +118,8 @@ function M.parse(text)
           if not name then break end
           local got, stop = value(start)
           if not got then break end
-          source.fields[name:lower()] = source.fields[name:lower()] or M.text(got)
+          name = name:lower()
+          source.fields[name] = source.fields[name] or field(name, got)
           at = stop
         end
       end
@@ -105,6 +129,7 @@ end
 
 -- "Knuth, Donald E. and Lang, Serge" as "D. E. Knuth and S. Lang".
 local function people(text)
+  local function whole(shown) return (shown:gsub("\1", " "):gsub("\2", ",")) end
   local list = {}
   for name in (text .. " and "):gmatch("(.-)%s+and%s+") do
     local last, first = name:match("^(.-),%s*(.*)$")
@@ -120,7 +145,7 @@ local function people(text)
     if name == "others" then
       list[#list + 1] = "others"
     elseif name:find("%S") then
-      list[#list + 1] = vim.trim(initials .. " " .. (last or name))
+      list[#list + 1] = whole(vim.trim(initials .. " " .. (last or name)))
     end
   end
   if list[#list] == "others" then return table.concat(list, ", ", 1, #list - 1) .. " et al." end

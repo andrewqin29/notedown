@@ -26,6 +26,21 @@ t.test("reads a .bib file, past a mistake in it", function()
   t.eq(citations.describe(list[4]).text, "W. T. Gowers et al., *Last*, 2010.")
 end)
 
+t.test("addresses stay as they are, a comment has no sources, and a group is one name", function()
+  local list = citations.parse([[
+@comment{old: @book{gone, title = {Gone}}}
+@book(key, year=2024)
+@misc{who, author = {{World Health Organization} and {Barnes and Noble, Inc.} and Erd{\H o}s, Paul}, title = {T},
+  url = {https://a.org/~x/b--c\_d}, year = 2020}
+@misc{pre, title = {P}, eprint = {math/0601--1}}
+]])
+  t.eq(vim.tbl_map(function(source) return { source.key, source.row } end, list), { { "key", 1 }, { "who", 2 }, { "pre", 4 } })
+  t.eq(list[1].fields.year, "2024")
+  t.eq(citations.describe(list[2]), { text = "World Health Organization, Barnes and Noble, Inc., and P. Erdős, *T*, 2020.",
+    url = "https://a.org/~x/b--c_d" })
+  t.eq(citations.describe(list[3]).url, "https://arxiv.org/abs/math/0601--1")
+end)
+
 t.test("citations are numbered in order, listed at the end, and follow the file", function()
   local folder = vim.fn.tempname()
   vim.fn.mkdir(folder .. "/sub", "p")
