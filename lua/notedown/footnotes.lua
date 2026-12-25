@@ -21,17 +21,12 @@
 -- The update joins the edit's undo step, so a single u reverts both. After an undo we
 -- don't update, because that would make redo impossible.
 
+local util = require("notedown.util")
+
 local M = {}
 
 local REF = "()%[%^([^%]%s]+)%]()"
 local DEF = "^%[%^([^%]%s]+)%]:%s?(.*)$"
-
-local SUPERSCRIPT = { "⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹" }
-local function superscript(n)
-  return (tostring(n):gsub("%d", function(d) return SUPERSCRIPT[tonumber(d) + 1] end))
-end
-
-M.superscript = superscript
 
 -- The byte ranges (from 1, inclusive) of `code` in a line.
 local function code_spans(line)
@@ -174,7 +169,7 @@ function M.marks(scan, add)
     add(ref.row, ref.col, true, {
       end_col = ref.end_col,
       conceal = "",
-      virt_text = { { superscript(notes.number[ref.label]), "NotedownFootnoteRef" } },
+      virt_text = { { util.superscript(notes.number[ref.label]), "NotedownFootnoteRef" } },
       virt_text_pos = "inline",
     })
   end
@@ -212,7 +207,7 @@ function M.attach(buf)
     group = vim.api.nvim_create_augroup("notedown.footnotes." .. buf, { clear = true }),
     buffer = buf,
     callback = function()
-      if not vim.fn.mode():find("^[iR]") then M.sync(buf) end
+      if not util.is_typing() then M.sync(buf) end
     end,
   })
 end

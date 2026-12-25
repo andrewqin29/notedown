@@ -280,7 +280,7 @@ function M.toggle(image)
   local player = players[image]
   if not player then return end
   if not M.can_play() then
-    vim.notify("notedown: playing videos needs ffmpeg, and doesn't work over ssh", vim.log.levels.WARN)
+    require("notedown.util").warn("playing videos needs ffmpeg, and doesn't work over ssh")
     return
   end
   player.playing = not player.playing

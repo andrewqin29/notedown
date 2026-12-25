@@ -37,6 +37,7 @@ local find = require("notedown.images.find")
 local layout = require("notedown.images.layout")
 local store = require("notedown.images.store")
 local terminal = require("notedown.images.terminal")
+local util = require("notedown.util")
 local video = require("notedown.images.video")
 
 local M = {}
@@ -69,7 +70,7 @@ local function room(buf)
     local i = vim.fn.getwininfo(w)[1]
     size.width = math.min(size.width, i.width)
     size.height = math.min(size.height, i.height)
-    if vim.wo[w].wrap then size.wrap = math.min(size.wrap, i.width - i.textoff) end
+    if vim.wo[w].wrap then size.wrap = math.min(size.wrap, require("notedown.window").text_width(w)) end
   end
   return size
 end
@@ -114,7 +115,7 @@ end
 -- version of it would become an image. In normal mode, formulas and diagrams are made
 -- right away, so they're ready when the cursor leaves.
 local function being_edited(item)
-  return item.type == "heading" or vim.fn.mode():find("^[iR]") ~= nil
+  return item.type == "heading" or util.is_typing()
 end
 
 -- Whether the item's marks are still in the right rows. Changes elsewhere in the note
@@ -165,6 +166,13 @@ local function sync_videos(buf, state, items)
   end
   state.videos = list
   video.sync(buf, list)
+end
+
+-- The callouts that the item is in, outermost first. A theorem's title is in the theorem.
+local function callouts_around(scan, item)
+  local callouts = blocks.callouts(scan, item.first)
+  if item.title then callouts[#callouts + 1] = item.title end
+  return callouts
 end
 
 -- Whether the rows before and after the item are always visible and have no lines added
@@ -314,8 +322,7 @@ function M.draw(buf)
     end
     if not drawn and hidden and being_edited(item) then return end
     local lines = vim.list_slice(scan.lines, item.first + 1, item.last + 1)
-    local callouts = blocks.callouts(scan, item.first)
-    if item.title then callouts[#callouts + 1] = item.title end
+    local callouts = callouts_around(scan, item)
     -- Everything the image and its marks depend on, except its row. (A picture's file
     -- is checked again when the cursor enters or leaves it.)
     local before, after = beside(scan, item)
@@ -376,8 +383,7 @@ function M.ready(buf, shown, row, col, again)
     local inside = row >= item.first and row <= item.last
       and (item.source.kind ~= "inline" or item.first ~= item.last or col >= item.col and col <= item.end_col)
     if inside and item.type ~= "video" and item.type ~= "picture" then
-      local callouts = blocks.callouts(scan, item.first)
-      if item.title then callouts[#callouts + 1] = item.title end
+      local callouts = callouts_around(scan, item)
       local image = store.get(item.source, size.columns, again, { limits(item, size, layout.bars(callouts)) })
       ready = ready and image.state == "ready"
     end

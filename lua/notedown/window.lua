@@ -29,6 +29,12 @@ function M.of(buf)
   return first ~= -1 and first or nil
 end
 
+-- The columns for text in a window, without those for line numbers and signs.
+function M.text_width(win)
+  local info = vim.fn.getwininfo(win)[1]
+  return info.width - info.textoff
+end
+
 -- The number of text columns in the narrowest and the widest window showing the buffer.
 -- Drawings have to fit the narrowest. Only looks at this tab page if the note is open
 -- in it.
@@ -39,8 +45,7 @@ function M.columns(buf)
     local ours = vim.api.nvim_win_get_tabpage(win) == tab
     if ours and not here then here, narrowest, widest = true, nil, nil end
     if ours or not here then
-      local info = vim.fn.getwininfo(win)[1]
-      local columns = info.width - info.textoff
+      local columns = M.text_width(win)
       narrowest, widest = math.min(narrowest or columns, columns), math.max(widest or columns, columns)
     end
   end
