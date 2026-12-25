@@ -287,7 +287,7 @@ local function groups_of(t)
   end
   -- The window itself.
   local page, quiet = { fg = t.fg, bg = t.bg }, { fg = t.dim, bg = t.bg }
-  for name, colors in pairs({
+  for name, opts in pairs({
     Normal = page, NormalNC = page, NormalFloat = page, SignColumn = quiet, FoldColumn = quiet, LineNr = quiet,
     LineNrAbove = quiet, LineNrBelow = quiet, EndOfBuffer = quiet, WinBar = quiet, WinBarNC = quiet, FloatBorder = quiet,
     FloatFooter = quiet, FloatTitle = { fg = t.link, bg = t.bg, bold = true }, WinSeparator = { fg = t.dim, bg = t.bg },
@@ -296,7 +296,7 @@ local function groups_of(t)
     MatchParen = { bg = t.selection, bold = true }, Search = { fg = against(t.highlight), bg = t.highlight },
     CurSearch = { fg = t.bg, bg = t.caution }, IncSearch = { fg = t.bg, bg = t.caution },
   }) do
-    set(name, vim.deepcopy(colors))
+    set(name, vim.deepcopy(opts))
   end
 
   -- Code. Some colorschemes also set groups for a single language, so override those

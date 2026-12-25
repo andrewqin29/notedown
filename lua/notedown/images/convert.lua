@@ -294,13 +294,13 @@ function kinds.tikz(source, _, most) return page(TIKZ .. M.turned(source.text), 
 -- on the page's color, with the grays in between.
 local mermaid_config
 local function mermaid_colors()
-  local ink, page = highlights.get("NotedownMath").fg or 0xffffff, highlights.page()
+  local ink, paper = highlights.get("NotedownMath").fg or 0xffffff, highlights.page()
   local config = mermaid_config:gsub("#(%x%x)%x%x%x%x", function(gray)
-    return ("#%06x"):format(highlights.blend(ink, page, tonumber(gray, 16) / 255))
+    return ("#%06x"):format(highlights.blend(ink, paper, tonumber(gray, 16) / 255))
   end)
   local font = fonts.get()
   if font then config = config:gsub('("fontFamily": ")[^"]*"', function(start) return start .. font.family .. ', monospace"' end) end
-  return (config:gsub('"darkMode": true', '"darkMode": ' .. tostring(not highlights.is_light(page))))
+  return (config:gsub('"darkMode": true', '"darkMode": ' .. tostring(not highlights.is_light(paper))))
 end
 
 -- Diagrams are drawn this many times larger, then shrunk.

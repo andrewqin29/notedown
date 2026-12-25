@@ -933,6 +933,7 @@ function M.marks(buf, scan, add, pictures)
     elseif kind.chart or kind.math or kind.video or kind.picture then
       -- An image covers the block (images/). Without images, its text shows.
     else
+      local hl = kind.fg
       local title = { { (kind.icon or "") .. " " .. (kind.title or ""), kind.fg } }
       local first = lines[block.first + 1]
       local at = not kind.theorem and block.title ~= "" and #first:gsub("%s+$", "") - #block.title + 1
@@ -946,7 +947,6 @@ function M.marks(buf, scan, add, pictures)
       -- Give every line from the title to the last one the callout's background. A
       -- nested callout draws its background over the outer one's, and its bar after the
       -- outer bar.
-      local hl = kind.fg
       local depth = #block.parents
       for row = block.first, block.followed and block.last or block.last - 1 do
         add(row, 0, false, { line_hl_group = kind.bg, priority = 100 + depth })

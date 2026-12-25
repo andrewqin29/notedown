@@ -101,7 +101,7 @@ local function with_packages(filetype, steps, code, cwd)
 end
 
 -- A hint about a missing package, based on the output, or nil.
-local function missing(filetype, lines, code)
+local function missing_package(filetype, lines, code)
   local text = table.concat(lines, "\n")
   if filetype == "python" then
     local name = text:match("ModuleNotFoundError: No module named '([%w_]+)")
@@ -135,13 +135,13 @@ local function command_for(filetype)
   local own = require("notedown.config").get("run")[filetype]
   local choices = own and { own } or COMMANDS[filetype]
   if not choices then return nil, "can't be run" end
-  local missing
+  local first
   for _, choice in ipairs(choices) do
     local steps = type(choice[1]) == "table" and choice or { choice }
     if vim.fn.executable(steps[1][1]) == 1 then return steps end
-    missing = missing or steps[1][1]
+    first = first or steps[1][1]
   end
-  return nil, missing .. " isn't installed"
+  return nil, first .. " isn't installed"
 end
 
 -- Whether we have a command for the filetype, even if its program isn't installed.
@@ -479,7 +479,7 @@ function M.toggle()
     ticking:close()
     run.stop = nil
     if not vim.api.nvim_buf_is_loaded(buf) then return end
-    run.missing = how and missing(block.kind.code, lines, code) or nil
+    run.missing = how and missing_package(block.kind.code, lines, code) or nil
     put(buf, run, lines, how, pictures)
     require("notedown.render").now(buf)
   end)

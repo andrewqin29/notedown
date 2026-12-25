@@ -221,9 +221,9 @@ function M.marks(buf, scan, add, columns, by_row, editing, near, again)
     local typing = editing and editing >= found.first and editing <= found.last
     if typing then unfinished = found end
     local indent = scan.indent[found.first] or 0
-    local shows = not typing and terminal.supported(again)
+    local with_math = not typing and terminal.supported(again)
     local shown = draw(scan, found, columns - indent, by_row, function(row)
-      return shows and pieces.pictures(buf, row, columns, near, again) or function() end
+      return with_math and pieces.pictures(buf, row, columns, near, again) or function() end
     end)
     -- Not while typing in it, since the row being edited shows as typed, at the left.
     if found.center and not typing then
@@ -256,9 +256,9 @@ function M.marks(buf, scan, add, columns, by_row, editing, near, again)
     for row, starts in pairs(at.kept or {}) do
       add(row, 0, { found.first, found.last }, { end_col = at.ends[row], conceal = "" })
       for i, col in ipairs(starts) do
-        local shows = row + i - 1
+        local shown_row = row + i - 1
         add(row, col, { found.first, found.last }, {
-          virt_text = pieces.on_tint(scan.note[shows], shown[shows]),
+          virt_text = pieces.on_tint(scan.note[shown_row], shown[shown_row]),
           virt_text_win_col = indent,
           hl_mode = "combine",
         })
