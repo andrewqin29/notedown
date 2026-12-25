@@ -360,10 +360,10 @@ function M.preview()
     block = scan.block[vim.api.nvim_win_get_cursor(0)[1] - 1]
     while block and not block.number do block = block.parents and block.parents[#block.parents] end
   end
-  local target = link and link.other
+  local about = link and link.other
     or block and { path = vim.api.nvim_buf_get_name(buf), row = block.first, label = block.label, reference = theorems.reference(block) }
-  if target then require("notedown.preview").open(buf, target) end
-  return target ~= nil
+  if about then require("notedown.preview").open(buf, about) end
+  return about ~= nil
 end
 
 -- Opens the link under the cursor. False if there isn't one.
