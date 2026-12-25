@@ -163,9 +163,8 @@ end
 -- their own.
 local function block_rows(buf, row)
   local scan = require("notedown.blocks").scan(buf)
-  for _, block in ipairs(scan.blocks) do
-    if row >= block.first and row <= block.last then return block.first, block.last end
-  end
+  local block = scan.block[row]
+  if block then return block.first, block.last end
   local lines = scan.lines
   local function joins(r)
     local line = lines[r + 1]

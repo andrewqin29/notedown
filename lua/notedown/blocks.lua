@@ -177,6 +177,7 @@ M.list_pattern = table.concat({
 }, [[\|]])
 
 local MARGIN = 20
+local list_start = vim.regex(M.list_pattern)
 
 -- Sets 'formatlistpat'. Lines in callouts and outputs have a bar that isn't part of the
 -- text, so no general pattern can match them. For each of those lines, we add a pattern
@@ -205,16 +206,16 @@ local function set_list_pattern(buf, scan)
       if block.kind.output then
         add(row, block.at + M.BAR_WIDTH)
       elseif scan.note[row] then
-        local match = vim.fn.matchstrpos(scan.lines[row + 1], M.list_pattern)
-        add(row, scan.indent[row] + (match[2] >= 0 and math.max(0, match[3] - match[2] - (scan.skip[row] or 0)) or 0))
+        local _, width = list_start:match_str(scan.lines[row + 1])
+        add(row, scan.indent[row] + (width and math.max(0, width - (scan.skip[row] or 0)) or 0))
       end
     end
   end
   -- Leave the spaces that autoindent.lua added out of the others.
   for row = 0, #scan.lines - 1 do
     if scan.pad[row] > 0 and not done[row] then
-      local match = vim.fn.matchstrpos(scan.lines[row + 1], M.list_pattern)
-      add(row, match[2] >= 0 and match[3] - match[2] or #scan.lines[row + 1]:match("^ *"))
+      local _, width = list_start:match_str(scan.lines[row + 1])
+      add(row, width or #scan.lines[row + 1]:match("^ *"))
     end
   end
   local patterns = vim.tbl_map(function(group)
@@ -248,7 +249,7 @@ end
 --               pad      the spaces added before what's in it, 0 or M.STEP
 --               left     those, and the ones added before the block itself
 --   open      the blocks that have no <<, outermost first
---   block     the rows of all blocks, including >> and <<
+--   block     the innermost complete block on each row, including >> and <<
 --   verbatim  rows that aren't markdown: >> and << lines, and the contents of code, latex,
 --             tikz, mermaid, image, video and title blocks
 --   code      rows of the contents of those, except for titles
@@ -448,12 +449,11 @@ local function read(raw, was, added, flat)
   for row in pairs(flat) do was[row] = true end
   scan.open = stack
   -- Outer blocks first, so that inner ones replace them.
-  local outer_first = vim.list_slice(scan.blocks)
-  table.sort(outer_first, function(a, b) return #a.parents < #b.parents end)
-  for _, block in ipairs(outer_first) do
+  for i = #scan.blocks, 1, -1 do
+    local block = scan.blocks[i]
     local markdown = block.kind.bg ~= nil or block.kind.box
     for row = block.first, block.last do
-      scan.block[row] = true
+      scan.block[row] = block
       if block.indent > 0 then scan.inset[row] = block end
       local inside = row > block.first and row < block.last
       if not (markdown and inside) then
@@ -657,11 +657,12 @@ end
 
 -- The callouts around the row, outermost first.
 function M.callouts(scan, row)
-  local list = {}
-  for _, block in ipairs(scan.blocks) do
-    if block.kind.bg and row > block.first and row < block.last then list[#list + 1] = block end
+  local block, list = scan.block[row], {}
+  if not block then return list end
+  for _, parent in ipairs(block.parents) do
+    if parent.last then list[#list + 1] = parent end
   end
-  table.sort(list, function(a, b) return #a.parents < #b.parents end)
+  if block.kind.bg and row > block.first and row < block.last then list[#list + 1] = block end
   return list
 end
 
