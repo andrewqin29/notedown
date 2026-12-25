@@ -482,6 +482,8 @@ local function stop_all(buf)
   buffers[buf] = nil
 end
 
+M.detach = stop_all
+
 function M.attach(buf)
   vim.keymap.set("n", "<S-CR>", function()
     if not M.toggle() then require("notedown.links").otherwise("<S-CR>") end

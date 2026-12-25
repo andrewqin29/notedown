@@ -100,6 +100,45 @@ local function attach(buf)
   note(buf)
 end
 
+-- Whether a mapping is one of ours, by where its function is or what it calls.
+local function is_ours(map)
+  local from = map.callback and debug.getinfo(map.callback, "S").source or ""
+  return from:find("/notedown/[%w_/]+%.lua$") ~= nil or from:find("/ftplugin/notedown%.lua$") ~= nil
+    or (map.rhs or ""):find("^<Cmd>lua require%('notedown%.") ~= nil
+end
+
+-- Undoes attach(), when a note's filetype changes. Otherwise footnotes.lua and the others that
+-- change the text would go on doing it in a file that isn't a note.
+local function detach(buf)
+  local reading, live = require("notedown.reading"), require("notedown.live")
+  local _, win = reading.command()
+  if win and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == buf then
+    live.close()
+    reading.leave()
+  end
+  for _, name in ipairs({ "footnotes", "lists", "locked", "autoindent", "indent" }) do
+    pcall(vim.api.nvim_del_augroup_by_name, ("notedown.%s.%d"):format(name, buf))
+  end
+  require("notedown.locked").detach(buf)
+  require("notedown.indent").detach(buf)
+  require("notedown.run").detach(buf)
+  require("notedown.render").detach(buf)
+  for _, mode in ipairs({ "n", "x", "i" }) do
+    for _, map in ipairs(vim.api.nvim_buf_get_keymap(buf, mode)) do
+      if is_ours(map) then pcall(vim.keymap.del, mode, map.lhs, { buffer = buf }) end
+    end
+  end
+  for name, ns in pairs(vim.api.nvim_get_namespaces()) do
+    if name:find("^notedown") then vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1) end
+  end
+  -- Unless the new filetype has started its own.
+  local highlighter = vim.treesitter.highlighter.active[buf]
+  if highlighter and highlighter.tree:lang() == "notedown" then vim.treesitter.stop(buf) end
+  vim.bo[buf].formatlistpat = vim.go.formatlistpat
+  vim.b[buf].snacks_image_attached, vim.b[buf].notedown_opened = nil, nil
+  require("notedown.breadcrumb").update_all()
+end
+
 -- Called once at startup by plugin/notedown.lua. It has to run before any note is
 -- opened, because it's what makes Neovim treat .nd files as notes.
 function M.setup()
@@ -125,6 +164,12 @@ function M.setup()
     group = vim.api.nvim_create_augroup("notedown", { clear = true }),
     pattern = "notedown",
     callback = function(ev) attach(ev.buf) end,
+  })
+  vim.api.nvim_create_autocmd("FileType", {
+    group = "notedown",
+    callback = function(ev)
+      if ev.match ~= "notedown" and require("notedown.render").attached(ev.buf) then detach(ev.buf) end
+    end,
   })
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_loaded(buf) then attach(buf) end

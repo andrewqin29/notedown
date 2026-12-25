@@ -485,6 +485,18 @@ local function detach(buf)
   if vim.api.nvim_buf_is_valid(buf) then vim.api.nvim_clear_autocmds({ group = group, buffer = buf }) end
 end
 
+function M.attached(buf) return buffers[buf] ~= nil end
+
+-- Stops rendering a buffer whose filetype has changed, and gives its windows their own options
+-- again.
+function M.detach(buf)
+  detach(buf)
+  for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+    for name in pairs(WINDOW) do set_option(win, name, defaults[name]) end
+    folds.reset(win)
+  end
+end
+
 -- Starts rendering the buffer, and returns whether it does.
 function M.attach(buf)
   if buffers[buf] then
