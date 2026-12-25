@@ -163,7 +163,7 @@ local function marks(buf, state, columns, editing)
   local cited = require("notedown.links").cited(buf, scan)
   if #cited > 0 then
     require("notedown.citations").marks(scan, add, columns, cited,
-      require("notedown.images.terminal").supported(state.again) and pieces.pictures(buf, #scan.lines - 1, columns, near, state.again) or function() end)
+      require("notedown.images.terminal").supported(state.again) and pieces.pictures(view, #scan.lines - 1, columns) or function() end)
   end
   require("notedown.theorems").marks(buf, scan, add, columns, in_group)
   local table_typed = tables.marks(view)
