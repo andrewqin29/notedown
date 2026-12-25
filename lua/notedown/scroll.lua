@@ -15,7 +15,8 @@
 
 local M = {}
 
-local rows_of = require("notedown.window").rows_of
+local window = require("notedown.window")
+local rows_of = window.rows_of
 
 -- Presses closer together than this (ms) count as holding the key.
 M.HOLD = 70
@@ -45,6 +46,8 @@ local state
 
 local function height(win) return vim.fn.winheight(win) end
 
+local function columns(win) return math.max(1, window.text_width(win)) end
+
 -- The first and last window row the cursor may be on.
 local function bounds(win)
   local rows = height(win)
@@ -57,10 +60,9 @@ local function more_below(win)
   local last = vim.fn.line("$")
   if vim.fn.line("w$") < last then return true end
   local v = vim.fn.winsaveview()
-  local info = vim.fn.getwininfo(win)[1]
   local rows = vim.api.nvim_win_text_height(win, { start_row = v.topline - 1 }).all
   local first = vim.api.nvim_win_text_height(win, { start_row = v.topline - 1, end_row = v.topline - 1 }).fill
-  local skipped = v.skipcol > 0 and math.ceil(v.skipcol / math.max(1, info.width - info.textoff)) or 0
+  local skipped = v.skipcol > 0 and math.ceil(v.skipcol / columns(win)) or 0
   return rows - (v.topline > 1 and first - v.topfill or 0) - skipped > height(win)
 end
 
@@ -86,8 +88,7 @@ end
 local function page(win, down)
   if down and not more_below(win) then return false end
   local v = vim.fn.winsaveview()
-  local info = vim.fn.getwininfo(win)[1]
-  local width = math.max(1, info.width - info.textoff)
+  local width = columns(win)
   -- Where the page is now: `fill` rows of virtual lines are visible above its first
   -- line, or `past` rows of the line itself are already scrolled off.
   local line, above, own = with_rows(win, v.topline, 1)
@@ -139,9 +140,8 @@ end
 -- on Neovim 0.11.
 local function line_end(win)
   local v = vim.fn.winsaveview()
-  local info = vim.fn.getwininfo(win)[1]
   local rows = vim.api.nvim_win_text_height(win, { start_row = v.topline - 1, end_row = v.lnum - 1 }).all
-  return rows - rows_of(win, v.topline) + v.topfill - math.floor(v.skipcol / math.max(1, info.width - info.textoff))
+  return rows - rows_of(win, v.topline) + v.topfill - math.floor(v.skipcol / columns(win))
 end
 
 -- Moves the cursor one row of text, unless that passes `limit`. Returns whether it
@@ -215,7 +215,7 @@ local function put()
   local at = vim.api.nvim_win_get_cursor(state.win)
   state.line, state.col = at[1], at[2]
   if not state.motion then state.view = vim.fn.winsaveview() end
-  require("notedown.window").scrolled(state.win)
+  window.scrolled(state.win)
   require("notedown.render").stepped(state.buf)
 end
 
@@ -265,8 +265,7 @@ end
 -- The number of rows from view a down to view b.
 local function between(win, a, b)
   if a.topline > b.topline then return -between(win, b, a) end
-  local info = vim.fn.getwininfo(win)[1]
-  local width = math.max(1, info.width - info.textoff)
+  local width = columns(win)
   local function into(v) return (rows_of(win, v.topline)) - v.topfill + math.floor(v.skipcol / width) end
   local rows = into(b) - into(a)
   if b.topline > a.topline then

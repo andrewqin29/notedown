@@ -14,6 +14,7 @@
 -- and notes are underlined.
 
 local theorems = require("notedown.theorems")
+local util = require("notedown.util")
 
 local M = {}
 
@@ -144,10 +145,7 @@ local function target(buf, address)
   end
   if address:find("^file://") then return { path = require("notedown.uri").to_fname(address) } end
   address = require("notedown.uri").decode(address)
-  local function full(path)
-    if not path:find("^[/~]") then path = require("notedown.window").folder(buf) .. "/" .. path end
-    return vim.fs.normalize(path)
-  end
+  local function full(path) return util.full_path(path, require("notedown.window").folder(buf)) end
   -- Check the whole address first, since a file name can contain a #.
   if address:sub(1, 1) ~= "#" and vim.uv.fs_stat(full(address)) then return { path = full(address) } end
   local path, heading = address:match("^([^#]*)#?(.*)$")
@@ -241,8 +239,6 @@ local function under_cursor(buf)
   end
 end
 
-local function warn(text) vim.notify("notedown: " .. text, vim.log.levels.WARN) end
-
 local function go_to(row, opened)
   if not opened then vim.cmd("normal! m'") end
   vim.api.nvim_win_set_cursor(0, { row + 1, 0 })
@@ -253,7 +249,7 @@ end
 -- so that Ctrl-o goes to the previous note.
 local function go_to_heading(name, opened)
   local row = find_heading(vim.api.nvim_get_current_buf(), name)
-  if not row then return warn("no heading " .. name) end
+  if not row then return util.warn("no heading " .. name) end
   go_to(row, opened)
 end
 
@@ -267,14 +263,14 @@ end
 
 local function open_file(to)
   local stat = vim.uv.fs_stat(to.path)
-  if not stat and not to.path:find("%.nd$") then return warn("no file " .. vim.fn.fnamemodify(to.path, ":~")) end
+  if not stat and not to.path:find("%.nd$") then return util.warn("no file " .. vim.fn.fnamemodify(to.path, ":~")) end
   if stat and stat.type == "file" and not is_text(to.path) then
     local _, problem = vim.ui.open(to.path)
-    return problem and warn(problem)
+    return problem and util.warn(problem)
   end
   require("notedown.live").to_editor()
   local ok, problem = pcall(vim.cmd.edit, vim.fn.fnameescape(to.path))
-  if not ok then return warn((tostring(problem):gsub("^.-(E%d+:)", "%1"))) end
+  if not ok then return util.warn((tostring(problem):gsub("^.-(E%d+:)", "%1"))) end
   if stat then
     if to.heading then go_to_heading(to.heading, true) end
   else
@@ -299,7 +295,7 @@ function M.follow()
   local to = target(buf, link.address)
   if to.url then
     local _, problem = vim.ui.open(to.url)
-    if problem then warn(problem) end
+    if problem then util.warn(problem) end
   elseif to.path then
     open_file(to)
   elseif to.heading then

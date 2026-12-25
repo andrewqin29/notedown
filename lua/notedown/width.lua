@@ -44,9 +44,8 @@ local function textoff(win) return vim.fn.getwininfo(win)[1].textoff end
 
 -- The width of the window's text, and the most it could be if it filled the screen.
 function M.columns(win)
-  local info = vim.fn.getwininfo(win)[1]
-  local full = #pads() > 0 and vim.o.columns - info.textoff or info.width - info.textoff
-  return info.width - info.textoff, full
+  local width = require("notedown.window").text_width(win)
+  return width, #pads() > 0 and vim.o.columns - textoff(win) or width
 end
 
 local function close_pads()

@@ -12,7 +12,9 @@
 local convert = require("notedown.images.convert")
 local highlights = require("notedown.highlights")
 local pieces = require("notedown.pieces")
+local png = require("notedown.images.png")
 local theorems = require("notedown.theorems")
+local util = require("notedown.util")
 
 local M = {}
 
@@ -571,28 +573,6 @@ function M.recolored(svg, ink, to, gray, flip)
   end))
 end
 
-local function read(path)
-  local file = assert(io.open(path, "rb"))
-  local data = file:read("*a")
-  file:close()
-  return data
-end
-
-local function write(path, data)
-  local file = assert(io.open(path, "wb"))
-  file:write(data)
-  file:close()
-end
-
-local function png_size(path)
-  local data = read(path)
-  local function number(at)
-    local a, b, c, d = data:byte(at, at + 3)
-    return ((a * 256 + b) * 256 + c) * 256 + d
-  end
-  return number(17), number(21)
-end
-
 -- Makes the image for a source, in a coroutine. Returns { svg, width, height } in
 -- points, { path, width, height } in CSS pixels, or { problem }.
 local function make(source, base, gray, flip, in_theme)
@@ -604,7 +584,7 @@ local function make(source, base, gray, flip, in_theme)
       local ok = run(command)
       if not ok then return { problem = "" } end
     end
-    local width, height = png_size(path)
+    local width, height = png.size(path)
     return { path = path, width = width / scale, height = height / scale }
   end
   if source.kind == "video" then
@@ -644,7 +624,7 @@ local function make(source, base, gray, flip, in_theme)
   end
   local ok, _, errors, why = run({ "pdftocairo", "-svg", original, base .. ".svg" })
   if not ok then return { problem = why or errors } end
-  local svg = read(base .. ".svg")
+  local svg = assert(util.read_file(base .. ".svg"))
   local width, height = svg:match('width="([%d.]+)[pt]*" height="([%d.]+)')
   width, height = tonumber(width), tonumber(height)
   if source.kind ~= "inline" then
@@ -712,14 +692,14 @@ function M.save(buf, path, print, done)
         if not variants[name] then
           files = files + 1
           variants[name] = { path = ("%s/v%d.svg"):format(dir, files), width = asset.width, height = asset.height }
-          write(variants[name].path, source.kind == "tikz" and M.recolored(asset.svg, to, to, gray, false)
+          util.write_file(variants[name].path, source.kind == "tikz" and M.recolored(asset.svg, to, to, gray, false)
             or M.recolored(asset.svg, ink, to, gray, flip))
         end
         return variants[name]
       end)
     end)
     if not ok then return finish(tostring(text)) end
-    write(dir .. "/note.html", text)
+    util.write_file(dir .. "/note.html", text)
     coroutine.wrap(function()
       -- Use a separate profile, since the user's may be open.
       local printed, _, errors, why = convert.run({ M.browser(), "--headless", "--disable-gpu", "--no-first-run",

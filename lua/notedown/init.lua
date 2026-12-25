@@ -9,15 +9,19 @@
 --   footnotes    [^label], numbered and collected at the end of the note
 --   diagnostics  mistakes in the note, such as references to nothing
 --   links        Enter opens the link under the cursor
---   images       formulas, diagrams, pictures, videos and large headings
+--   images/      formulas, diagrams, pictures, videos and large headings (images/init.lua)
 --   typography   dashes, curly quotes, fractions, © ® ™
 --
 -- How it's drawn:
 --
 --   render       puts everything in the buffer, and shows the cursor's line as typed
 --   queries      the language notes are parsed as: markdown with changes
---   justify      justified paragraphs
+--   inline       finds *emphasis*, `code` and links inside lines
+--   headings     lists the headings
+--   pieces       how a piece of text shows, for tables and paragraphs
 --   paragraphs   paragraphs with math
+--   justify      justified paragraphs
+--   hidden       lines that are replaced by something shorter
 --   highlights   every color, from the colorscheme or a theme
 --   themes       :theme, colors for notes only
 --   width        :setwidth, a fixed width for notes
@@ -30,7 +34,10 @@
 --   indent       indents code in >> blocks while it's typed
 --   config       :config, all settings
 --   autoindent   :autoindent, indents what's in >> blocks, also on each save
+--   format       makes gq safe
+--   paste        :paste, adds the picture on the clipboard
 --   run          Shift-Enter runs a code block
+--   plots        shows the pictures that code makes under its output
 --   locked       protects the output of code from edits
 --   folds        Enter folds proofs, examples and outputs
 --   reading      :read, reading mode, and :raw, which shows the note as typed
@@ -39,7 +46,27 @@
 --   commands     :Notedown, and the short commands in notes
 --   toc          :toc, a table of contents
 --   export       :export, saves the note as a PDF
+--   export_box   the popup that asks where to save it
 --   help         :help or F1
+--   health       :checkhealth notedown
+--
+-- Shared by the others:
+--
+--   window       the windows that show a note, and how wide its text can be
+--   popup        opens and closes popups
+--   browser      finds a browser, for PDFs and mermaid diagrams
+--   memo         remembers a function's results
+--   util         small helpers
+--   uri          file:// addresses in all versions of Neovim
+--
+-- Words that the code uses:
+--
+--   scan         what blocks.lua found in a note: its lines and >> blocks (M.scan there)
+--   mark         one thing that's drawn, as an extmark (render.lua)
+--   item         something that shows as an image, and where it is (images/find.lua). In
+--                lists.lua, an item of a list.
+--   source       what an image is made from (images/convert.lua)
+--   piece        a part of a line with its colors and width (pieces.lua)
 
 local M = {}
 

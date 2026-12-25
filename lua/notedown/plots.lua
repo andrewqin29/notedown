@@ -15,6 +15,8 @@
 -- files are in the setting image_folder, named after the note and what's in them. Those that
 -- the saved note doesn't have are deleted when it closes, and not before, so that undo works.
 
+local util = require("notedown.util")
+
 local M = {}
 
 local TYPES = { png = true, jpg = true, jpeg = true, webp = true, gif = true, svg = true }
@@ -92,7 +94,7 @@ local files = {}
 
 local function remember(buf, note, path)
   files[buf] = files[buf] or {}
-  files[buf][require("notedown.paste").at(vim.fs.dirname(note), path)] = { note = note, path = path }
+  files[buf][util.full_path(path, vim.fs.dirname(note))] = { note = note, path = path }
 end
 
 -- Saves pictures and returns the lines for them, each indented by `space`. `before` are the
@@ -108,7 +110,7 @@ function M.lines(buf, scan, pictures, before, space)
   local images = require("notedown.config").get("image_folder"):gsub("(.)/+$", "%1")
   for i, picture in ipairs(pictures) do
     local path = ("%s/%s-plot-%s.%s"):format(images, vim.fn.fnamemodify(note, ":t:r"), vim.fn.sha256(picture[1]):sub(1, 8), picture[2])
-    local full = require("notedown.paste").at(vim.fs.dirname(note), path)
+    local full = util.full_path(path, vim.fs.dirname(note))
     local ok, why = pcall(function()
       if vim.uv.fs_stat(full) then return end
       vim.fn.mkdir(vim.fs.dirname(full), "p")
@@ -130,9 +132,7 @@ end
 -- Deletes the files that the saved note doesn't have, when it closes.
 function M.forget(buf)
   for full, file in pairs(files[buf] or {}) do
-    local note = io.open(file.note, "rb")
-    local text = note and note:read("*a")
-    if note then note:close() end
+    local text = util.read_file(file.note)
     if text and not text:find(file.path, 1, true) then vim.uv.fs_unlink(full) end
   end
   files[buf] = nil

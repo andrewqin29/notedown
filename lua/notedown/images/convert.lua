@@ -18,8 +18,10 @@
 local cache = require("notedown.images.cache")
 local fonts = require("notedown.images.font")
 local highlights = require("notedown.highlights")
+local png = require("notedown.images.png")
 local problems = require("notedown.images.problems")
 local terminal = require("notedown.images.terminal")
+local util = require("notedown.util")
 
 local M = {}
 
@@ -89,12 +91,6 @@ end
 
 local function magick(...)
   return (run(vim.iter({ "magick", ... }):flatten():totable()))
-end
-
-local function write(path, content)
-  local file = assert(io.open(path, "wb"))
-  file:write(content)
-  file:close()
 end
 
 -- Kinds of image ---------------------------------------------------------
@@ -193,7 +189,7 @@ local function typeset(packages, text, source, color)
       return nil, wrong[pdf]
     end
     local command = { "pdflatex", "-interaction=nonstopmode", "-no-shell-escape", base .. ".tex" }
-    write(base .. ".tex", document(""))
+    util.write_file(base .. ".tex", document(""))
     local ok = run(command, cache.DIR)
     -- Anything wider than the page would be cut off, so typeset it again on a wider
     -- page.
@@ -208,7 +204,7 @@ local function typeset(packages, text, source, color)
       over = math.max(over, tonumber(line:match("^Overfull \\hbox %(([%d.]+)pt too wide%)")) or 0)
     end
     if over > 1 then
-      write(base .. ".tex", document(("=%dpt"):format(PAGE + math.min(over, MOST_OVER) + 10)))
+      util.write_file(base .. ".tex", document(("=%dpt"):format(PAGE + math.min(over, MOST_OVER) + 10)))
       ok = run(command, cache.DIR)
     end
     if not ok or vim.fn.getfsize(base .. ".pdf") <= 0 then return nil, "there's nothing in it to show" end
@@ -241,18 +237,6 @@ M.LINE, M.DEPTH = LINE, DEPTH
 -- Typesets inline math in a line of that height.
 local function in_line(tex, color) return typeset("", "\\hbox{" .. STRUT .. "$" .. tex .. "$}", tex, color) end
 
--- A PNG's width and height in pixels.
-local function png_size(path)
-  local file = assert(io.open(path, "rb"))
-  local data = file:read(24)
-  file:close()
-  local function number(at)
-    local a, b, c, d = data:byte(at, at + 3)
-    return ((a * 256 + b) * 256 + c) * 256 + d
-  end
-  return number(17), number(21)
-end
-
 -- Tall math is drawn this many times larger, then shrunk.
 local LARGER = 8
 
@@ -271,7 +255,7 @@ local function line_math(tex, height, width, color)
     local cells = ("%%[fx:ceil(w/%d)*%d]x"):format(width, width)
     local ok = magick("-density", ("%.2f"):format(density), "-background", "none", pdf .. "[0]",
       "-gravity", "center", "-extent", cells .. ("%%[fx:max(h,%d)]"):format(height), out)
-    if not ok or select(2, png_size(out)) <= height then return ok end
+    if not ok or select(2, png.size(out)) <= height then return ok end
     -- It's too tall for the row. Shrinking this image would blur it, so start from a
     -- much larger one. Trim it first, since only the space around it may be too tall.
     -- Then strengthen the thin lines and remove the faint halo that leaves.
@@ -317,10 +301,10 @@ local function diagram(source)
     if vim.uv.fs_stat(drawn) then
       cache.used(drawn)
     else
-      write(base .. ".mmd", source.text)
-      write(base .. ".json", config)
+      util.write_file(base .. ".mmd", source.text)
+      util.write_file(base .. ".json", config)
       -- Without a path, mermaid-cli looks for a browser that puppeteer has downloaded.
-      write(base .. ".browser.json", vim.json.encode({ executablePath = require("notedown.browser").find(), args = { "--headless=new" } }))
+      util.write_file(base .. ".browser.json", vim.json.encode({ executablePath = require("notedown.browser").find(), args = { "--headless=new" } }))
       local ok, printed, errors = run({ "mmdc", "-i", base .. ".mmd", "-o", base .. ".drawn.png", "-b", "transparent",
         "-s", tostring(DIAGRAM), "-p", base .. ".browser.json", "-c", base .. ".json" })
       ok = ok and vim.uv.fs_rename(base .. ".drawn.png", drawn)
@@ -336,7 +320,7 @@ function kinds.mermaid(source, _, most)
     local drawn, problem = draw(base)
     if not drawn then return false, problem end
     -- Show it a third larger, so that its text is about as large as the note's.
-    local cell, width, height = terminal.cell(), png_size(drawn)
+    local cell, width, height = terminal.cell(), png.size(drawn)
     local scale = cell.scale / DIAGRAM * 4 / 3
     if most then scale = math.min(scale, most[1] * cell.width / width, most[2] * cell.height / height) end
     return on_cells({ drawn, "-resize", ("%dx%d!"):format(math.max(1, math.floor(width * scale)), math.max(1, math.floor(height * scale))) },
@@ -487,7 +471,7 @@ local function with_math(text, spans, style, glyph, room, color, base, files, ea
     files[#files + 1] = file
     local _, make = line_math(span[3], height, nil, color)
     if not make(file .. ".part.png", file) then return nil end
-    words[#words + 1] = { file = file .. ".part.png", width = (png_size(file .. ".part.png")) }
+    words[#words + 1] = { file = file .. ".part.png", width = (png.size(file .. ".part.png")) }
     at = span[2] + 1
   end
   add_text(at, #text)
@@ -734,7 +718,7 @@ function kinds.picture(source)
       input = base .. ".data"
       local ok, decoded = pcall(vim.base64.decode, data)
       if not ok then return false, UNREADABLE end
-      write(input, decoded)
+      util.write_file(input, decoded)
     elseif not vim.uv.fs_stat(path) then
       return false, problems.no_file(path)
     end
@@ -781,13 +765,6 @@ function M.run(command)
   return ok, output, errors, stopped[coroutine.running()]
 end
 
-local function is_png(path)
-  local file = io.open(path, "rb")
-  local start = file and file:read(8)
-  if file then file:close() end
-  return start == "\137PNG\r\n\26\n"
-end
-
 -- Deletes the temporary files of an image.
 function M.clean(base)
   for _, ext in ipairs({ ".tex", ".pdf", ".aux", ".log", ".mmd", ".json", ".browser.json", ".data", ".drawn.png", ".part.png" }) do vim.uv.fs_unlink(base .. ext) end
@@ -800,7 +777,7 @@ end
 function M.png(source, columns, most)
   local depends, make, what = kinds[source.kind](source, columns, most)
   what = what and source.kind .. "\n" .. what
-  if source.kind == "picture" and is_png(source.path) then return source.path, depends end
+  if source.kind == "picture" and png.is_png(source.path) then return source.path, depends end
 
   local base = cache.DIR .. "/" .. source.kind .. "-" .. vim.fn.sha256(depends):sub(1, 24)
   local path = base .. ".png"
@@ -813,7 +790,7 @@ function M.png(source, columns, most)
       local work = base .. "-" .. vim.fn.getpid()
       local out = work .. ".part.png"
       local ok, problem = make(out, work)
-      ok = ok and is_png(out) and vim.uv.fs_rename(out, path)
+      ok = ok and png.is_png(out) and vim.uv.fs_rename(out, path)
       M.clean(work)
       if ok then cache.clean_soon() end
       done(ok == true, stopped[coroutine.running()] or problem)

@@ -92,11 +92,10 @@ function M.command(args)
     return vim.notify("It's :autoindent, :autoindent on or :autoindent off", vim.log.levels.WARN)
   end
   require("notedown.live").to_editor()
+  local warn = require("notedown.util").warn
   local buf = vim.api.nvim_get_current_buf()
-  if vim.bo[buf].filetype ~= "notedown" then return vim.notify("notedown: :autoindent works in notes", vim.log.levels.WARN) end
-  if not vim.bo[buf].modifiable then
-    return vim.notify("notedown: the note can't be edited in reading mode", vim.log.levels.WARN)
-  end
+  if vim.bo[buf].filetype ~= "notedown" then return warn(":autoindent works in notes") end
+  if not vim.bo[buf].modifiable then return warn("the note can't be edited in reading mode") end
   M.format(buf)
 end
 

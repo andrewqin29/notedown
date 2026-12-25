@@ -372,7 +372,7 @@ local function put(buf, run, lines, how, pictures)
   local old = plots.blocks(scan, before and before.last or block.last)
   if #old > 0 then last = old[#old].last + 1 end
   local shown, problem = plots.lines(buf, scan, pictures, old, space)
-  if problem then vim.notify("notedown: " .. problem, vim.log.levels.WARN) end
+  if problem then require("notedown.util").warn(problem) end
   vim.list_extend(text, shown)
   if not vim.deep_equal(vim.list_slice(scan.raw, first + 1, last), text) then
     local modifiable = vim.bo[buf].modifiable
@@ -444,7 +444,7 @@ function M.toggle()
     return true
   end
   if not vim.bo[buf].modifiable then
-    vim.notify("notedown: the note is read-only, so code can't be run in it", vim.log.levels.WARN)
+    require("notedown.util").warn("the note is read-only, so code can't be run in it")
     return true
   end
 

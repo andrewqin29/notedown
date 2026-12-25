@@ -36,7 +36,7 @@ end
 
 function M.expr()
   -- While typing with 'textwidth' set, let Neovim wrap.
-  if vim.fn.mode():find("^[iR]") then return 1 end
+  if require("notedown.util").is_typing() then return 1 end
   local buf, first, count = vim.api.nvim_get_current_buf(), vim.v.lnum - 1, vim.v.count
   local parts = M.parts(buf, first, first + count - 1)
   local below = vim.api.nvim_buf_line_count(buf) - first - count
