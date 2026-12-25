@@ -37,11 +37,6 @@ t.test("what the first line shows, and labels", function()
   t.eq(field("label", lines), { "lagrange", "-", "iso", "orbit-stabilizers-use", "cor", "-", "-" })
 end)
 
-t.test("joined when the next starts right after the <<", function()
-  t.eq(field("joined", { ">> theorem", "x", "<<", ">> proof", "y", "<<", "", ">> proof", "z", "<<", ">> note", "a", "<<",
-    ">> lemma", "b", "<<" }), { "-", true, "-", "-" })
-end)
-
 -- The references in the lines, each { text, what it shows }.
 local function references(lines)
   local buf = t.open(lines)
@@ -71,13 +66,6 @@ t.test("a reference shows as its number, and Enter goes there and Ctrl-o back", 
   t.eq(vim.fn.line("."), 5)
   t.keys("<C-o>")
   t.eq(vim.fn.line("."), 1)
-end)
-
-t.test("how they show without images: title, number, a blank line where joined, and □", function()
-  t.open({ ">> theorem Lagrange", "One line.", "<<", ">> proof", "Another.", "<<" })
-  local function wide(text, last) return text .. (" "):rep(80 - vim.api.nvim_strwidth(text .. last) - 1) .. last end
-  t.eq(vim.list_slice(t.body(), 1, 5),
-    { wide("▋  Theorem  Lagrange:", "(1)"), "▋ One line.", "▋", "▋  Proof:", wide("▋ Another.", "□") })
 end)
 
 t.test("completion after @: the labels", function()

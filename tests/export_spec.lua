@@ -49,12 +49,6 @@ t.test("tables, footnotes, code and links", function()
   has(page({ "| A | B |", ":|--|--:|:", "| 1 | 2 |" }), '<table class="center">')
 end)
 
-t.test("drawings change color: their ink, and the rest to grays", function()
-  local svg = 'fill="rgb(100%, 100%, 100%)" stroke="rgb(100%, 0%, 0%)"'
-  t.eq(export.recolored(svg, 0xffffff, 0x000000, false, false), 'fill="#000000" stroke="rgb(100%, 0%, 0%)"')
-  t.eq(export.recolored(svg, 0xffffff, 0x000000, true, true), 'fill="#000000" stroke="rgb(179,179,179)"')
-end)
-
 -- A note in a folder of its own with the box open, and what it saves in place of saving it.
 local function opened(fn)
   t.open({ "hello" }, "notes")

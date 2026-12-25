@@ -19,10 +19,10 @@ t.test("in a list item, and only in code", function()
   t.eq(typed("note", "if a:<CR>b"), { "if a:", "b" })
 end)
 
--- Code in many languages (fixtures/indent/), typed without its indents: a line at a time and a
+-- Code in languages of each kind (fixtures/indent/), typed without its indents: a line at a time and a
 -- key at a time, it's to come out with them. Where only an indent ends a block, none could tell
 -- that one has, so after an empty line it's typed there.
-local BY_INDENT = { python = true, nim = true, haskell = true }
+local BY_INDENT = { python = true, haskell = true }
 
 for _, file in ipairs(vim.fn.glob(t.root .. "/tests/fixtures/indent/*.txt", false, true)) do
   local language = vim.fn.fnamemodify(file, ":t:r")

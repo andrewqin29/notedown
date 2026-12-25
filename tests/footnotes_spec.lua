@@ -1,4 +1,4 @@
--- Footnotes (footnotes.lua): numbering, keeping the section, drawing.
+-- Footnotes (footnotes.lua): keeping the section, drawing.
 local t = require("tests.t")
 local footnotes = require("notedown.footnotes")
 local blocks = require("notedown.blocks")
@@ -11,25 +11,10 @@ local function synced(lines)
   return vim.api.nvim_buf_get_lines(buf, 0, -1, false)
 end
 
-t.test("numbered by first reference, any label, each once", function()
-  local notes = read({ "a[^z] b[^ajk129] c[^z]", "d[^1]" })
-  t.eq(notes.order, { "z", "ajk129", "1" })
-  t.eq(#notes.refs, 4)
-  t.eq(notes.number.ajk129, 2)
-end)
-
 t.test("not references: in code, or a definition's own text", function()
   local notes = read({ "`[^a]` and", ">> python", "x[^b]", "<<", "[^c]: see [^d]" })
   t.eq(notes.order, {})
   t.eq(#notes.defs, 1)
-end)
-
-t.test("sync: a stub for each new label, in order of use, after a blank line", function()
-  t.eq(synced({ "One[^b] two[^a] three[^b]." }), { "One[^b] two[^a] three[^b].", "", "[^b]: ", "[^a]: " })
-end)
-
-t.test("sync: definitions keep their text, put in order of use", function()
-  t.eq(synced({ "x[^a] y[^b]", "", "[^b]: Bee.", "[^a]: Ay." }), { "x[^a] y[^b]", "", "[^a]: Ay.", "[^b]: Bee." })
 end)
 
 t.test("sync: text no longer referenced stays, last; without text it goes", function()

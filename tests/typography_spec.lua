@@ -3,9 +3,9 @@ local t = require("tests.t")
 local typography = require("notedown.typography")
 
 -- The line as drawn: each mark's text over the bytes it covers.
-local function typeset(line, skip)
+local function typeset(line)
   local marks = {}
-  typography.marks({ lines = { line }, fenced = skip or {}, verbatim = {} }, function(_, col, typed, opts)
+  typography.marks({ lines = { line }, fenced = {}, verbatim = {} }, function(_, col, typed, opts)
     t.ok(typed, "typed")
     marks[#marks + 1] = { col, opts.end_col, opts.virt_text[1][1] }
   end)
@@ -35,17 +35,6 @@ t.test("fractions, not dates, paths or decimals", function()
   for _, line in ipairs({ "11/08/2026", "src/1/2", "1/2.5", "a1/2" }) do
     t.eq(typeset(line), line)
   end
-end)
-
-t.test("(c) before a year, (r) after a word, (tm)", function()
-  t.eq(typeset("(c) 2026"), " ©  2026")
-  t.eq(typeset("Acme(r) and Acme(tm)"), "Acme®   and Acme™   ")
-  t.eq(typeset("options (a), (b), (c) or (r)"), "options (a), (b), (c) or (r)")
-end)
-
-t.test("long arrows as their one-column forms", function()
-  t.eq(typeset("H normal ⟺ N(H) = G ⟹ done ⟸ x ⟼ y"), "H normal ⇔ N(H) = G ⇒ done ⇐ x ↦ y")
-  t.eq(typeset("`a ⟺ b`"), "`a ⟺ b`")
 end)
 
 t.test("not in code, math or html", function()

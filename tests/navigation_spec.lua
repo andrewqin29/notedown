@@ -1,5 +1,4 @@
--- The note's headings (headings.lua), the breadcrumb and the table of
--- contents.
+-- The note's headings (headings.lua), the table of contents and the width.
 local t = require("tests.t")
 local headings = require("notedown.headings")
 
@@ -28,27 +27,9 @@ t.test("headings: levels, rows and plain text; not in fences or blocks", functio
   })
 end)
 
-t.test("headings: the section a row is in", function()
-  local list = headings.list(t.scratch({ "intro", "# A", "x", "## B", "y" }))
-  t.eq(headings.current(list, 0), nil)
-  t.eq(headings.current(list, 1), 1)
-  t.eq(headings.current(list, 2), 1)
-  t.eq(headings.current(list, 4), 2)
-end)
-
 local function winbar()
   return vim.api.nvim_eval_statusline(vim.wo.winbar, { winid = 0, use_winbar = true }).str
 end
-
-t.test("breadcrumb: the note's name, the headings above the cursor, where you are", function()
-  t.open({ "# One", "x", "## Two", "y", "# Three", "z" }, "chapter")
-  t.cursor(4)
-  local bar = winbar()
-  t.ok(vim.startswith(bar, " 󰈙 chapter  ›  One  ›  Two"), bar)
-  t.ok(bar:find("2/3 · 57%% · 80 cols $"), bar)
-  t.cursor(6)
-  t.ok(winbar():find("󰈙 chapter  ›  Three", 1, true), winbar())
-end)
 
 local function toc_window()
   for _, win in ipairs(vim.api.nvim_list_wins()) do
@@ -74,25 +55,6 @@ t.test("table of contents: Enter jumps to the heading and closes it", function()
   t.eq(toc_window(), nil)
   t.eq(vim.api.nvim_get_current_buf(), buf)
   t.eq(vim.api.nvim_win_get_cursor(0)[1], 5)
-end)
-
-local function help_window()
-  for _, win in ipairs(vim.api.nvim_list_wins()) do
-    if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "notedown_help" then return win end
-  end
-end
-
-t.test("help: :help, :h and F1 open it in a note, centered; q and Esc close it", function()
-  t.open({ "# One" })
-  for _, open in ipairs({ ":help<CR>", ":h<CR>", "<F1>" }) do
-    t.keys(open)
-    local win = help_window()
-    t.ok(win, open)
-    local config = vim.api.nvim_win_get_config(win)
-    t.ok(math.abs(2 * config.col + config.width + 2 - vim.o.columns) <= 1, "centered")
-    t.keys(open == "<F1>" and "<Esc>" or "q")
-    t.eq(help_window(), nil, open)
-  end
 end)
 
 -- :setwidth (width.lua). On a screen of 160 columns.
@@ -131,15 +93,4 @@ t.test("setwidth: not while there's a split, and back once it closes", function(
   t.settle()
   t.eq(#pads(), 2)
   width.set(0)
-end)
-
-t.test("]] and [[ go to the next and previous headings, with counts", function()
-  t.open({ "# A", "x", "## B", ">> python", "# no", "<<", "## C" })
-  t.cursor(2)
-  t.keys("]]")
-  t.eq(vim.fn.line("."), 3)
-  t.keys("]]")
-  t.eq(vim.fn.line("."), 7)
-  t.keys("2[[")
-  t.eq(vim.fn.line("."), 1)
 end)

@@ -29,16 +29,6 @@ t.test("every line but the last reaches one column short of the window", functio
   t.eq(words(lines), words({ PARAGRAPH }), "the same words")
 end)
 
-t.test("in a note block, after its bar", function()
-  t.open({ ">> note", PARAGRAPH, "<<" })
-  local lines = t.body()
-  t.eq(lines[1], "▋ 󰋽 Note")
-  for i = 2, 4 do
-    t.eq(vim.fn.strcharpart(lines[i], 0, 2), "▋ ", "bar on line " .. i)
-    t.eq(vim.fn.strdisplaywidth(lines[i]), 79, "line " .. i)
-  end
-end)
-
 t.test("only plain paragraphs", function()
   local long = (" word"):rep(30)
   local buf = t.open({

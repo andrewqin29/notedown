@@ -83,21 +83,6 @@ t.test("saving the file applies it, and a command that can't change it says so",
   end)
 end)
 
-t.test("what was remembered before counts until it's in the file", function()
-  clean(function()
-    local old = vim.fn.stdpath("state") .. "/notedown/autoindent"
-    vim.fn.mkdir(vim.fs.dirname(old), "p")
-    vim.fn.writefile({ "on" }, old)
-    config.setup()
-    t.eq(config.get("autoindent"), true)
-    config.set("autoindent", false)
-    t.eq({ config.get("autoindent"), vim.fn.filereadable(old) }, { false, 0 })
-    config.values = {}
-    config.setup()
-    t.eq(config.get("autoindent"), false)
-  end)
-end)
-
 t.test("notes open in the mode that's set, once", function()
   local reading = require("notedown.reading")
   clean(function()

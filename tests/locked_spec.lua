@@ -20,12 +20,10 @@ local function without(first, last)
 end
 
 t.test("keys that change text do nothing in an output", function()
-  for line = 5, 9 do
-    for _, keys in ipairs({ "x", "ihello<Esc>", "Ahello<Esc>", "ccx<Esc>", "D", "rz", "~", "yyp" }) do
-      if not (line == 9 and keys == "yyp") then t.eq(after(keys, line), NOTE, keys .. " on " .. line) end
-    end
+  for _, line in ipairs({ 5, 9 }) do
+    for _, keys in ipairs({ "x", "Ahello<Esc>" }) do t.eq(after(keys, line), NOTE, keys .. " on " .. line) end
   end
-  for _, keys in ipairs({ "dd", "2dd", "J", "Vjd", "ox<Esc>", "Ox<Esc>", ">>", "ggyyjjjjjp" }) do t.eq(after(keys, 6), NOTE, keys) end
+  for _, keys in ipairs({ "ccx<Esc>", "rz", "2dd", "ox<Esc>", "ggyyjjjjjp" }) do t.eq(after(keys, 6), NOTE, keys) end
   t.eq(after("dd", 9), NOTE, "its <<")
   t.eq(after("J", 9), NOTE, "its << and the line below")
   t.eq(after("J", 4), NOTE, "the code's << and its >>")

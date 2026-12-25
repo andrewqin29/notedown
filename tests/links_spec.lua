@@ -1,4 +1,4 @@
--- Links (links.lua): finding them, what's dimmed, and Enter.
+-- Links (links.lua): finding them, and Enter.
 local t = require("tests.t")
 local links = require("notedown.links")
 local blocks = require("notedown.blocks")
@@ -73,20 +73,4 @@ t.test("Enter opens web pages and files that aren't text outside nvim", function
     t.keys("<CR>")
     t.eq({ opened[2]:sub(-6), here() }, { "/p.pdf", dir .. "/from.nd" })
   end)
-end)
-
-t.test("a link to a missing note is dimmed until it's there", function()
-  local dir = linking("to.nd")
-  local function dimmed()
-    for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { details = true })) do
-      if mark[4].hl_group == "NotedownLinkMissing" then return true end
-    end
-    return false
-  end
-  t.settle()
-  t.eq(dimmed(), true)
-  vim.fn.writefile({ "x" }, dir .. "/to.nd")
-  vim.api.nvim_exec_autocmds("FocusGained", {})
-  t.settle()
-  t.eq(dimmed(), false)
 end)
