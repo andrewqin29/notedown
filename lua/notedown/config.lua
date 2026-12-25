@@ -84,6 +84,7 @@ M.SETTINGS = {
   { title = "Writing",
     { "autoindent", false, yes_or_no, "indent what's in blocks on each save. :autoindent on changes this too" },
     { "diagnostics", true, yes_or_no, "underline mistakes, such as references to theorems that aren't there. ]d goes to the next" },
+    { "bibliography", "references.bib", text, "the BibTeX file for citations such as @knuth, in the note's folder or above it" },
     { "live_side", "left", one_of("left", "right"), 'the side of the live preview: "left" or "right"' },
   },
   { title = "Pictures",
@@ -199,6 +200,7 @@ local APPLY = {
   title_size = images,
   image_width = images,
   diagnostics = function() require("notedown.diagnostics").update_all() end,
+  bibliography = redraw,
   live_side = function() require("notedown.live").place() end,
   run = redraw,
 }

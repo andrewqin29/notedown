@@ -457,8 +457,11 @@ function Page:read()
   for _, link in ipairs(links.list(buf, scan)) do
     -- Skip links to the user's files, which aren't there where the PDF is read.
     local url, row = links.place(buf, link)
-    if link.row == link.end_row and (url or row) then around(link.row, link.col, link.row, link.end_col, url or "#r" .. row) end
+    if link.source then
+      around(link.row, link.col, link.row, link.end_col, "#c" .. link.number)
+    elseif link.row == link.end_row and (url or row) then around(link.row, link.col, link.row, link.end_col, url or "#r" .. row) end
   end
+  self.cited = links.cited(buf, scan)
   local notes = footnotes.read(scan)
   for _, def in ipairs(notes.defs) do
     self.definitions[def.row] = { text = def.text, last = def.last, number = not def.extra and notes.number[def.label] or nil }
@@ -531,7 +534,21 @@ table { border-collapse: collapse; margin: 0.9em 0; } table.center { margin-left
 th, td { border: 0.75pt solid BORDER; padding: 0.25em 0.7em; vertical-align: top; }
 .rule { width: 8em; border-top: 0.75pt solid DIM; margin: 2em 0 0.7em; break-after: avoid; }
 .footnote { font-size: 0.9rem; margin: 0.25em 0; padding-left: 2em; } .footnote .mark { display: inline-block; width: 2em; margin-left: -2em; }
+.source { padding-left: 3em; } .source .mark { width: 3em; margin-left: -3em; }
 ]]
+
+-- The list of sources at the end (citations.lua).
+function Page:sources()
+  local out = { #self.cited > 0 and not self.ruled and '<div class="rule"></div>' or "" }
+  for n, source in ipairs(self.cited) do
+    local shown = require("notedown.citations").describe(source)
+    local text = self:words(shown.text, { color = "NotedownFootnote" })
+    if shown.url then text = ('<a href="%s">%s</a>'):format(escape(shown.url), text) end
+    out[#out + 1] = ('<div class="footnote source" id="c%d" style="%s"><span class="mark">[%d]</span>%s</div>'):format(n,
+      css({ "NotedownFootnote" }), n, text)
+  end
+  return table.concat(out, "\n")
+end
 
 -- Reads the note for M.html, which doesn't need the buffer anymore.
 function M.read(buf, gray)
@@ -547,6 +564,7 @@ end
 function M.html(page, asset)
   page.asset, page.ruled = asset, nil
   local body = page:flow(0, #page.scan.lines - 1, {})
+  body = body .. page:sources()
   local function color(name, what) return hex(highlights.get(name)[what or "fg"]) end
   local sizes = require("notedown.config").get("heading_sizes")
   local bg, font = highlights.page(), require("notedown.images.font").get()
