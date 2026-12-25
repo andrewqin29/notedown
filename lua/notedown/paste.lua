@@ -2,6 +2,8 @@
 -- below the cursor's line. It goes in the setting image_folder, images/ next to the note, named after the
 -- note and numbered, or as typed: `:paste cosets` makes images/cosets.png.
 
+local util = require("notedown.util")
+
 local M = {}
 
 local WAIT = 5000 -- ms
@@ -45,10 +47,6 @@ function M.clipboard()
   return nil, "there's no picture on the clipboard"
 end
 
--- Where a path in the note is.
-local function at(folder, path) return path:find("^[/~]") and vim.fs.normalize(path) or folder .. "/" .. path end
-M.at = at
-
 -- The first path of the form images/note-1.png that isn't taken.
 local function numbered(folder, images, note, extension)
   local n = 0
@@ -56,7 +54,7 @@ local function numbered(folder, images, note, extension)
   repeat
     n = n + 1
     path = ("%s/%s-%d.%s"):format(images, note, n, extension)
-  until not vim.uv.fs_stat(at(folder, path))
+  until not vim.uv.fs_stat(util.full_path(path, folder))
   return path
 end
 
@@ -87,28 +85,27 @@ end
 
 function M.paste(name)
   local buf = vim.api.nvim_get_current_buf()
-  local function problem(why) vim.notify("notedown: " .. why, vim.log.levels.WARN) end
-  if vim.bo[buf].filetype ~= "notedown" then return problem(":paste works in notes") end
-  if not vim.bo[buf].modifiable then return problem("the note can't be edited in reading mode") end
+  if vim.bo[buf].filetype ~= "notedown" then return util.warn(":paste works in notes") end
+  if not vim.bo[buf].modifiable then return util.warn("the note can't be edited in reading mode") end
   local note = vim.api.nvim_buf_get_name(buf)
-  if note == "" then return problem("save the note first, since the picture goes next to it") end
+  if note == "" then return util.warn("save the note first, since the picture goes next to it") end
 
   local data, extension = M.clipboard()
-  if not data then return problem(extension) end
+  if not data then return util.warn(extension) end
   local folder = vim.fs.dirname(note)
   name = vim.trim(name or ""):gsub("%.%a+$", "")
   local images = require("notedown.config").get("image_folder"):gsub("(.)/+$", "%1")
   local path = name ~= "" and ("%s/%s.%s"):format(images, name, extension)
     or numbered(folder, images, vim.fn.fnamemodify(note, ":t:r"), extension)
-  local full = at(folder, path)
-  if vim.uv.fs_stat(full) then return problem(path .. " exists already") end
+  local full = util.full_path(path, folder)
+  if vim.uv.fs_stat(full) then return util.warn(path .. " exists already") end
   local ok, why = pcall(function()
     vim.fn.mkdir(vim.fs.dirname(full), "p")
     local file = assert(io.open(full, "wb"))
     assert(file:write(data))
     assert(file:close())
   end)
-  if not ok then return problem("couldn't save the picture: " .. tostring(why)) end
+  if not ok then return util.warn("couldn't save the picture: " .. tostring(why)) end
   insert(buf, path)
 end
 

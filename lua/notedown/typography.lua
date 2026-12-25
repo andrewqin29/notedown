@@ -17,9 +17,10 @@
 -- Skipped: code, math, HTML, link addresses, table borders, the marks of
 -- --strikethrough--, runs like "---", and options like "--help".
 
+local util = require("notedown.util")
+
 local M = {}
 
-local SUPERSCRIPT = { "⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹" }
 local SUBSCRIPT = { "₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉" }
 local ARROWS = { ["⟸"] = "⇐", ["⟹"] = "⇒", ["⟺"] = "⇔", ["⟼"] = "↦" }
 
@@ -46,8 +47,8 @@ local function inside(ranges, pos)
   return false
 end
 
-local function digits(number, table_)
-  return (number:gsub("%d", function(d) return table_[tonumber(d) + 1] end))
+local function subscript(number)
+  return (number:gsub("%d", function(digit) return SUBSCRIPT[tonumber(digit) + 1] end))
 end
 
 -- The replacements in a line, each { byte (from 1), length in bytes, new text }.
@@ -84,9 +85,9 @@ local replacements = require("notedown.memo")(function(line)
   -- are ignored.
   local opened
   for pos, char in line:gmatch("()([\"'])") do
-    local start = #line:sub(1, pos - 1):gsub("[*_=]+$", "") + 1
-    local before, after = line:sub(start - 1, start - 1), line:sub(pos + 1, pos + 1)
-    local opens = start == 1 or before:match("[%s%(%[{—%-]") ~= nil or opened == start - 1
+    local quote = #line:sub(1, pos - 1):gsub("[*_=]+$", "") + 1 -- where it starts, with those marks
+    local before, after = line:sub(quote - 1, quote - 1), line:sub(pos + 1, pos + 1)
+    local opens = quote == 1 or before:match("[%s%(%[{—%-]") ~= nil or opened == quote - 1
     opened = opens and pos or nil
     local text
     if char == '"' then
@@ -107,7 +108,7 @@ local replacements = require("notedown.memo")(function(line)
     local after = line:sub(pos + #num + 1 + #den, pos + #num + 1 + #den)
     if not before:match("[%w/.]") and not after:match("[%w/]") and not (after == "." and
         line:sub(pos + #num + #den + 2, pos + #num + #den + 2):match("%d")) and FRACTIONS[num .. "/" .. den] then
-      put(pos, #num + 1 + #den, digits(num, SUPERSCRIPT) .. "⁄" .. digits(den, SUBSCRIPT))
+      put(pos, #num + 1 + #den, util.superscript(num) .. "⁄" .. subscript(den))
     end
   end
 

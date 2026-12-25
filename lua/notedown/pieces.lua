@@ -173,22 +173,22 @@ local function math_color() return require("notedown.highlights").get("NotedownM
 function M.start(buf) used[buf], far[buf], colors[buf], epochs[buf] = {}, {}, math_color(), store.epoch end
 
 -- Returns a function that gives the piece for some math on this row. It returns nil
--- while the image is being made, and `again` is called when it's ready. If the row
--- isn't `near` the window, only images that already exist are used.
-function M.pictures(buf, row, columns, near, again, color)
+-- while the image is being made, and `view.again` is called when it's ready. If the row
+-- isn't `near` the window, only images that already exist are used. `view` is from render.lua.
+function M.pictures(view, row, columns, color)
   return function(tex)
     local source = { kind = "inline", text = tex, color = color }
     local image, stands_in
-    if near(row) then
-      image, stands_in = store.get(source, columns, again)
+    if view.near(row) then
+      image, stands_in = store.get(source, columns, view.again)
     else
       image, stands_in = store.made(source, columns)
-      if not image or stands_in then far[buf][row] = true end
+      if not image or stands_in then far[view.buf][row] = true end
     end
     if image and image.state == "failed" then return { "$" .. tex .. "$", "NotedownError" } end
     if not image or image.state ~= "ready" then return nil end
     local width, height = store.size(image, math.min(columns, layout.MAX), 1, true)
-    table.insert(used[buf], { image, width, height, stands_in })
+    table.insert(used[view.buf], { image, width, height, stands_in })
     return { layout.placeholders(width, height)[1], { store.show(image, width, height) }, width, image = true }
   end
 end

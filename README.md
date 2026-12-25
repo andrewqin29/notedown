@@ -2,44 +2,44 @@
 
 notedown is a Neovim plugin that provides custom formatting for math and code. It supports LaTeX rendering, TikZ and mermaid diagrams, numbered theorems, video playback and code execution in the buffer. Images are drawn with the kitty graphics protocol and require a terminal that supports it.
 
-![Typical usage of notedown](demo/images/demo.webp)
+![Typical usage of notedown](https://raw.githubusercontent.com/andrewqin29/notedown/media/demo/images/demo.webp)
 
 ## Gallery
 
 A page of notes.
 
 <p align="center">
-  <img src="demo/images/page.gif" width="75%" alt="A page of notes, with a title, a definition, formulas and an animation">
+  <img src="https://raw.githubusercontent.com/andrewqin29/notedown/media/demo/images/page.gif" width="75%" alt="A page of notes, with a title, a definition, formulas and an animation">
 </p>
 
 Raw and rendered text.
 
 <p align="center">
-  <img src="demo/images/raw.png" width="75%" alt="A note as typed, beside its live preview">
+  <img src="https://raw.githubusercontent.com/andrewqin29/notedown/media/demo/images/raw.png" width="75%" alt="A note as typed, beside its live preview">
 </p>
 
 A TikZ diagram and a table
 
 <p align="center">
-  <img src="demo/images/diagrams.png" width="75%" alt="A TikZ diagram and a table">
+  <img src="https://raw.githubusercontent.com/andrewqin29/notedown/media/demo/images/diagrams.png" width="75%" alt="A TikZ diagram and a table">
 </p>
 
 A block of code, run in the note
 
 <p align="center">
-  <img src="demo/images/run.gif" width="75%" alt="A block of code run in the note, then edited and run again">
+  <img src="https://raw.githubusercontent.com/andrewqin29/notedown/media/demo/images/run.gif" width="75%" alt="A block of code run in the note, then edited and run again">
 </p>
 
 Reading mode, with a video playing
 
 <p align="center">
-  <img src="demo/images/animation.gif" width="75%" alt="Reading mode, with a video playing">
+  <img src="https://raw.githubusercontent.com/andrewqin29/notedown/media/demo/images/animation.gif" width="75%" alt="Reading mode, with a video playing">
 </p>
 
 Various color themes are supported.
 
 <p align="center">
-  <img src="demo/images/themes.png" width="75%" alt="One note in four themes: autumn, nord, sepia and paper">
+  <img src="https://raw.githubusercontent.com/andrewqin29/notedown/media/demo/images/themes.png" width="75%" alt="One note in four themes: autumn, nord, sepia and paper">
 </p>
 
 
@@ -54,9 +54,11 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
 }
 ```
 
+`lazy = false` is for Neovim to know `.nd` files. The rest of notedown is only loaded when you open one.
+
 In tmux, images also need `set -g allow-passthrough on` in `tmux.conf`.
 
-Requires Neovim 0.11 or later. The following features are optional and require additional packages:
+Requires Neovim 0.11 or later, on Linux or macOS. The following features are optional and require additional packages:
 
 | For                                    | Install                                                            |
 | -------------------------------------- | ------------------------------------------------------------------ |
@@ -71,7 +73,25 @@ Requires Neovim 0.11 or later. The following features are optional and require a
 | icons for languages                    | [nvim-web-devicons](https://github.com/nvim-tree/nvim-web-devicons) |
 | completion of tags                     | [blink.cmp](https://github.com/saghen/blink.cmp)                   |
 
-run `:checkhealth notedown` for more info.
+Run `:checkhealth notedown` to see what's there and what's missing. Without any of these, or in another terminal,
+notes still work: formulas, diagrams and pictures show as typed.
+
+## First note
+
+Save this as `first.nd` and open it in Neovim:
+
+```
+# My first note
+
+Put the cursor on a line to see how it's typed: $e^{i\pi} = -1$.
+
+>> python
+print(6 * 7)
+<<
+```
+
+`Shift-Enter` in the block of code runs it. `F1` shows what else you can write, and the commands.
+[doc/example.nd](doc/example.nd) is a longer note to try things in, and the **[guide](doc/guide.md)** has everything.
 
 ## Use
 
@@ -86,7 +106,7 @@ This is a note tag.
 <<
 ```
 
-![The tags note, tip, important, warning and caution, each in its own color](demo/images/use-tag.png)
+![The tags note, tip, important, warning and caution, each in its own color](https://raw.githubusercontent.com/andrewqin29/notedown/media/demo/images/use-tag.png)
 
 ### Math
 
@@ -100,7 +120,7 @@ x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
 <<
 ```
 
-![A sentence with formulas, and the quadratic formula under it](demo/images/use-math.png)
+![A sentence with formulas, and the quadratic formula under it](https://raw.githubusercontent.com/andrewqin29/notedown/media/demo/images/use-math.png)
 
 ### Theorems
 
@@ -117,7 +137,7 @@ The cosets of $H$ partition $G$, and each has $|H|$ elements.
 By @lagrange, a group of order 7 has no subgroup of order 3.
 ```
 
-![A theorem with its proof, and a sentence that refers to it](demo/images/use-theorem.png)
+![A theorem with its proof, and a sentence that refers to it](https://raw.githubusercontent.com/andrewqin29/notedown/media/demo/images/use-theorem.png)
 
 ### Code
 
@@ -130,7 +150,7 @@ print([d for d in range(1, n + 1) if n % d == 0])
 <<
 ```
 
-![Running a block of Python, changing a number in it and running it again](demo/images/use-code.gif)
+![Running a block of Python, changing a number in it and running it again](https://raw.githubusercontent.com/andrewqin29/notedown/media/demo/images/use-code.gif)
 
 ### Drawings
 
@@ -147,7 +167,7 @@ G/\ker\varphi \arrow[ur, dashed]
 <<
 ```
 
-![A commutative diagram](demo/images/use-drawing.png)
+![A commutative diagram](https://raw.githubusercontent.com/andrewqin29/notedown/media/demo/images/use-drawing.png)
 
 ### Videos
 
@@ -161,13 +181,13 @@ sphere.mp4
 <<
 ```
 
-![A video of a small piece of a ball growing to fill it, beside the integral for its volume](demo/images/use-video.gif)
+![A video of a small piece of a ball growing to fill it, beside the integral for its volume](https://raw.githubusercontent.com/andrewqin29/notedown/media/demo/images/use-video.gif)
 
 ### Live preview
 
 `:live` splits the window in two: raw and live preview.
 
-![A note as typed, with its table of contents open, beside its live preview](demo/images/use-live.png)
+![A note as typed, with its table of contents open, beside its live preview](https://raw.githubusercontent.com/andrewqin29/notedown/media/demo/images/use-live.png)
 
 ## License
 

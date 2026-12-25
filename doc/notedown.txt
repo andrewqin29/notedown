@@ -2,36 +2,87 @@
 
 notedown renders notes (.nd files) in the buffer. Their format is its own,
 built on markdown; markdown files are left as they are.
-See doc/guide.md (https://github.com/andrewqin29/notedown/blob/main/doc/guide.md)
-for the format.
+
+The guide has everything, with examples: doc/guide.md, or
+https://github.com/andrewqin29/notedown/blob/main/doc/guide.md
+doc/example.nd is a note to try things in.
+
+    Commands          |notedown-commands|
+    Keys              |notedown-keys|
+    Settings          |notedown-settings|
+    Colors            |notedown-colors|
 
 ==============================================================================
-COMMANDS                                                    *notedown-commands*
+COMMANDS                                     *notedown-commands* *:Notedown*
 
-:help  or  <F1>     In a note, a popup of what to write and the
-                    commands; q or <Esc> closes it. `:help {topic}` is
-                    still Neovim's own |:help|.                     *:Help*
-:toc  or  gO        Table of contents popup: j/k to move, <CR> to jump, q or
-                    <Esc> to close.                                 *:Toc*
-:read               Toggle reading mode: full width, read-only, everything
-                    rendered under the cursor. <Esc> leaves it.     *:Read*
-                    (`:read {file}` is still Neovim's own |:read|.)
-:raw                Toggle raw reading mode: reading mode with nothing
-                    rendered, the note as typed. `:read` and `:raw`
-                    switch between the two.                         *:Raw*
-:setwidth {n}       Keep notes' text {n} columns wide (or the screen's width,
-                    if less), centered, with empty windows either side while
-                    the note is the only window. `:setwidth 0` fills the
-                    window again; `:setwidth` alone says the width. *:Setwidth*
-:Notedown           Toggle rendering.                               *:Notedown*
+Outside notes, and in mappings, they are arguments of `:Notedown`, such as
+`:Notedown read`. `:Notedown` on its own toggles rendering.
 
-`:checkhealth notedown` says what images need that isn't installed.
+In notes there are also these short ones. Each can be typed with a capital
+letter too, as `:Read`, unless you have a command with that name.
+
+:help               A popup of what to write and the commands. With a topic
+                    it's still Neovim's own |:help|. Also <F1>.
+:toc                Table of contents: <CR> jumps, q or <Esc> closes.
+:read               Toggle reading mode: read-only, with everything rendered.
+                    <Esc> leaves it. With a file it's Neovim's own |:read|.
+:raw                Toggle raw mode: the note as typed, which you can edit.
+:live               Toggle a live preview beside the note as typed.
+:live flip          Swap the two.
+:setwidth {n}       Text {n} columns wide, centered. 0 fills the window, and
+                    without a number it says the width.
+:theme [name]       Colors for notes, from a list or by name.
+:paste [name]       Add the clipboard's picture to the note.
+:autoindent         Indent what's in blocks. With `on` or `off`: on each save.
+:config             All settings, in one file.
+:export             Save the note as a PDF.
 
 ==============================================================================
-COLORS                                                        *notedown-colors*
+KEYS                                                         *notedown-keys*
+
+Only in notes. To have another, map it in a |FileType| autocommand for
+`notedown`, after notedown has set its own: >lua
+
+    vim.api.nvim_create_autocmd("FileType", {
+      pattern = "notedown",
+      callback = vim.schedule_wrap(function(event)
+        vim.keymap.set("n", "<leader>r", "<Cmd>Notedown read<CR>", { buffer = event.buf })
+      end),
+    })
+<
+<CR>                Open the link under the cursor, or fold the proof, example
+                    or output it's in. |CTRL-O| goes back.
+<S-CR>              Run the block of code, or stop it.
+<Space>             On a video, play or pause it.
+]] and [[           Next and previous heading.
+o and O             Also add a list's next item, or a block's `<<`.
+<F1>                Help.
+
+While typing:
+<CR>                In a list, the next item. After a tag, add its `<<`.
+<Tab> and <S-Tab>   In a list, move the item a level in or out.
+
+==============================================================================
+SETTINGS                                                 *notedown-settings*
+
+They're in `notedown.lua` in Neovim's config folder. `:config` opens it, with
+every setting and what it does, and saving it applies them.
+                                                          *notedown.setup()*
+They can also be in your config, as `opts` for lazy.nvim or: >lua
+
+    require("notedown").setup({ theme = "winter" })
+<
+notedown works without calling it. If a setting is in both, the one in
+`notedown.lua` counts.
+
+`:checkhealth notedown` says what's missing for formulas, diagrams and so on.
+
+==============================================================================
+COLORS                                                     *notedown-colors*
 
 notedown's highlight groups are named Notedown*, listed in
 lua/notedown/highlights.lua. Most link to the colorscheme's groups as
-defaults, so a colorscheme can set them.
+defaults, so a colorscheme can set them. |notedown-settings| has `colors`, to
+change some of them in any theme.
 
  vim:tw=78:ts=8:ft=help:norl:

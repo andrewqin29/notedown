@@ -81,38 +81,12 @@ end
 
 -- Shows lines in a popup in the middle of the screen, until q, Esc or F1. Returns its buffer.
 function M.popup(lines, title, filetype)
-  local buf = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-  vim.bo[buf].modifiable = false
-  vim.bo[buf].bufhidden = "wipe"
-  vim.bo[buf].filetype = filetype
-
+  local popup = require("notedown.popup")
+  local buf = popup.buffer(lines, filetype)
   local widest = 0
   for _, line in ipairs(lines) do widest = math.max(widest, vim.api.nvim_strwidth(line)) end
-  -- The screen without the command line and the popup's border.
-  local width = math.min(widest, vim.o.columns - 4)
-  local height = math.min(#lines, vim.o.lines - vim.o.cmdheight - 4)
-  local win = vim.api.nvim_open_win(buf, true, {
-    relative = "editor",
-    row = math.floor((vim.o.lines - vim.o.cmdheight - height - 2) / 2),
-    col = math.floor((vim.o.columns - width - 2) / 2),
-    width = math.max(width, 1),
-    height = math.max(height, 1),
-    border = "rounded",
-    title = title,
-    title_pos = "center",
-    style = "minimal",
-  })
-  vim.wo[win].wrap = false
-  require("notedown.themes").popup(win)
-
-  local function close()
-    if vim.api.nvim_win_is_valid(win) then vim.api.nvim_win_close(win, true) end
-  end
-  for _, key in ipairs({ "q", "<Esc>", "<F1>" }) do
-    vim.keymap.set("n", key, close, { buffer = buf, nowait = true })
-  end
-  vim.api.nvim_create_autocmd("WinLeave", { buffer = buf, once = true, callback = close })
+  local win = popup.open(buf, popup.centered(widest, #lines), { title = title, title_pos = "center" })
+  popup.close_on(buf, { "q", "<Esc>", "<F1>" }, function() popup.close(win) end)
   return buf
 end
 

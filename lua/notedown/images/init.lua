@@ -20,6 +20,11 @@
 --
 --   find      finds the images in a note
 --   convert   makes the PNGs
+--   latex     typesets formulas and drawings, for convert
+--   titles    draws headings and titles, for convert
+--   programs  runs the programs that convert needs
+--   font      finds the terminal's font
+--   png       reads the size and density of PNGs
 --   problems  explains why one couldn't be made
 --   cache     deletes old files
 --   store     keeps track of images, their sizes, and which the terminal has
@@ -37,6 +42,7 @@ local find = require("notedown.images.find")
 local layout = require("notedown.images.layout")
 local store = require("notedown.images.store")
 local terminal = require("notedown.images.terminal")
+local util = require("notedown.util")
 local video = require("notedown.images.video")
 
 local M = {}
@@ -69,7 +75,7 @@ local function room(buf)
     local i = vim.fn.getwininfo(w)[1]
     size.width = math.min(size.width, i.width)
     size.height = math.min(size.height, i.height)
-    if vim.wo[w].wrap then size.wrap = math.min(size.wrap, i.width - i.textoff) end
+    if vim.wo[w].wrap then size.wrap = math.min(size.wrap, require("notedown.window").text_width(w)) end
   end
   return size
 end
@@ -114,7 +120,7 @@ end
 -- version of it would become an image. In normal mode, formulas and diagrams are made
 -- right away, so they're ready when the cursor leaves.
 local function being_edited(item)
-  return item.type == "heading" or vim.fn.mode():find("^[iR]") ~= nil
+  return item.type == "heading" or util.is_typing()
 end
 
 -- Whether the item's marks are still in the right rows. Changes elsewhere in the note
@@ -167,6 +173,13 @@ local function sync_videos(buf, state, items)
   video.sync(buf, list)
 end
 
+-- The callouts that the item is in, outermost first. A theorem's title is in the theorem.
+local function callouts_around(scan, item)
+  local callouts = blocks.callouts(scan, item.first)
+  if item.title then callouts[#callouts + 1] = item.title end
+  return callouts
+end
+
 -- Whether the rows before and after the item are always visible and have no lines added
 -- by others. That's the case for blank ones, and before it, for a callout's first line.
 local function beside(scan, item)
@@ -203,8 +216,15 @@ local function caption(item, drawn, size, redraw)
   end
 end
 
--- Puts the item's marks in the buffer, replacing the old ones.
-local function put(buf, item, drawn, lines, callouts, size, before_shows, after_shows, redraw)
+-- Puts the item's marks in the buffer, replacing the old ones. `place` has:
+--
+--   lines          the item's lines
+--   callouts       from callouts_around
+--   size           from room
+--   before, after  from beside
+--   redraw         draws the item again
+local function put(buf, item, drawn, place)
+  local lines, callouts, size = place.lines, place.callouts, place.size
   local bars = layout.bars(callouts)
   -- The width of the widest line, how many lines from the first fit in the window, and
   -- how many rows all lines take.
@@ -231,13 +251,13 @@ local function put(buf, item, drawn, lines, callouts, size, before_shows, after_
     -- Add 4 columns for a list's indent and a checkbox.
     fitting = fitting,
     typed = rows_typed,
-    before = before_shows,
-    after = after_shows,
+    before = place.before,
+    after = place.after,
     fits = widest + 4 < size.wrap and not lines[1]:sub(item.col + 1, item.end_col):find("[\128-\255\t]"),
     callouts = callouts,
     tinted = #callouts > 0 or item.source.color ~= nil,
     hidden = drawn.hidden,
-    caption = caption(item, drawn, size, redraw),
+    caption = caption(item, drawn, size, place.redraw),
   })
   local ids, rows, scan = {}, {}, blocks.scan(buf)
   for i, mark in ipairs(marks) do
@@ -314,8 +334,7 @@ function M.draw(buf)
     end
     if not drawn and hidden and being_edited(item) then return end
     local lines = vim.list_slice(scan.lines, item.first + 1, item.last + 1)
-    local callouts = blocks.callouts(scan, item.first)
-    if item.title then callouts[#callouts + 1] = item.title end
+    local callouts = callouts_around(scan, item)
     -- Everything the image and its marks depend on, except its row. (A picture's file
     -- is checked again when the cursor enters or leaves it.)
     local before, after = beside(scan, item)
@@ -336,10 +355,11 @@ function M.draw(buf)
     if image.state == "failed" then
       put_problem(buf, item, drawn, callouts, size)
     else
-      put(buf, item, drawn, lines, callouts, size, before, after, function()
+      local function redraw()
         drawn.text = nil -- its caption's math is ready
         state.redraw()
-      end)
+      end
+      put(buf, item, drawn, { lines = lines, callouts = callouts, size = size, before = before, after = after, redraw = redraw })
     end
     changed = true
   end
@@ -376,8 +396,7 @@ function M.ready(buf, shown, row, col, again)
     local inside = row >= item.first and row <= item.last
       and (item.source.kind ~= "inline" or item.first ~= item.last or col >= item.col and col <= item.end_col)
     if inside and item.type ~= "video" and item.type ~= "picture" then
-      local callouts = blocks.callouts(scan, item.first)
-      if item.title then callouts[#callouts + 1] = item.title end
+      local callouts = callouts_around(scan, item)
       local image = store.get(item.source, size.columns, again, { limits(item, size, layout.bars(callouts)) })
       ready = ready and image.state == "ready"
     end

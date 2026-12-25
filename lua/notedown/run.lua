@@ -101,7 +101,7 @@ local function with_packages(filetype, steps, code, cwd)
 end
 
 -- A hint about a missing package, based on the output, or nil.
-local function missing(filetype, lines, code)
+local function missing_package(filetype, lines, code)
   local text = table.concat(lines, "\n")
   if filetype == "python" then
     local name = text:match("ModuleNotFoundError: No module named '([%w_]+)")
@@ -135,13 +135,13 @@ local function command_for(filetype)
   local own = require("notedown.config").get("run")[filetype]
   local choices = own and { own } or COMMANDS[filetype]
   if not choices then return nil, "can't be run" end
-  local missing
+  local first
   for _, choice in ipairs(choices) do
     local steps = type(choice[1]) == "table" and choice or { choice }
     if vim.fn.executable(steps[1][1]) == 1 then return steps end
-    missing = missing or steps[1][1]
+    first = first or steps[1][1]
   end
-  return nil, missing .. " isn't installed"
+  return nil, first .. " isn't installed"
 end
 
 -- Whether we have a command for the filetype, even if its program isn't installed.
@@ -368,12 +368,17 @@ local function put(buf, run, lines, how, pictures)
   local folds = require("notedown.folds")
   local open = before and folds.long(before.last - before.first - 1) and not folds.closed_at(buf, before.first)
   if before then first, last = before.first, before.last + 1 end
-  local plots = require("notedown.plots")
-  local old = plots.blocks(scan, before and before.last or block.last)
-  if #old > 0 then last = old[#old].last + 1 end
-  local shown, problem = plots.lines(buf, scan, pictures, old, space)
-  if problem then vim.notify("notedown: " .. problem, vim.log.levels.WARN) end
-  vim.list_extend(text, shown)
+  if not how then
+    local plots = require("notedown.plots")
+    local old = plots.blocks(scan, before and before.last or block.last)
+    local shown, problem = plots.lines(buf, scan, pictures, old, space)
+    if problem then
+      require("notedown.util").warn(problem)
+    else
+      if #old > 0 then last = old[#old].last + 1 end
+      vim.list_extend(text, shown)
+    end
+  end
   if not vim.deep_equal(vim.list_slice(scan.raw, first + 1, last), text) then
     local modifiable = vim.bo[buf].modifiable
     vim.bo[buf].modifiable = true -- the note may be in reading mode by now
@@ -444,7 +449,7 @@ function M.toggle()
     return true
   end
   if not vim.bo[buf].modifiable then
-    vim.notify("notedown: the note is read-only, so code can't be run in it", vim.log.levels.WARN)
+    require("notedown.util").warn("the note is read-only, so code can't be run in it")
     return true
   end
 
@@ -479,7 +484,7 @@ function M.toggle()
     ticking:close()
     run.stop = nil
     if not vim.api.nvim_buf_is_loaded(buf) then return end
-    run.missing = how and missing(block.kind.code, lines, code) or nil
+    run.missing = how and missing_package(block.kind.code, lines, code) or nil
     put(buf, run, lines, how, pictures)
     require("notedown.render").now(buf)
   end)
@@ -495,7 +500,6 @@ local function stop_all(buf)
     if run.stop then run.stop("quit") end
   end
   buffers[buf] = nil
-  require("notedown.plots").forget(buf)
 end
 
 M.detach = stop_all
