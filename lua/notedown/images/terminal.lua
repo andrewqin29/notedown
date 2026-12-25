@@ -15,6 +15,7 @@ local CHUNK = 4096 -- the most data in one message
 local supported -- nil until known
 local waiting -- functions to call with the answer, while we're asking
 local passthrough = false -- true in tmux
+local why -- why images aren't shown, if it's not only the terminal
 
 function M.write(data)
   if passthrough then data = "\27Ptmux;" .. data:gsub("\27", "\27\27") .. "\27\\" end
@@ -56,17 +57,37 @@ local function ask()
   M.write("\27[>q")
 end
 
+-- Whether tmux lets images through. That's off by default, and is the user's to turn on, or the
+-- setting `tmux_passthrough` does it for this pane. (Before 3.3 there was no option for it.)
+local function tmux_allows()
+  local value = vim.trim(vim.fn.system({ "tmux", "show", "-Apv", "allow-passthrough" }))
+  if vim.v.shell_error ~= 0 or value == "on" or value == "all" then return true end
+  if not require("notedown.config").get("tmux_passthrough") then return false end
+  vim.fn.system({ "tmux", "set", "-p", "allow-passthrough", "on" })
+  return vim.v.shell_error == 0
+end
+
+-- Why images aren't shown, for :checkhealth: { what, advice }, or nil if we don't know more.
+function M.why() return why end
+
 -- Whether the terminal can show images. If that isn't known yet, returns false and
 -- calls `known` later.
 function M.supported(known)
   if supported == nil and not waiting then
     if not vim.iter(vim.api.nvim_list_uis()):any(function(ui) return ui.stdout_tty end) then return false end
     if vim.env.TMUX then
-      vim.fn.system({ "tmux", "set", "-p", "allow-passthrough", "all" })
-      passthrough = true
       supported = has_images(vim.fn.system({ "tmux", "display-message", "-p", "#{client_termname}" }))
+      if supported and not tmux_allows() then
+        supported = false
+        why = { "tmux doesn't let images through", "Add `set -g allow-passthrough on` to tmux.conf, or set tmux_passthrough = true" }
+        vim.schedule(function()
+          vim.notify_once("notedown: " .. why[1] .. ", so formulas and pictures show as typed. " .. why[2], vim.log.levels.WARN)
+        end)
+      end
+      passthrough = supported
     elseif vim.env.ZELLIJ then
       supported = false
+      why = { "Zellij can't show images", "Use the terminal without it, or tmux" }
     elseif has_images(vim.env.TERM or "") then
       supported = true
     else

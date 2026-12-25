@@ -56,11 +56,13 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
 
 `lazy = false` is for Neovim to know `.nd` files. The rest of notedown is only loaded when you open one.
 
+In tmux, images also need `set -g allow-passthrough on` in `tmux.conf`.
+
 Requires Neovim 0.11 or later, on Linux or macOS. The following features are optional and require additional packages:
 
 | For                                    | Install                                                            |
 | -------------------------------------- | ------------------------------------------------------------------ |
-| any image: formulas, headings, ...     | [Ghostty](https://ghostty.org) or [kitty](https://sw.kovidgoyal.net/kitty/), ImageMagick, and `termguicolors` on |
+| any image: formulas, headings, ...     | [Ghostty](https://ghostty.org) or [kitty](https://sw.kovidgoyal.net/kitty/), ImageMagick 7, and `termguicolors` on |
 | headings                               | fontconfig; the terminal's font, if it's installed on the system   |
 | formulas and TikZ drawings             | `pdflatex` and Ghostscript; `tikz` and `tikz-cd` for drawings      |
 | mermaid diagrams                       | [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) and Google Chrome |

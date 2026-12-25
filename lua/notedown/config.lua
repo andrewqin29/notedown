@@ -95,6 +95,7 @@ M.SETTINGS = {
   },
   { title = "Pictures",
     { "image_folder", "images", text, "where :paste and plots save pictures, from the note's folder" },
+    { "tmux_passthrough", false, yes_or_no, "in tmux, turn on allow-passthrough for the pane, which images need" },
     { "image_width", 80, number(1, 100), "the widest a picture is if its tag has no size, in % of the text" },
   },
   { title = "Running code",
