@@ -12,7 +12,7 @@ local cache = setmetatable({}, { __mode = "k" }) -- keyed by scan (blocks.lua); 
 local function roots(buf, scan)
   if cache[scan] then return cache[scan] end
   local list = {}
-  local parser = vim.treesitter.get_parser(require("notedown.blocks").flat(buf), "notedown", { error = false })
+  local parser = vim.treesitter.get_parser(require("notedown.syntax_tree").flat(buf), "notedown", { error = false })
   if parser then
     parser:parse(true)
     local inline = parser:children().notedown_inline

@@ -162,9 +162,10 @@ local function key(line, columns, marks)
   return table.concat(parts, "\n")
 end
 
--- Adds the marks for render.lua. `groups` and `formulas` are from M.find; the other
--- arguments are the same as in tables.lua.
-function M.marks(buf, scan, add, columns, groups, formulas, by_row, editing, near, again)
+-- Adds the marks for render.lua. `groups` and `formulas` are from M.find, and `view` is
+-- described there. Returns the group being typed in, if any, as in tables.lua.
+function M.marks(view, groups, formulas)
+  local buf, scan, columns, editing = view.buf, view.scan, view.columns, view.editing
   local unfinished
   local ends = #groups > 0 and theorems.ends(buf, scan) or {}
   for _, group in ipairs(groups) do
@@ -174,8 +175,8 @@ function M.marks(buf, scan, add, columns, groups, formulas, by_row, editing, nea
       lines = {}, ends = {} }
     for row = group.first, group.last do
       local indent, line = scan.indent[row] or 0, scan.lines[row + 1]
-      local picture = typing and function() end or pieces.pictures(buf, row, columns - indent, near, again)
-      local marks = by_row[row] or {}
+      local picture = typing and function() end or pieces.pictures(view, row, columns - indent)
+      local marks = view.by_row[row] or {}
       local shown = pieces.remembered(buf, key((scan.skip[row] or 0) .. " " .. line, columns - indent, marks), function()
         local complete = true
         local lines = wrap(line, scan.skip[row] or 0, columns - indent, marks, formulas[row], function(tex)
@@ -189,7 +190,7 @@ function M.marks(buf, scan, add, columns, groups, formulas, by_row, editing, nea
       at.hidden[row], at.ends[row] = true, #line
       at.lines[row] = pieces.in_callouts(blocks.callouts(scan, row), indent, shown)
     end
-    hidden.add(at, add)
+    hidden.add(at, view.add)
   end
   return unfinished
 end

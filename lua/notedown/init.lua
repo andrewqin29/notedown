@@ -15,7 +15,12 @@
 -- How it's drawn:
 --
 --   render       puts everything in the buffer, and shows the cursor's line as typed
+--   blocks       finds >> blocks
+--   block_marks  draws them
+--   code         the languages of code, and its colors
+--   markdown     draws markdown
 --   queries      the language notes are parsed as: markdown with changes
+--   syntax_tree  the syntax trees of notes with indented blocks
 --   inline       finds *emphasis*, `code` and links inside lines
 --   headings     lists the headings
 --   pieces       how a piece of text shows, for tables and paragraphs
@@ -45,7 +50,7 @@
 --   scroll       smooth scrolling in reading mode
 --   commands     :Notedown, and the short commands in notes
 --   toc          :toc, a table of contents
---   export       :export, saves the note as a PDF
+--   export       :export, saves the note as a PDF, with the styles in export.css
 --   export_box   the popup that asks where to save it
 --   help         :help or F1
 --   health       :checkhealth notedown
@@ -75,8 +80,8 @@ local done = false
 -- Set up everything a note needs besides rendering.
 local function note(buf)
   -- How far the wrapped lines of a list item are indented (see list_pattern in
-  -- blocks.lua).
-  vim.bo[buf].formatlistpat = require("notedown.blocks").list_pattern
+  -- block_marks.lua).
+  vim.bo[buf].formatlistpat = require("notedown.block_marks").list_pattern
   require("notedown.commands").attach(buf)
   require("notedown.links").attach(buf)
   require("notedown.run").attach(buf)

@@ -7,7 +7,7 @@
 local M = {}
 
 -- Matches the start of a list item, so that its other lines are indented to its text.
--- ('formatlistpat' normally holds the pattern for on-screen wrapping, from blocks.lua.)
+-- ('formatlistpat' normally holds the pattern for on-screen wrapping, from block_marks.lua.)
 local ITEM = [[^\s*\%(\d\+[.)]\|[-*+]\)\s\+]]
 
 -- Splits the rows from first to last into the ranges to wrap, each { first, last }.

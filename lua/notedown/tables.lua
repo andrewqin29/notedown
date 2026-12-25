@@ -206,24 +206,19 @@ local function draw(scan, found, room, marks, pictures)
 end
 
 -- Adds the marks for render.lua. Runs after the other parts, since cells include their
--- marks.
---
---   columns  the window's width
---   by_row   the other parts' marks on table rows
---   editing  the row being typed on in insert mode; math in that table isn't drawn yet
---   near     whether a row is near the window
---   again    draws the note again
+-- marks. `view` is described there. Math in a table being typed in isn't drawn yet.
 --
 -- Returns the table being typed in, if any, so that it can be drawn again afterwards.
-function M.marks(buf, scan, add, columns, by_row, editing, near, again)
+function M.marks(view)
+  local buf, scan, add, columns, editing = view.buf, view.scan, view.add, view.columns, view.editing
   local unfinished
   for _, found in ipairs(M.find(scan)) do
     local typing = editing and editing >= found.first and editing <= found.last
     if typing then unfinished = found end
     local indent = scan.indent[found.first] or 0
-    local with_math = not typing and terminal.supported(again)
-    local shown = draw(scan, found, columns - indent, by_row, function(row)
-      return with_math and pieces.pictures(buf, row, columns, near, again) or function() end
+    local with_math = not typing and terminal.supported(view.again)
+    local shown = draw(scan, found, columns - indent, view.by_row, function(row)
+      return with_math and pieces.pictures(view, row, columns) or function() end
     end)
     -- Not while typing in it, since the row being edited shows as typed, at the left.
     if found.center and not typing then

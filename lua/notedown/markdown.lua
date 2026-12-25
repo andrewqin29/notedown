@@ -86,7 +86,7 @@ local function bullet(buf, item, marker, at, add)
 
   local start = item:range()
   local _, list_col = at.list:range()
-  -- Skip blocks inside the item, which blocks.lua indents.
+  -- Skip blocks inside the item, which block_marks.lua indents.
   for r = start, indent_end(buf, item, at.list, at.inset) - 1 do
     if at.inset[r] == at.inset[start] then add(r, list_col, false, { virt_text = { { LIST_INDENT } }, virt_text_pos = "inline", priority = 100 }) end
   end
@@ -397,7 +397,7 @@ function M.marks(buf, scan, add)
       add(comment[1], comment[2] - 1, false, { end_col = comment[3] - 1, hl_group = "NotedownDash", priority = 200 })
     end
   end
-  buf = blocks.flat(buf)
+  buf = require("notedown.syntax_tree").flat(buf)
   local ok, parser = pcall(vim.treesitter.get_parser, buf, "notedown")
   if not ok or not parser then return end
   parser:parse(true)
