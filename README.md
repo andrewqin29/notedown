@@ -67,7 +67,7 @@ Requires Neovim 0.11 or later. The following features are optional and require a
 | running code                           | the language's own program, such as `python3`                      |
 | colors in code                   | [nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter), with the language's parser |
 | icons for languages                    | [nvim-web-devicons](https://github.com/nvim-tree/nvim-web-devicons) |
-| completion of tags                     | [blink.cmp](https://github.com/saghen/blink.cmp)                   |
+| completion of tags                     | [blink.cmp](https://github.com/saghen/blink.cmp) or [nvim-cmp](https://github.com/hrsh7th/nvim-cmp); `Ctrl-x Ctrl-o` works without |
 
 run `:checkhealth notedown` for more info.
 

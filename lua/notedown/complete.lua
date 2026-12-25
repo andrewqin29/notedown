@@ -1,4 +1,5 @@
--- Completion in blink.cmp's popup, if it's installed:
+-- Completion in the popup of blink.cmp or nvim-cmp, if one is installed. Without them it's
+-- 'omnifunc', which Ctrl-x Ctrl-o uses, and Neovim's own 'autocomplete' if 'complete' has "o".
 --
 --   after >>             block names and languages; accepting one adds the closing <<
 --   after >> video       auto, loop, mute, left, right, center
@@ -165,22 +166,76 @@ function M:get_completions(context, callback)
   })
 end
 
+-- Those that nvim-cmp calls.
+local cmp_source = {}
+
+function cmp_source:is_available() return vim.bo.filetype == "notedown" end
+
+function cmp_source:get_trigger_characters() return { ">", "@" } end
+
+-- A tag's letters, or a label with its @.
+function cmp_source:get_keyword_pattern() return [[@\?\%(\k\|[-.]\)*]] end
+
+function cmp_source:complete(params, callback)
+  local buf = params.context.bufnr
+  local row, col = params.context.cursor.row - 1, params.context.cursor.col - 1
+  local items = M.items(buf, row, col)
+  -- It counts columns in UTF-16, as LSP does.
+  local line = vim.api.nvim_buf_get_lines(buf, row, row + 1, false)[1] or ""
+  for _, item in ipairs(items) do
+    for _, place in pairs(item.textEdit.range) do
+      place.character = vim.str_utfindex(line, "utf-16", place.character)
+    end
+  end
+  callback({ items = items, isIncomplete = false })
+end
+
+-- 'omnifunc' (see :help complete-functions). It only adds the tag: Enter adds the <<. Neovim calls it
+-- twice, for where the word starts and then for what can be there.
+local offered = {}
+function M.omni(findstart, base)
+  if findstart == 1 then
+    local row, col = unpack(vim.api.nvim_win_get_cursor(0))
+    offered = M.items(vim.api.nvim_get_current_buf(), row - 1, col)
+    return offered[1] and offered[1].textEdit.range.start.character or -3
+  end
+  local out = {}
+  for _, item in ipairs(offered) do
+    local word = item.textEdit.newText:match("^[^\n]*")
+    if vim.startswith(vim.trim(word):lower(), vim.trim(base):lower()) then
+      out[#out + 1] = { word = word, abbr = item.label, menu = item.labelDetails.description }
+    end
+  end
+  return out
+end
+
 local added = false
 
--- Registers the source with blink.cmp when the first note opens.
+-- Registers the source with the completion plugin when the first note opens.
 function M.setup()
   if added then return end
   added = true
   local ok, blink = pcall(require, "blink.cmp")
-  if not ok then return end
   -- Words and snippets are offered only where there are no tags to complete.
-  if pcall(blink.add_source_provider, "notedown", {
+  if ok and pcall(blink.add_source_provider, "notedown", {
     name = "notedown",
     module = "notedown.complete",
     fallbacks = { "buffer", "snippets" },
   }) then
     pcall(blink.add_filetype_source, "notedown", "notedown")
+    return
   end
+  local has_cmp, cmp = pcall(require, "cmp")
+  if not has_cmp then return end
+  cmp.register_source("notedown", cmp_source)
+  -- The user's own are kept, in groups after ours: those are only offered where we have nothing.
+  local sources = { { name = "notedown", group_index = 1 } }
+  for _, source in ipairs(cmp.get_config().sources or {}) do
+    if source.name ~= "notedown" then
+      sources[#sources + 1] = vim.tbl_extend("force", source, { group_index = (source.group_index or 1) + 1 })
+    end
+  end
+  cmp.setup.filetype("notedown", { sources = sources })
 end
 
 return M

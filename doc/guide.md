@@ -110,9 +110,11 @@ number when blocks added before it change the numbers; a name follows its theore
 
 ### While you write
 
-With [blink.cmp](https://github.com/saghen/blink.cmp), typing `>>` offers the
+With [blink.cmp](https://github.com/saghen/blink.cmp) or [nvim-cmp](https://github.com/hrsh7th/nvim-cmp), typing `>>` offers the
 tags, and accepting one adds the `<<` after it. After `>> video` and
 `>> image` it offers the words they take, and after an `@`, the note's theorems.
+Without either, `Ctrl-x Ctrl-o` does. On Neovim 0.12 that can be as you type, with
+`:set autocomplete complete+=o`.
 
 Paragraphs are justified, a breadcrumb at the top of the window shows the
 headings above the cursor, and the line under the cursor shows as typed. Images,
