@@ -8,17 +8,20 @@
 --   [above](#Ideals)               a heading in this note
 --   [paper](papers/galois.pdf)     with the system's program for PDFs, pictures, etc.
 --   @lagrange                      the theorem with that label (theorems.lua)
+--   @knuth                         the source with that key in the .bib file (citations.lua)
 --
 -- Paths are relative to the note's folder, unless they start with / or ~. They can
 -- contain spaces. Links to a missing file or heading are dimmed, and links to web pages
 -- and notes are underlined.
 
+local citations = require("notedown.citations")
 local theorems = require("notedown.theorems")
 
 local M = {}
 
 local cache = setmetatable({}, { __mode = "k" }) -- keyed by scan (blocks.lua); a change to the note makes a new scan
 local unknown = setmetatable({}, { __mode = "k" }) -- the same, for M.unknown
+local cited = setmetatable({}, { __mode = "k" }) -- and for M.cited, with the version of the .bib file
 
 -- Inside these, brackets and web addresses are just text.
 local OPAQUE = { code_span = true, latex_block = true, image = true, inline_link = true, uri_autolink = true,
@@ -35,7 +38,7 @@ local OPAQUE = { code_span = true, latex_block = true, image = true, inline_link
 function M.list(buf, scan)
   if cache[scan] then return cache[scan] end
   local list = {}
-  cache[scan], unknown[scan] = list, {}
+  cache[scan], unknown[scan], cited[scan] = list, {}, {}
   local flat = require("notedown.blocks").flat(buf) -- the buffer that the nodes are in
 
   local function taken(root, row, col)
@@ -105,8 +108,16 @@ function M.list(buf, scan)
       end
       local refs, others = {}, {}
       if line:find("@", 1, true) then refs, others = theorems.references(buf, scan, line) end
+      local sources = #others > 0 and citations.sources(buf)
+      if #others > 0 then cited[scan].version = cited[scan].version or citations.version(buf) end
       for _, word in ipairs(others) do
-        if not taken(root, row, word[1] - 1) then
+        local source, to
+        if sources then source, to = citations.at(sources, line, word[1]) end
+        if taken(root, row, word[1] - 1) then
+          -- (in code or a link)
+        elseif source then
+          list[#list + 1] = { row = row, col = word[1] - 1, end_row = row, end_col = to - 1, source = source, file = sources.path }
+        else
           table.insert(unknown[scan], { row = row, col = word[1] - 1, end_col = word[2] - 1, label = word[3] })
         end
       end
@@ -117,7 +128,24 @@ function M.list(buf, scan)
       end
     end
   end
+  -- Number the sources in the order they're first cited.
+  local cites, numbers = vim.tbl_filter(function(link) return link.source ~= nil end, list), {}
+  table.sort(cites, function(a, b) return a.row < b.row or a.row == b.row and a.col < b.col end)
+  for _, link in ipairs(cites) do
+    local source = link.source
+    if not numbers[source] then
+      table.insert(cited[scan], source)
+      numbers[source] = #cited[scan]
+    end
+    link.number = numbers[source]
+  end
   return list
+end
+
+-- The sources that the note cites, in order.
+function M.cited(buf, scan)
+  M.list(buf, scan)
+  return cited[scan]
 end
 
 -- The words after an @ that aren't a theorem's label, each { row, col, end_col, label }.
@@ -155,7 +183,7 @@ local function target(buf, address)
 end
 
 local function missing(buf, link)
-  if link.theorem then return false end
+  if not link.address then return false end
   local to = target(buf, link.address)
   if to.path then return vim.uv.fs_stat(to.path) == nil end
   return to.heading ~= nil and find_heading(buf, to.heading) == nil
@@ -170,7 +198,7 @@ end
 
 -- Whether the link goes to a web page or another note.
 local function leaves(buf, link)
-  if link.theorem then return false end
+  if not link.address then return false end
   local to = target(buf, link.address)
   return to.url ~= nil or to.path ~= nil and to.path:find("%.nd$") ~= nil
 end
@@ -178,6 +206,7 @@ end
 -- For export.lua: the web address a link opens, or the row in this note it jumps to.
 function M.place(buf, link)
   if link.theorem then return nil, link.theorem.first end
+  if not link.address then return nil end
   local to = target(buf, link.address)
   return to.url, not to.url and not to.path and to.heading and find_heading(buf, to.heading) or nil
 end
@@ -188,11 +217,11 @@ function M.marks(buf, scan, add)
     if link.bare then
       add(link.row, link.col, false, { end_col = link.end_col, hl_group = "@markup.link.url.notedown_inline" })
     end
-    if link.theorem then
+    if link.theorem or link.source then
       add(link.row, link.col, true, {
         end_col = link.end_col,
         conceal = "",
-        virt_text = { { theorems.reference(link.theorem), "@markup.link.label.notedown_inline" } },
+        virt_text = { { link.source and "[" .. link.number .. "]" or theorems.reference(link.theorem), "@markup.link.label.notedown_inline" } },
         virt_text_pos = "inline",
       })
     end
@@ -221,9 +250,15 @@ function M.marks(buf, scan, add)
   end
 end
 
--- Whether a linked file was created or deleted since the last render.
+-- Whether a linked file was created or deleted, or the .bib file changed, since the last render.
 function M.outdated(buf)
-  for _, link in ipairs(M.list(buf, require("notedown.blocks").scan(buf))) do
+  local scan = require("notedown.blocks").scan(buf)
+  local list = M.list(buf, scan)
+  if cited[scan].version and cited[scan].version ~= citations.version(buf) then
+    cache[scan] = nil
+    return true
+  end
+  for _, link in ipairs(list) do
     if link.missing ~= nil and link.missing ~= missing(buf, link) then return true end
   end
   return false
@@ -277,6 +312,7 @@ local function open_file(to)
   if not ok then return warn((tostring(problem):gsub("^.-(E%d+:)", "%1"))) end
   if stat then
     if to.heading then go_to_heading(to.heading, true) end
+    if to.row then go_to(math.min(to.row, vim.api.nvim_buf_line_count(0) - 1), true) end
   else
     -- Create the new note's folder too, when it's saved.
     vim.api.nvim_create_autocmd("BufWritePre", {
@@ -294,6 +330,9 @@ function M.follow()
   if not link then return false end
   if link.theorem then
     go_to(link.theorem.first)
+    return true
+  elseif link.source then
+    open_file({ path = link.file, row = link.source.row })
     return true
   end
   local to = target(buf, link.address)

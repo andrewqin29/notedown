@@ -226,6 +226,16 @@ the path of a file from the note's folder (or from `/` or `~`):
 Links to web pages and other notes are underlined, and links to notes and headings that
 aren't there are dimmed.
 
+### Citations
+
+With a BibTeX file `references.bib` in the note's folder, or in one above it, `@knuth` cites the source
+with that key. It shows as "[1]", and the sources a note cites are listed at its end, also in PDFs.
+`Enter` on a citation goes to it in the file. A theorem or formula with the same name comes first.
+
+```bibtex
+@book{knuth, author = {Knuth, Donald E.}, title = {The \TeX{}book}, publisher = {Addison-Wesley}, year = 1984}
+```
+
 ### Footnotes
 
 Footnotes are numbered by first use, with any label: `[^bits]` shows as ¹.
@@ -314,6 +324,7 @@ that's the one `:theme` changes.
 | `colors`        | `{}`        | [colors to change](#colors) in the theme |
 | `autoindent`    | `false`     | indent what's in blocks on each save |
 | `diagnostics`   | `true`      | underline [mistakes](#mistakes) |
+| `bibliography` | `"references.bib"` | the BibTeX file for citations, in the note's folder or above it |
 | `live_side`     | `"left"`    | the side of the live preview, or `"right"` |
 | `image_folder`  | `"images"`  | where `:paste` saves pictures, from the note's folder |
 | `image_width`   | `80`        | the widest a picture is if its tag has no size, in % of the text |

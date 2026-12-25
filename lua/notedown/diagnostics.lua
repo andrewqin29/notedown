@@ -36,9 +36,10 @@ function M.find(buf)
       end
     end
   end
-  -- In a note without names, an @ is something else.
-  for _, word in ipairs(named and links.unknown(buf, scan) or {}) do
-    add(word.row, word.col, word.end_col, HINT, ("there's no theorem or formula @%s"):format(word.label))
+  -- In a note without names or sources, an @ is something else.
+  local sources = require("notedown.citations").sources(buf) ~= nil
+  for _, word in ipairs((named or sources) and links.unknown(buf, scan) or {}) do
+    add(word.row, word.col, word.end_col, HINT, (sources and "there's no theorem, formula or source @%s" or "there's no theorem or formula @%s"):format(word.label))
   end
   for _, link in ipairs(links.list(buf, scan)) do
     local problem = link.address and not link.address:find("%.nd$") and links.problem(buf, link)
