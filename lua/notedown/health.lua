@@ -56,6 +56,7 @@ local function drawings()
 end
 
 function M.check()
+  require("notedown").load()
   local health = vim.health
   health.start("notedown")
   for _, lang in ipairs({ "markdown", "markdown_inline" }) do
@@ -99,9 +100,9 @@ function M.check()
   if font then health.info("headings are drawn in " .. font.family) end
   local browser = require("notedown.export").browser()
   if browser then
-    health.ok(vim.fs.basename(browser) .. ": :export")
+    health.ok(vim.fs.basename(browser) .. ": diagrams and :export")
   else
-    health.warn("no Google Chrome or Chromium: needed for :export")
+    health.warn("no Google Chrome or Chromium: needed for diagrams and :export")
   end
   local can, cannot = require("notedown.run").languages()
   health.start("notedown: running code")

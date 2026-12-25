@@ -25,6 +25,8 @@ vim.o.showmode = false
 vim.o.swapfile = false
 vim.cmd("filetype plugin indent on")
 vim.cmd.runtime("plugin/notedown.lua")
+-- (tests use its modules without opening a note first)
+require("notedown").load()
 
 local t = require("tests.t")
 local filter, jobs, worker, only

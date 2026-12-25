@@ -54,7 +54,7 @@ local SECTIONS = {
     { ":autoindent on", "does that each time a note is saved; :autoindent off stops it" },
     { ":config", "all settings, in one file; F1 there lists the defaults" },
     { ":export", "saves the note as a PDF: type where, pick its colors" },
-    { ":Notedown", "rendering off and on" },
+    { ":Notedown", "rendering off and on. :Notedown read and so on also work outside notes" },
     { ":help  F1", "this help; :help topic for nvim's" },
   },
 }

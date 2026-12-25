@@ -83,10 +83,11 @@ M.SETTINGS = {
   },
   { title = "Writing",
     { "autoindent", false, yes_or_no, "indent what's in blocks on each save. :autoindent on changes this too" },
+    { "diagnostics", true, yes_or_no, "underline mistakes, such as references to theorems that aren't there. ]d goes to the next" },
     { "live_side", "left", one_of("left", "right"), 'the side of the live preview: "left" or "right"' },
   },
   { title = "Pictures",
-    { "image_folder", "images", text, "where :paste saves pictures, from the note's folder" },
+    { "image_folder", "images", text, "where :paste and plots save pictures, from the note's folder" },
     { "tmux_passthrough", false, yes_or_no, "in tmux, turn on allow-passthrough for the pane, which images need" },
     { "image_width", 80, number(1, 100), "the widest a picture is if its tag has no size, in % of the text" },
   },
@@ -105,8 +106,10 @@ for _, section in ipairs(M.SETTINGS) do
   for _, setting in ipairs(section) do by_name[setting[1]] = { default = setting[2], check = setting[3] } end
 end
 
--- What the file has.
+-- What the file has, and what require("notedown").setup() was given, for those that the file
+-- doesn't have.
 M.values = {}
+local given = {}
 
 function M.file() return vim.fn.stdpath("config") .. "/notedown.lua" end
 
@@ -135,6 +138,7 @@ end
 function M.get(name)
   local setting = assert(by_name[name], name)
   local value = M.values[name]
+  if value == nil then value = given[name] end
   if value == nil then value = remembered[name] end
   if value == nil and GLOBALS[name] then value = vim.g[GLOBALS[name]] end
   if value == nil then value = setting.default end
@@ -151,6 +155,11 @@ function M.read(lua)
   local ok, result = pcall(chunk)
   if not ok then return nil, { tostring(result) } end
   if type(result) ~= "table" then return nil, { "it has to return a table: return { ... }" } end
+  return M.check(result)
+end
+
+-- The settings of a table that are right, and what's wrong with the others.
+function M.check(result)
   local values, problems = {}, {}
   for name, value in vim.spairs(result) do
     local setting = by_name[name]
@@ -174,9 +183,9 @@ local function contents()
   return all
 end
 
-local function warn(problems)
+local function warn(problems, where)
   if #problems == 0 then return end
-  vim.schedule(function() vim.notify("notedown.lua: " .. table.concat(problems, "\n"), vim.log.levels.WARN) end)
+  vim.schedule(function() vim.notify((where or "notedown.lua") .. ": " .. table.concat(problems, "\n"), vim.log.levels.WARN) end)
 end
 
 -- What's wrong with the file, for :checkhealth.
@@ -198,21 +207,42 @@ local APPLY = {
   heading_sizes = images,
   title_size = images,
   image_width = images,
+  diagnostics = function() require("notedown.diagnostics").update_all() end,
   live_side = function() require("notedown.live").place() end,
   run = redraw,
 }
 
--- Reads the file again, and applies what changed. If it can't be read, nothing does.
-local function reload()
+-- Changes settings with fn, and applies those that did.
+local function applying(fn)
   local before = {}
   for name in pairs(APPLY) do before[name] = M.get(name) end
+  fn()
+  for name, apply in vim.spairs(APPLY) do
+    if not vim.deep_equal(before[name], M.get(name)) then apply() end
+  end
+end
+
+-- Reads the file again. If it can't be read, nothing changes.
+local function reload()
   local values, problems = M.read(contents() or "return {}")
   warn(problems)
   if not values then return end
-  M.values = values
-  for name in pairs(values) do forget(name) end
-  for name, apply in vim.spairs(APPLY) do
-    if not vim.deep_equal(before[name], M.get(name)) then apply() end
+  applying(function()
+    M.values = values
+    for name in pairs(values) do forget(name) end
+  end)
+end
+
+local started = false
+
+-- Settings from the user's config, for require("notedown").setup().
+function M.give(opts)
+  local values, problems = M.check(opts)
+  warn(problems, "notedown's setup()")
+  if not started then
+    given = values
+  else
+    applying(function() given = values end)
   end
 end
 
@@ -381,6 +411,7 @@ end
 
 -- Called first, since the others use the settings.
 function M.setup()
+  started = true
   read_old()
   local lua = contents()
   if lua then
@@ -398,7 +429,6 @@ function M.setup()
   on("BufReadPost", function(buf)
     vim.keymap.set("n", "<F1>", show_list, { buffer = buf, desc = "The defaults of notedown's settings" })
   end)
-  vim.api.nvim_create_user_command("Config", M.open, { desc = "notedown's settings" })
 end
 
 return M

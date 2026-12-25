@@ -238,6 +238,15 @@ function M.take(buf)
   vim.bo[buf].indentkeys = "!^F,o,O"
 end
 
+-- Puts back the buffer's own, unless a new filetype has set it already.
+function M.detach(buf)
+  if vim.bo[buf].indentexpr == EXPR then
+    vim.bo[buf].indentexpr = vim.b[buf].notedown_indentexpr or ""
+    vim.bo[buf].indentkeys = vim.go.indentkeys
+  end
+  vim.b[buf].notedown_indentexpr = nil
+end
+
 function M.attach(buf)
   local group = vim.api.nvim_create_augroup("notedown.indent." .. buf, { clear = true })
   vim.api.nvim_create_autocmd({ "TextChangedI", "TextChangedP" }, {

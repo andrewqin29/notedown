@@ -16,10 +16,6 @@ local theorems = require("notedown.theorems")
 
 local M = {}
 
--- Programs that can print it.
-local BROWSERS = { "google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "brave", "microsoft-edge",
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium" }
-
 -- The height of a terminal row relative to its font size. A line of math's PDF is as
 -- tall.
 local ROW = 1.32
@@ -28,11 +24,7 @@ local EM = ROW / convert.LINE -- the size of one of LaTeX's points, in em
 local BULLETS = { "●", "○", "■", "□" }
 local CODE = "@markup.raw.notedown_inline"
 
-function M.browser()
-  for _, name in ipairs(BROWSERS) do
-    if vim.fn.executable(name) == 1 then return name end
-  end
-end
+M.browser = require("notedown.browser").find
 
 -- What's missing for exporting, or nil.
 function M.missing()

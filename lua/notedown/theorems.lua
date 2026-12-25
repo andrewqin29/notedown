@@ -94,27 +94,37 @@ function M.list(buf, scan)
   return list
 end
 
+local by_label = setmetatable({}, { __mode = "k" }) -- also keyed by scan
+
 -- The first theorem with this label or number.
 function M.find(buf, scan, label)
-  label = vim.fn.tolower(label)
-  for _, block in ipairs(M.list(buf, scan)) do
-    if block.label == label or block.number == label then return block end
+  local found = by_label[scan]
+  if not found then
+    found = {}
+    by_label[scan] = found
+    for _, block in ipairs(M.list(buf, scan)) do
+      for _, name in ipairs({ block.label or block.number, block.number }) do found[name] = found[name] or block end
+    end
   end
+  return found[vim.fn.tolower(label)]
 end
 
 -- The text shown for a reference to the block.
 function M.reference(block) return block.kind.theorem .. " " .. block.number end
 
 -- The references in a line, each { from, to (exclusive), block }, in bytes from 1.
--- Words that aren't a label, and email addresses, don't count.
+-- Words that aren't a label, and email addresses, don't count. The words are the second value,
+-- as { from, to, label }.
 function M.references(buf, scan, line)
-  local list = {}
-  for from, word in line:gmatch("()@([%w\128-\255][%w\128-\255._-]*)") do
+  local list, unknown = {}, {}
+  for from, word in line:gmatch("()@([%w_\128-\255][%w\128-\255._-]*)") do
     if not line:sub(1, from - 1):find("[%w@/\\._-]$") then
       local number, name = word:match("^%d+[%d.]*%f[^%d]"), word:match("^[^.]*")
       -- Try names before numbers, for "1st-law". Also without what follows a dash or quote.
       local labels = name:find("%D") and { name, name:match("^(.-)%-%-") or name:match("^[%w_-]+") } or {}
-      labels[#labels + 1] = number
+      -- Not the 1 of "1abc", which is a name that isn't there.
+      if number and not word:find("^[%a_\128-\255]", #number + 1) then labels[#labels + 1] = number end
+      local count = #list
       for _, label in ipairs(labels) do
         local block = M.find(buf, scan, label)
         if block then
@@ -122,9 +132,11 @@ function M.references(buf, scan, line)
           break
         end
       end
+      local label = labels[#labels]
+      if #list == count and label then unknown[#unknown + 1] = { from, from + 1 + #label, label } end
     end
   end
-  return list
+  return list, unknown
 end
 
 -- The rows where a proof's □ goes: its last line, if that shows as text.
