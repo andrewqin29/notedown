@@ -141,20 +141,28 @@ local function marks(buf, state, columns, editing)
     end
     add(row, col, typed, opts)
   end
-  local near = images.near(buf)
+  -- What tables, paragraphs and pieces.lua need to draw math:
+  --
+  --   columns  the window's width
+  --   by_row   the other parts' marks on the rows of tables and of paragraphs with math
+  --   editing  the row being typed on in insert mode; math near it isn't drawn yet
+  --   near     whether a row is near the window
+  --   again    draws the note again
+  local view = { buf = buf, scan = scan, add = add, columns = columns, by_row = by_row, editing = editing,
+    near = images.near(buf), again = state.again }
   pieces.start(buf)
   require("notedown.markdown").marks(buf, scan, add_text)
   require("notedown.block_marks").marks(buf, scan, add, function(row, color)
     if row == editing or not require("notedown.images.terminal").supported(state.again) then return function() end end
-    return pieces.pictures(buf, row, columns, near, state.again, color)
+    return pieces.pictures(view, row, columns, color)
   end)
   require("notedown.justify").marks(buf, scan, add)
   require("notedown.typography").marks(scan, add_text)
   require("notedown.footnotes").marks(scan, add_text)
   require("notedown.links").marks(buf, scan, add_text)
   require("notedown.theorems").marks(buf, scan, add, columns, in_group)
-  local table_typed = tables.marks(buf, scan, add, columns, by_row, editing, near, state.again)
-  local group_typed = paragraphs.marks(buf, scan, add, columns, groups, in_group, by_row, editing, near, state.again)
+  local table_typed = tables.marks(view)
+  local group_typed = paragraphs.marks(view, groups, in_group)
   return list, rows, table_typed or group_typed
 end
 

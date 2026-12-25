@@ -122,6 +122,9 @@ function M.get(name)
   return own and next(own) and own or colorscheme(name)
 end
 
+-- A group's text color as LaTeX and ImageMagick take it, without a #.
+function M.hex(name) return ("%06X"):format(M.get(name).fg or 0xffffff) end
+
 -- The background to draw diagrams on: the theme's, or else black or white.
 function M.page()
   if theme or colors and require("notedown.config").get("colors").bg then return colors.bg end

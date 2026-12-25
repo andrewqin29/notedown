@@ -50,7 +50,7 @@
 --   scroll       smooth scrolling in reading mode
 --   commands     :Notedown, and the short commands in notes
 --   toc          :toc, a table of contents
---   export       :export, saves the note as a PDF
+--   export       :export, saves the note as a PDF, with the styles in export.css
 --   export_box   the popup that asks where to save it
 --   help         :help or F1
 --   health       :checkhealth notedown

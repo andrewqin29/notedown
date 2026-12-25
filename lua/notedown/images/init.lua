@@ -20,6 +20,11 @@
 --
 --   find      finds the images in a note
 --   convert   makes the PNGs
+--   latex     typesets formulas and drawings, for convert
+--   titles    draws headings and titles, for convert
+--   programs  runs the programs that convert needs
+--   font      finds the terminal's font
+--   png       reads the size and density of PNGs
 --   problems  explains why one couldn't be made
 --   cache     deletes old files
 --   store     keeps track of images, their sizes, and which the terminal has
@@ -211,8 +216,15 @@ local function caption(item, drawn, size, redraw)
   end
 end
 
--- Puts the item's marks in the buffer, replacing the old ones.
-local function put(buf, item, drawn, lines, callouts, size, before_shows, after_shows, redraw)
+-- Puts the item's marks in the buffer, replacing the old ones. `place` has:
+--
+--   lines          the item's lines
+--   callouts       from callouts_around
+--   size           from room
+--   before, after  from beside
+--   redraw         draws the item again
+local function put(buf, item, drawn, place)
+  local lines, callouts, size = place.lines, place.callouts, place.size
   local bars = layout.bars(callouts)
   -- The width of the widest line, how many lines from the first fit in the window, and
   -- how many rows all lines take.
@@ -239,13 +251,13 @@ local function put(buf, item, drawn, lines, callouts, size, before_shows, after_
     -- Add 4 columns for a list's indent and a checkbox.
     fitting = fitting,
     typed = rows_typed,
-    before = before_shows,
-    after = after_shows,
+    before = place.before,
+    after = place.after,
     fits = widest + 4 < size.wrap and not lines[1]:sub(item.col + 1, item.end_col):find("[\128-\255\t]"),
     callouts = callouts,
     tinted = #callouts > 0 or item.source.color ~= nil,
     hidden = drawn.hidden,
-    caption = caption(item, drawn, size, redraw),
+    caption = caption(item, drawn, size, place.redraw),
   })
   local ids, rows, scan = {}, {}, blocks.scan(buf)
   for i, mark in ipairs(marks) do
@@ -343,10 +355,11 @@ function M.draw(buf)
     if image.state == "failed" then
       put_problem(buf, item, drawn, callouts, size)
     else
-      put(buf, item, drawn, lines, callouts, size, before, after, function()
+      local function redraw()
         drawn.text = nil -- its caption's math is ready
         state.redraw()
-      end)
+      end
+      put(buf, item, drawn, { lines = lines, callouts = callouts, size = size, before = before, after = after, redraw = redraw })
     end
     changed = true
   end
