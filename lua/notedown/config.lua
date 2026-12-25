@@ -397,7 +397,6 @@ function M.setup()
   on("BufReadPost", function(buf)
     vim.keymap.set("n", "<F1>", show_list, { buffer = buf, desc = "The defaults of notedown's settings" })
   end)
-  vim.api.nvim_create_user_command("Config", M.open, { desc = "notedown's settings" })
 end
 
 return M

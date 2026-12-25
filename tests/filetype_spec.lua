@@ -52,3 +52,11 @@ t.test("and a note again if it's changed back, also from reading mode", function
   t.ok(#t.marks(buf) > 0, "marks")
   t.ok(vim.fn.maparg("<S-CR>", "n") ~= "" or vim.fn.maparg("<S-CR>", "n", false, true).buffer == 1, "mappings")
 end)
+
+t.test("without the short commands", function()
+  t.open(LINES)
+  t.ok(vim.api.nvim_buf_get_commands(0, {}).Read, "in the note")
+  vim.bo.filetype = "text"
+  t.eq(vim.tbl_keys(vim.api.nvim_buf_get_commands(0, {})), {})
+  t.eq(vim.fn.maparg("<CR>", "c"), "")
+end)

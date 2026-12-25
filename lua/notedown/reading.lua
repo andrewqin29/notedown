@@ -217,7 +217,7 @@ function M.show(command)
   if M.command() == command then return end
   require("notedown.live").close()
   exit()
-  if command then vim.cmd(command) end
+  if command then vim.cmd("Notedown " .. command:lower()) end
 end
 
 -- Opens a note in the mode of the settings, the first time that it's shown in a window. Not
@@ -249,9 +249,6 @@ function M.setup()
       if state and tonumber(event.match) == state.win then exit() end
     end,
   })
-  vim.api.nvim_create_user_command("Read", function() M.toggle(false) end, { desc = "Toggle reading mode" })
-  vim.api.nvim_create_user_command("Raw", function() M.toggle(true) end,
-    { desc = "Toggle raw mode: nothing rendered" })
 end
 
 return M
