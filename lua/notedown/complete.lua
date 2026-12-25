@@ -118,20 +118,21 @@ end
 function M.items(buf, row, col)
   local scan = blocks.scan(buf)
   local before = (scan.raw[row + 1] or ""):sub(1, col)
-  local start, space, typed = before:match("^ *>>()(%s*)([%w%+#_-]*)$")
+  local start, space = before:match("^ *>>()(%s*)[%w%+#_-]*$")
   local tag, words = before:match("^ *>>%s*(%a+)%s+(.*)$")
   local offered = tag and WORDS[tag:lower()]
   if start or not offered or words:find('"', 1, true) then words = nil end
   if not (start or words) then return labels(buf, scan, row, col, before) end
 
-  local list, from, prefix, suffix = {}, nil, "", ""
+  local from
+  local list, prefix, suffix = {}, "", ""
   if start then
     list = vim.tbl_filter(function(entry) return can_start(scan, row, entry[1]) end, TAGS)
     from = start - 1 + #space
     if space == "" then prefix = " " end
     if not blocks.closed(buf, row) then suffix = "\n" .. require("notedown.autoindent").step() .. "$0\n<<" end
   else
-    typed = words:match("%S*$")
+    local typed = words:match("%S*$")
     from = col - #typed
     local used = " " .. scan.lines[row + 1]:lower() .. " "
     for _, word in ipairs(offered) do

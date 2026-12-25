@@ -193,9 +193,9 @@ t.test("pictures the code makes go under its output, and the next run replaces t
     { ">> output", "<<", '>> image 50 "Mine"', lines()[7], "<<", ">> image", lines()[10], "<<", "text" })
   t.eq(vim.fn.readfile(second), { "three" })
 
-  -- The old file is only deleted once the note closes without it.
+  -- Closing the note leaves both files alone.
   vim.cmd("silent write")
-  t.ok(vim.uv.fs_stat(first))
   vim.cmd("bwipeout!")
-  t.eq({ vim.uv.fs_stat(first) ~= nil, vim.uv.fs_stat(second) ~= nil }, { false, true })
+  t.eq(vim.fn.readfile(first), { "one" })
+  t.eq(vim.fn.readfile(second), { "three" })
 end)

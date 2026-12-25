@@ -11,15 +11,19 @@
 
 local convert = require("notedown.images.convert")
 local highlights = require("notedown.highlights")
+local latex = require("notedown.images.latex")
 local pieces = require("notedown.pieces")
+local png = require("notedown.images.png")
+local programs = require("notedown.images.programs")
 local theorems = require("notedown.theorems")
+local util = require("notedown.util")
 
 local M = {}
 
 -- The height of a terminal row relative to its font size. A line of math's PDF is as
 -- tall.
 local ROW = 1.32
-local EM = ROW / convert.LINE -- the size of one of LaTeX's points, in em
+local EM = ROW / latex.LINE -- the size of one of LaTeX's points, in em
 
 local BULLETS = { "●", "○", "■", "□" }
 local CODE = "@markup.raw.notedown_inline"
@@ -79,9 +83,9 @@ function Page:math(tex, color)
   if not asset then return { "$" .. tex .. "$", {}, 1, image = true } end
   if asset.problem then return { "$" .. tex .. "$", { "NotedownError" }, 1, image = true } end
   -- Center math that is taller than a line, like fractions.
-  local tall = asset.height > convert.LINE + 0.5
+  local tall = asset.height > latex.LINE + 0.5
   return { self:keep(image(asset, ("width:%.3fem;height:%.3fem;vertical-align:%s"):format(asset.width * EM, asset.height * EM,
-    tall and "middle" or ("%.3fem"):format(-convert.DEPTH * EM)), tex)), {}, 1, image = true }
+    tall and "middle" or ("%.3fem"):format(-latex.DEPTH * EM)), tex)), {}, 1, image = true }
 end
 
 -- Converts pieces (pieces.lua) to HTML. `at` is what they're in, with the kind of the
@@ -157,7 +161,7 @@ end
 function Page:code(block)
   local lines = require("notedown.blocks").inside(self.scan, block)
   local by_row = {}
-  for _, hl in ipairs(require("notedown.blocks").highlights(block.kind, lines)) do
+  for _, hl in ipairs(require("notedown.code").highlights(block.kind, lines)) do
     by_row[hl[1]] = by_row[hl[1]] or {}
     table.insert(by_row[hl[1]], hl)
   end
@@ -477,57 +481,8 @@ function Page:read()
   end
 end
 
-local STYLE = [[
-@page { size: Letter; margin: 19mm 20mm 20mm; background: BG;
-  @bottom-center { content: counter(page) " / " counter(pages); color: DIM; font: 8pt FONT; } }
-html { background: BG; color: FG; font: 10pt/1.55 FONT; -webkit-print-color-adjust: exact; print-color-adjust: exact;
-  font-variant-ligatures: none; }
-body { margin: 0; overflow-wrap: break-word; }
-p { margin: 0.7em 0; text-align: ALIGN; orphans: 2; widows: 2; }
-a { color: inherit; text-decoration: none; }
-p:has(+ .display), p:has(+ .codeblock), p:has(+ table) { break-after: avoid; }
-h1, h2, h3, h4, h5, h6 { margin: 1.3em 0 0.5em; line-height: 1.3; break-after: avoid; break-inside: avoid; }
-h1 { font-size: FIRST; } h2 { font-size: SECOND; } h3, h4, h5, h6 { font-size: 1rem; }
-h3, h4, h5, h6 { padding: 0.1em 0.4em; margin-left: -0.4em; }
-body > :first-child, .callout > :first-child { margin-top: 0; }
-img { break-inside: avoid; }
-.display { text-align: center; margin: 0.9em 0; break-inside: avoid; }
-.display img { max-width: 100%; max-height: 200mm; object-fit: contain; vertical-align: middle; }
-.caption { text-align: center; margin: -0.5em 0 1em; break-before: avoid; }
-.code { padding: 0.05em 0.2em; border-radius: 2px; }
-pre { font: inherit; font-size: 0.9rem; line-height: 1.45; white-space: pre-wrap; margin: 0; }
-.typed { margin: 0.9em 0; }
-.codeblock { margin: 0.9em 0; padding: 0.5em 0.9em 0.7em; background: CODE; break-inside: avoid;
-  -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.codeblock .label { font-size: 0.8rem; margin-bottom: 0.3em; break-after: avoid; }
-.output { margin: -0.5em 0 0.9em; padding: 0 0.9em; border-left: 0.75pt solid; }
-.output .label { font-size: 0.8rem; margin-bottom: 0.2em; break-after: avoid; }
-.callout { display: flow-root; margin: 1em 0; padding: 0.6em 1em; border-left: 3pt solid; box-decoration-break: clone;
-  -webkit-box-decoration-break: clone; }
-.callout > :last-child { margin-bottom: 0; }
-.callout.followed { margin-bottom: 0; } .callout.joined { margin-top: 0; }
-.head { font-weight: bold; line-height: 1.4; margin-bottom: 0.5em; break-after: avoid; display: flow-root; }
-.tag { padding: 0.05em 0.35em; } .name { text-decoration: underline; text-underline-offset: 0.15em; }
-.number { float: right; font-size: 1rem; font-weight: normal; }
-.equation { position: relative; break-inside: avoid; } .equation .display { padding: 0 4em; }
-.equation .number { position: absolute; float: none; right: 0; top: 50%; transform: translateY(-50%); }
-.end { float: right; margin-left: 1em; } .ending { margin: 0; height: 1.5em; }
-.boxed { width: fit-content; border: 0.75pt solid; padding: 0.4em 0.9em; margin: 0.9em 0; break-inside: avoid; }
-.banner { text-align: center; color: TITLE; font-weight: bold; line-height: 1.35; margin: 0.6rem 0; break-inside: avoid; }
-.banner .boxed { margin: 0 auto; } .banner .banner { margin: 0; }
-.item { position: relative; padding-left: 2em; margin: 0.25em 0; }
-.item > p { margin: 0; } .item > .mark { position: absolute; left: 0; } .item > .bullet { font-size: 0.75em; top: 0.25em; left: 0.4em; }
-.item > .mark:has(.box) { font-size: 1em; top: 0; }
-.box { display: inline-block; width: 0.8em; height: 0.8em; line-height: 0.8em; border: 0.75pt solid; text-align: center;
-  vertical-align: -0.1em; font-weight: bold; }
-.quote { border-left: 2pt solid; padding-left: 0.9em; margin: 0.7em 0; } .quote .quote { margin: 0; }
-hr { border: 0; border-top: 0.75pt solid; margin: 1.4em 0; }
-table { border-collapse: collapse; margin: 0.9em 0; } table.center { margin-left: auto; margin-right: auto; } tr { break-inside: avoid; }
-th, td { border: 0.75pt solid BORDER; padding: 0.25em 0.7em; vertical-align: top; }
-.rule { width: 8em; border-top: 0.75pt solid DIM; margin: 2em 0 0.7em; break-after: avoid; }
-.footnote { font-size: 0.9rem; margin: 0.25em 0; padding-left: 2em; } .footnote .mark { display: inline-block; width: 2em; margin-left: -2em; }
-.source { padding-left: 3em; } .source .mark { width: 3em; margin-left: -3em; }
-]]
+-- The page's styles. Words in capitals are filled in below.
+local STYLE = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/export.css"
 
 -- The list of sources at the end (citations.lua).
 function Page:sources()
@@ -573,7 +528,7 @@ function M.html(page, asset)
     FONT = (font and '"' .. font.family .. '", ' or "") .. "monospace",
   }
   return ("<!doctype html>\n<html><head><meta charset=\"utf-8\"><title>%s</title>\n<style>\n%s</style></head>\n<body>\n%s\n</body></html>\n")
-    :format(escape(page.title), (STYLE:gsub("%f[%w]%u%u+%f[%W]", colors)), body)
+    :format(escape(page.title), (assert(util.read_file(STYLE)):gsub("%f[%w]%u%u+%f[%W]", colors)), body)
 end
 
 -- What's on it ------------------------------------------------------------------
@@ -581,7 +536,7 @@ end
 -- Changes the colors in an SVG from pdftocairo: `ink`, the default color of formulas
 -- and drawings, becomes `to`. With `gray`, other colors become grays, and with `flip`,
 -- light and dark are also swapped, for colors chosen on the opposite kind of page.
--- (convert.lua already makes drawings for the page they're on.)
+-- (latex.lua already makes drawings for the page they're on.)
 function M.recolored(svg, ink, to, gray, flip)
   return (svg:gsub("rgb%(([%d.]+)%%, ([%d.]+)%%, ([%d.]+)%%%)", function(r, g, b)
     r, g, b = tonumber(r) * 2.55, tonumber(g) * 2.55, tonumber(b) * 2.55
@@ -594,32 +549,10 @@ function M.recolored(svg, ink, to, gray, flip)
   end))
 end
 
-local function read(path)
-  local file = assert(io.open(path, "rb"))
-  local data = file:read("*a")
-  file:close()
-  return data
-end
-
-local function write(path, data)
-  local file = assert(io.open(path, "wb"))
-  file:write(data)
-  file:close()
-end
-
-local function png_size(path)
-  local data = read(path)
-  local function number(at)
-    local a, b, c, d = data:byte(at, at + 3)
-    return ((a * 256 + b) * 256 + c) * 256 + d
-  end
-  return number(17), number(21)
-end
-
 -- Makes the image for a source, in a coroutine. Returns { svg, width, height } in
 -- points, { path, width, height } in CSS pixels, or { problem }.
 local function make(source, base, gray, flip, in_theme)
-  local run = convert.run
+  local run = programs.run
   local function picture(path, scale, negate)
     if gray then
       local command = { "magick", path, "-colorspace", "Gray", path }
@@ -627,7 +560,7 @@ local function make(source, base, gray, flip, in_theme)
       local ok = run(command)
       if not ok then return { problem = "" } end
     end
-    local width, height = png_size(path)
+    local width, height = png.size(path)
     return { path = path, width = width / scale, height = height / scale }
   end
   if source.kind == "video" then
@@ -667,7 +600,7 @@ local function make(source, base, gray, flip, in_theme)
   end
   local ok, _, errors, why = run({ "pdftocairo", "-svg", original, base .. ".svg" })
   if not ok then return { problem = why or errors } end
-  local svg = read(base .. ".svg")
+  local svg = assert(util.read_file(base .. ".svg"))
   local width, height = svg:match('width="([%d.]+)[pt]*" height="([%d.]+)')
   width, height = tonumber(width), tonumber(height)
   if source.kind ~= "inline" then
@@ -686,6 +619,18 @@ local function make(source, base, gray, flip, in_theme)
 end
 M.make = make -- for export_markdown.lua
 
+-- Chrome may have printed on another filesystem. Copy beside the destination
+-- so a single rename can replace the old PDF once the copy is complete.
+local function save_pdf(source, path)
+  local fd, temp = vim.uv.fs_mkstemp(vim.fs.dirname(path) .. "/.notedown-XXXXXX")
+  if not fd then return nil, temp end
+  local ok, problem = vim.uv.fs_close(fd)
+  if ok then ok, problem = vim.uv.fs_copyfile(source, temp) end
+  if ok then ok, problem = vim.uv.fs_rename(temp, path) end
+  if not ok then vim.uv.fs_unlink(temp) end
+  return ok, problem
+end
+
 -- Saves the note as a PDF at `path`, in the Print theme, or in the current one if
 -- `print` is nil. Calls done(problem, count): the problem is nil if it worked, and
 -- count is how many images couldn't be made and show as typed.
@@ -698,7 +643,7 @@ function M.save(buf, path, print, done)
     vim.fn.delete(dir, "rf")
     done(problem, wrong)
   end
-  local ink, page = highlights.get("NotedownMath").fg or 0xffffff, highlights.page()
+  local ink, paper = highlights.get("NotedownMath").fg or 0xffffff, highlights.page()
   local gray, flip = false, false
   local function in_theme(fn)
     if not print then return fn() end
@@ -706,7 +651,7 @@ function M.save(buf, path, print, done)
   end
   if print then
     gray = print.gray == true
-    flip = in_theme(function() return highlights.is_light(highlights.page()) end) ~= highlights.is_light(page)
+    flip = in_theme(function() return highlights.is_light(highlights.page()) end) ~= highlights.is_light(paper)
   end
 
   local made, wanted, variants = {}, {}, {}
@@ -736,23 +681,23 @@ function M.save(buf, path, print, done)
         if not variants[name] then
           files = files + 1
           variants[name] = { path = ("%s/v%d.svg"):format(dir, files), width = asset.width, height = asset.height }
-          write(variants[name].path, source.kind == "tikz" and M.recolored(asset.svg, to, to, gray, false)
+          util.write_file(variants[name].path, source.kind == "tikz" and M.recolored(asset.svg, to, to, gray, false)
             or M.recolored(asset.svg, ink, to, gray, flip))
         end
         return variants[name]
       end)
     end)
     if not ok then return finish(tostring(text)) end
-    write(dir .. "/note.html", text)
+    util.write_file(dir .. "/note.html", text)
     coroutine.wrap(function()
       -- Use a separate profile, since the user's may be open.
-      local printed, _, errors, why = convert.run({ M.browser(), "--headless", "--disable-gpu", "--no-first-run",
+      local printed, _, errors, why = programs.run({ M.browser(), "--headless", "--disable-gpu", "--no-first-run",
         "--user-data-dir=" .. dir .. "/profile", "--no-pdf-header-footer", "--generate-pdf-document-outline",
         "--print-to-pdf=" .. dir .. "/note.pdf", require("notedown.uri").from_fname(dir .. "/note.html") })
       if not printed or not vim.uv.fs_stat(dir .. "/note.pdf") then
         return finish(why or "Chrome couldn't print it: " .. (vim.trim(errors):match("[^\n]*$") or ""))
       end
-      local copied, problem = vim.uv.fs_copyfile(dir .. "/note.pdf", path)
+      local copied, problem = save_pdf(dir .. "/note.pdf", path)
       finish(not copied and "can't write " .. path .. ": " .. tostring(problem) or nil, wrong)
     end)()
   end

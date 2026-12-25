@@ -58,6 +58,9 @@ local function marks(item, at)
   item = vim.tbl_extend("keep", item, { type = "math", first = 0, last = #at.lines - 1, col = 0,
     end_col = #at.lines[#at.lines] })
   at = vim.tbl_extend("keep", at, { group = "G", columns = 20, wraps = false, callouts = {}, hidden = false })
+  if item.caption then
+    at.caption = function() return { { { { item.caption } }, #item.caption } } end
+  end
   local function text(chunks)
     return table.concat(vim.tbl_map(function(chunk)
       if chunk[1]:find("\u{10EEEE}", 1, true) then return "<" .. vim.fn.strchars(chunk[1]) / 3 .. ">" end

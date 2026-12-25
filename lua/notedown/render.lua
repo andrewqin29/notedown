@@ -1,4 +1,4 @@
--- Draws notes. Collects the marks (extmarks) from markdown.lua, blocks.lua, links.lua,
+-- Draws notes. Collects the marks (extmarks) from markdown.lua, block_marks.lua, links.lua,
 -- tables.lua and the other parts of the format, and puts them in the buffer. Marks are
 -- worked out again when the text or the window's width changes, not when the cursor
 -- moves.
@@ -58,7 +58,7 @@ local WINDOW = {
   -- Wrap between words.
   linebreak = true,
   -- Indent wrapped list items and quotes to line up with their text, using
-  -- 'formatlistpat' (see list_pattern in blocks.lua).
+  -- 'formatlistpat' (see list_pattern in block_marks.lua).
   breakindent = true,
   breakindentopt = "list:-1",
 }
@@ -141,12 +141,20 @@ local function marks(buf, state, columns, editing)
     end
     add(row, col, typed, opts)
   end
-  local near = images.near(buf)
+  -- What tables, paragraphs and pieces.lua need to draw math:
+  --
+  --   columns  the window's width
+  --   by_row   the other parts' marks on the rows of tables and of paragraphs with math
+  --   editing  the row being typed on in insert mode; math near it isn't drawn yet
+  --   near     whether a row is near the window
+  --   again    draws the note again
+  local view = { buf = buf, scan = scan, add = add, columns = columns, by_row = by_row, editing = editing,
+    near = images.near(buf), again = state.again }
   pieces.start(buf)
   require("notedown.markdown").marks(buf, scan, add_text)
-  require("notedown.blocks").marks(buf, scan, add, function(row, color)
+  require("notedown.block_marks").marks(buf, scan, add, function(row, color)
     if row == editing or not require("notedown.images.terminal").supported(state.again) then return function() end end
-    return pieces.pictures(buf, row, columns, near, state.again, color)
+    return pieces.pictures(view, row, columns, color)
   end)
   require("notedown.justify").marks(buf, scan, add)
   require("notedown.typography").marks(scan, add_text)
@@ -158,8 +166,8 @@ local function marks(buf, state, columns, editing)
       require("notedown.images.terminal").supported(state.again) and pieces.pictures(buf, #scan.lines - 1, columns, near, state.again) or function() end)
   end
   require("notedown.theorems").marks(buf, scan, add, columns, in_group)
-  local table_typed = tables.marks(buf, scan, add, columns, by_row, editing, near, state.again)
-  local group_typed = paragraphs.marks(buf, scan, add, columns, groups, in_group, by_row, editing, near, state.again)
+  local table_typed = tables.marks(view)
+  local group_typed = paragraphs.marks(view, groups, in_group)
   return list, rows, table_typed or group_typed
 end
 
@@ -372,7 +380,7 @@ local function draw_all(buf)
   if not state or not vim.api.nvim_buf_is_valid(buf) then return end
   local win = require("notedown.window").of(buf)
   if not win then return end
-  require("notedown.blocks").set_parts(buf)
+  require("notedown.syntax_tree").set_parts(buf)
   folds.update(buf, win)
   local mode = vim.fn.mode(true):sub(1, 1)
   if mode ~= "c" then
@@ -448,8 +456,8 @@ local function schedule(buf, state)
       and vim.api.nvim_buf_get_changedtick(buf) ~= state.tick
     -- Not in raw mode, where nothing is drawn.
     if not typing or state.raw then return now() end
-    require("notedown.blocks").set_parts(buf)
-    local parser = vim.treesitter.get_parser(require("notedown.blocks").flat(buf), "notedown", { error = false })
+    require("notedown.syntax_tree").set_parts(buf)
+    local parser = vim.treesitter.get_parser(require("notedown.syntax_tree").flat(buf), "notedown", { error = false })
     if not parser then return now() end
     parser:parse(true, now)
   end)

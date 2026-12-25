@@ -16,7 +16,6 @@
 -- video is always below its text, so that it can be watched with the cursor on it.
 
 local blocks = require("notedown.blocks")
-local convert = require("notedown.images.convert")
 
 local M = {}
 
@@ -154,16 +153,9 @@ function M.marks(item, at)
   for r = covering + 1, #rows do
     below[#below + 1] = { { spaces(offset) }, { rows[r], at.group } }
   end
-  if item.caption or at.caption then
-    local most = math.max(1, math.floor(at.columns * CAPTION_WIDTH))
-    if at.caption then
-      for _, line in ipairs(at.caption(most)) do
-        below[#below + 1] = vim.list_extend({ { spaces(column(line[2])) } }, line[1])
-      end
-    else
-      for _, line in ipairs(convert.wrap(item.caption, most)) do
-        below[#below + 1] = { { spaces(column(vim.api.nvim_strwidth(line))) }, { line, "NotedownImageCaption" } }
-      end
+  if at.caption then
+    for _, line in ipairs(at.caption(math.max(1, math.floor(at.columns * CAPTION_WIDTH)))) do
+      below[#below + 1] = vim.list_extend({ { spaces(column(line[2])) } }, line[1])
     end
   end
   -- The number of a formula goes at the right of its middle row, or below it if there's no room.

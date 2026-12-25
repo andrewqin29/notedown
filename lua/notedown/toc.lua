@@ -27,11 +27,8 @@ function M.open()
     widest = math.max(widest, vim.api.nvim_strwidth(lines[i]))
   end
 
-  local outline = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_lines(outline, 0, -1, false, lines)
-  vim.bo[outline].modifiable = false
-  vim.bo[outline].bufhidden = "wipe"
-  vim.bo[outline].filetype = "notedown_toc"
+  local popup = require("notedown.popup")
+  local outline = popup.buffer(lines, "notedown_toc")
   for i, heading in ipairs(list) do
     vim.api.nvim_buf_set_extmark(outline, ns, i - 1, 0, {
       end_col = #lines[i],
@@ -39,39 +36,28 @@ function M.open()
     })
   end
 
-  local win = vim.api.nvim_open_win(outline, true, {
+  local win = popup.open(outline, {
     relative = "win",
     win = src_win,
     row = 0,
     col = 0,
     width = math.max(10, math.min(widest, vim.api.nvim_win_get_width(src_win) - 4)),
     height = math.max(1, math.min(#list, vim.api.nvim_win_get_height(src_win) - 3)),
-    border = "rounded",
-    title = " Contents ",
-    style = "minimal",
-  })
+  }, { title = " Contents " })
   vim.wo[win].cursorline = true
-  vim.wo[win].wrap = false
-  require("notedown.themes").popup(win)
   vim.api.nvim_win_set_cursor(win, { current, 0 })
 
-  local function close()
-    if vim.api.nvim_win_is_valid(win) then vim.api.nvim_win_close(win, true) end
-  end
   local function jump()
     local heading = list[vim.api.nvim_win_get_cursor(win)[1]]
-    close()
+    popup.close(win)
     if vim.api.nvim_win_is_valid(src_win) then
       vim.api.nvim_set_current_win(src_win)
       vim.api.nvim_win_set_cursor(src_win, { heading.row + 1, 0 })
       vim.cmd("normal! zt")
     end
   end
-  local opts = { buffer = outline, nowait = true }
-  vim.keymap.set("n", "<CR>", jump, opts)
-  vim.keymap.set("n", "q", close, opts)
-  vim.keymap.set("n", "<Esc>", close, opts)
-  vim.api.nvim_create_autocmd("WinLeave", { buffer = outline, once = true, callback = close })
+  vim.keymap.set("n", "<CR>", jump, { buffer = outline, nowait = true })
+  popup.close_on(outline, { "q", "<Esc>" }, function() popup.close(win) end)
 end
 
 return M

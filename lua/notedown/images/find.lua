@@ -20,6 +20,7 @@
 -- (queries.lua). The result is cached until the note changes.
 
 local pieces = require("notedown.pieces")
+local util = require("notedown.util")
 
 local M = {}
 
@@ -221,7 +222,7 @@ local function headings(buf, scan, add)
       -- Show footnotes as their numbers.
       local line = scan.lines[heading.row + 1]
       for _, ref in ipairs(refs[heading.row] or {}) do
-        line = line:sub(1, ref.col) .. require("notedown.footnotes").superscript(notes.number[ref.label]) .. line:sub(ref.end_col + 1)
+        line = line:sub(1, ref.col) .. util.superscript(notes.number[ref.label]) .. line:sub(ref.end_col + 1)
       end
       add({
         source = { kind = "heading", text = require("notedown.headings").marked(vim.trim(line:gsub("^#+%s+", ""))), level = heading.level },
@@ -274,8 +275,8 @@ local function math_in_text(buf, scan, add, in_table)
       end
       return row, offset - start + (row == top and left or 0)
     end
-    local function opaque(row, col)
-      local node = root:named_descendant_for_range(row, col, row, col + 1)
+    local function opaque(at, col)
+      local node = root:named_descendant_for_range(at, col, at, col + 1)
       while node and not OPAQUE[node:type()] do node = node:parent() end
       return node ~= nil
     end
