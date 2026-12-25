@@ -195,6 +195,8 @@ local function here(buf)
   return false
 end
 
+function M.detach(buf) buffers[buf] = nil end
+
 function M.attach(buf)
   buffers[buf] = {}
   M.accept(buf)
@@ -203,7 +205,7 @@ function M.attach(buf)
   on({ "TextChanged", "InsertLeave" }, function() check(buf, false) end)
   on({ "TextChangedI", "TextChangedP" }, function() check(buf, true) end)
   -- A command that edits and saves, such as :s/a/b/ | w, saves before TextChanged.
-  on("BufWritePre", function() check(buf, vim.fn.mode():find("^[iR]") ~= nil) end)
+  on("BufWritePre", function() check(buf, require("notedown.util").is_typing()) end)
   on("BufWritePost", function() buffers[buf].modified = vim.bo[buf].modified end)
   on("InsertEnter", function()
     -- By now, o has already added its line.

@@ -44,9 +44,8 @@ local function textoff(win) return vim.fn.getwininfo(win)[1].textoff end
 
 -- The width of the window's text, and the most it could be if it filled the screen.
 function M.columns(win)
-  local info = vim.fn.getwininfo(win)[1]
-  local full = #pads() > 0 and vim.o.columns - info.textoff or info.width - info.textoff
-  return info.width - info.textoff, full
+  local width = require("notedown.window").text_width(win)
+  return width, #pads() > 0 and vim.o.columns - textoff(win) or width
 end
 
 local function close_pads()
@@ -129,6 +128,23 @@ function M.set(width)
   M.layout()
 end
 
+-- :setwidth, with what's typed after it.
+function M.command(args)
+  if args == "" then
+    local text, full = M.columns(vim.api.nvim_get_current_win())
+    local set = M.width > 0 and (M.width .. " columns") or "off (the window's width)"
+    vim.notify(("Width: %s; the text has %d of %d columns"):format(set, text, full))
+    return
+  end
+  local width = tonumber(args)
+  if not width then
+    vim.notify("Setwidth: a number of columns, or 0 for the window's width", vim.log.levels.ERROR)
+    return
+  end
+  M.set(math.floor(width))
+  if width > 0 and width < M.MIN then vim.notify(("Width: %d columns, the least it can be"):format(M.MIN)) end
+end
+
 function M.setup()
   M.width = require("notedown.config").get("width")
   local group = vim.api.nvim_create_augroup("notedown.width", { clear = true })
@@ -163,22 +179,6 @@ function M.setup()
       end
     end,
   })
-
-  vim.api.nvim_create_user_command("Setwidth", function(opts)
-    if opts.args == "" then
-      local text, full = M.columns(vim.api.nvim_get_current_win())
-      local set = M.width > 0 and (M.width .. " columns") or "off (the window's width)"
-      vim.notify(("Width: %s; the text has %d of %d columns"):format(set, text, full))
-      return
-    end
-    local width = tonumber(opts.args)
-    if not width then
-      vim.notify("Setwidth: a number of columns, or 0 for the window's width", vim.log.levels.ERROR)
-      return
-    end
-    M.set(math.floor(width))
-    if width > 0 and width < M.MIN then vim.notify(("Width: %d columns, the least it can be"):format(M.MIN)) end
-  end, { nargs = "?", desc = "Fix the width of notes' text, 0 to fill the window" })
 end
 
 return M

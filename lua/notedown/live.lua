@@ -12,7 +12,8 @@
 
 local M = {}
 
-local rows_of = require("notedown.window").rows_of
+local window = require("notedown.window")
+local rows_of = window.rows_of
 
 -- How long to wait after a key before updating the preview, and the longest it can be
 -- behind while typing (ms).
@@ -41,8 +42,6 @@ local state
 local flipped = false
 
 local function valid(win, buf) return vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == buf end
-
-local function inserting() return vim.fn.mode():find("^[iR]") ~= nil end
 
 -- Position ----------------------------------------------------------------
 
@@ -129,8 +128,7 @@ end
 -- Runs fn(height, width) in a window, with the size of its text.
 local function within(win, fn)
   return vim.api.nvim_win_call(win, function()
-    local info = vim.fn.getwininfo(win)[1]
-    return fn(math.max(2, info.height), math.max(1, info.width - info.textoff))
+    return fn(math.max(2, vim.fn.getwininfo(win)[1].height), math.max(1, window.text_width(win)))
   end)
 end
 
@@ -211,7 +209,7 @@ local function update()
   local s = state
   if not s or not s.since or not vim.api.nvim_buf_is_loaded(s.note) then return end
   s.timer:stop()
-  if inserting() and vim.api.nvim_get_current_win() == s.editor then
+  if require("notedown.util").is_typing() and vim.api.nvim_get_current_win() == s.editor then
     local at = vim.api.nvim_win_get_cursor(s.editor)
     if not require("notedown.images").ready(s.note, s.copy, at[1] - 1, at[2], s.again) then return end
   end
@@ -407,7 +405,7 @@ function M.toggle()
   local ours = state and (win == state.editor or win == state.preview)
   M.close()
   if ours then return end
-  if not require("notedown.window").is_note(vim.api.nvim_win_get_buf(win)) then
+  if not window.is_note(vim.api.nvim_win_get_buf(win)) then
     vim.notify("A live preview is for notes (.nd)", vim.log.levels.WARN)
     return
   end
@@ -443,18 +441,6 @@ function M.to_editor()
   if state and vim.api.nvim_get_current_win() == state.preview and vim.api.nvim_win_is_valid(state.editor) then
     vim.api.nvim_set_current_win(state.editor)
   end
-end
-
-function M.setup()
-  vim.api.nvim_create_user_command("Live", function(args)
-    if args.args == "" then return M.toggle() end
-    if args.args == "flip" then return M.flip() end
-    vim.notify("It's :live or :live flip", vim.log.levels.WARN)
-  end, {
-    nargs = "?",
-    complete = function() return { "flip" } end,
-    desc = "Toggle a live preview beside the note, or flip the two",
-  })
 end
 
 return M

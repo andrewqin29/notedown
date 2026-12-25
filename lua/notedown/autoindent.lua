@@ -83,26 +83,20 @@ function M.attach(buf)
   })
 end
 
-function M.setup()
-  vim.api.nvim_create_user_command("Autoindent", function(args)
-    if args.args == "on" or args.args == "off" then
-      require("notedown.config").set("autoindent", args.args == "on")
-      return vim.notify(M.on() and "Notes are indented when they're saved" or "Notes aren't indented when they're saved")
-    elseif args.args ~= "" then
-      return vim.notify("It's :autoindent, :autoindent on or :autoindent off", vim.log.levels.WARN)
-    end
-    require("notedown.live").to_editor()
-    local buf = vim.api.nvim_get_current_buf()
-    if vim.bo[buf].filetype ~= "notedown" then return vim.notify("notedown: :autoindent works in notes", vim.log.levels.WARN) end
-    if not vim.bo[buf].modifiable then
-      return vim.notify("notedown: the note can't be edited in reading mode", vim.log.levels.WARN)
-    end
-    M.format(buf)
-  end, {
-    nargs = "?",
-    complete = function() return { "on", "off" } end,
-    desc = "Indent what's in >> blocks, or do it on each save",
-  })
+-- :autoindent, with what's typed after it.
+function M.command(args)
+  if args == "on" or args == "off" then
+    require("notedown.config").set("autoindent", args == "on")
+    return vim.notify(M.on() and "Notes are indented when they're saved" or "Notes aren't indented when they're saved")
+  elseif args ~= "" then
+    return vim.notify("It's :autoindent, :autoindent on or :autoindent off", vim.log.levels.WARN)
+  end
+  require("notedown.live").to_editor()
+  local warn = require("notedown.util").warn
+  local buf = vim.api.nvim_get_current_buf()
+  if vim.bo[buf].filetype ~= "notedown" then return warn(":autoindent works in notes") end
+  if not vim.bo[buf].modifiable then return warn("the note can't be edited in reading mode") end
+  M.format(buf)
 end
 
 return M

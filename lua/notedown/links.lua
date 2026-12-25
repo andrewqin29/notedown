@@ -14,10 +14,12 @@
 -- and notes are underlined.
 
 local theorems = require("notedown.theorems")
+local util = require("notedown.util")
 
 local M = {}
 
 local cache = setmetatable({}, { __mode = "k" }) -- keyed by scan (blocks.lua); a change to the note makes a new scan
+local unknown = setmetatable({}, { __mode = "k" }) -- the same, for M.unknown
 
 -- Inside these, brackets and web addresses are just text.
 local OPAQUE = { code_span = true, latex_block = true, image = true, inline_link = true, uri_autolink = true,
@@ -34,8 +36,8 @@ local OPAQUE = { code_span = true, latex_block = true, image = true, inline_link
 function M.list(buf, scan)
   if cache[scan] then return cache[scan] end
   local list = {}
-  cache[scan] = list
-  local flat = require("notedown.blocks").flat(buf) -- the buffer that the nodes are in
+  cache[scan], unknown[scan] = list, {}
+  local flat = require("notedown.syntax_tree").flat(buf) -- the buffer that the nodes are in
 
   local function taken(root, row, col)
     local node = root:named_descendant_for_range(row, col, row, col + 1)
@@ -102,7 +104,14 @@ function M.list(buf, scan)
             bare = true }
         end
       end
-      for _, ref in ipairs(line:find("@", 1, true) and theorems.references(buf, scan, line) or {}) do
+      local refs, others = {}, {}
+      if line:find("@", 1, true) then refs, others = theorems.references(buf, scan, line) end
+      for _, word in ipairs(others) do
+        if not taken(root, row, word[1] - 1) then
+          table.insert(unknown[scan], { row = row, col = word[1] - 1, end_col = word[2] - 1, label = word[3] })
+        end
+      end
+      for _, ref in ipairs(refs) do
         if not taken(root, row, ref[1] - 1) then
           list[#list + 1] = { row = row, col = ref[1] - 1, end_row = row, end_col = ref[2] - 1, theorem = ref[3] }
         end
@@ -112,15 +121,29 @@ function M.list(buf, scan)
   return list
 end
 
+-- The words after an @ that aren't a theorem's label, each { row, col, end_col, label }.
+function M.unknown(buf, scan)
+  M.list(buf, scan)
+  return unknown[scan]
+end
+
 -- Headings are compared in this form: "The Third Theorem!" is the-third-theorem. Other
 -- programs write links to headings this way too.
 local slug = theorems.slug
 
+local rows = setmetatable({}, { __mode = "k" }) -- by the list of headings: each one's row, by slug
+
 -- The row of a heading (from 0), or nil.
 local function find_heading(buf, name)
-  for _, heading in ipairs(require("notedown.headings").list(buf)) do
-    if slug(heading.text) == slug(name) then return heading.row end
+  local list = require("notedown.headings").list(buf)
+  if not rows[list] then
+    rows[list] = {}
+    for _, heading in ipairs(list) do
+      local key = slug(heading.text)
+      rows[list][key] = rows[list][key] or heading.row
+    end
   end
+  return rows[list][slug(name)]
 end
 
 -- Parses an address into { url }, or { path, heading } with either part optional.
@@ -130,10 +153,7 @@ local function target(buf, address)
   end
   if address:find("^file://") then return { path = require("notedown.uri").to_fname(address) } end
   address = require("notedown.uri").decode(address)
-  local function full(path)
-    if not path:find("^[/~]") then path = require("notedown.window").folder(buf) .. "/" .. path end
-    return vim.fs.normalize(path)
-  end
+  local function full(path) return util.full_path(path, require("notedown.window").folder(buf)) end
   -- Check the whole address first, since a file name can contain a #.
   if address:sub(1, 1) ~= "#" and vim.uv.fs_stat(full(address)) then return { path = full(address) } end
   local path, heading = address:match("^([^#]*)#?(.*)$")
@@ -145,6 +165,13 @@ local function missing(buf, link)
   local to = target(buf, link.address)
   if to.path then return vim.uv.fs_stat(to.path) == nil end
   return to.heading ~= nil and find_heading(buf, to.heading) == nil
+end
+
+-- What's missing for a link to work, for diagnostics.lua, or nil.
+function M.problem(buf, link)
+  if not missing(buf, link) then return nil end
+  local to = target(buf, link.address)
+  return to.path and "there's no file " .. vim.fn.fnamemodify(to.path, ":~:.") or "there's no heading " .. to.heading
 end
 
 -- Whether the link goes to a web page or another note.
@@ -220,8 +247,6 @@ local function under_cursor(buf)
   end
 end
 
-local function warn(text) vim.notify("notedown: " .. text, vim.log.levels.WARN) end
-
 local function go_to(row, opened)
   if not opened then vim.cmd("normal! m'") end
   vim.api.nvim_win_set_cursor(0, { row + 1, 0 })
@@ -232,7 +257,7 @@ end
 -- so that Ctrl-o goes to the previous note.
 local function go_to_heading(name, opened)
   local row = find_heading(vim.api.nvim_get_current_buf(), name)
-  if not row then return warn("no heading " .. name) end
+  if not row then return util.warn("no heading " .. name) end
   go_to(row, opened)
 end
 
@@ -246,14 +271,14 @@ end
 
 local function open_file(to)
   local stat = vim.uv.fs_stat(to.path)
-  if not stat and not to.path:find("%.nd$") then return warn("no file " .. vim.fn.fnamemodify(to.path, ":~")) end
+  if not stat and not to.path:find("%.nd$") then return util.warn("no file " .. vim.fn.fnamemodify(to.path, ":~")) end
   if stat and stat.type == "file" and not is_text(to.path) then
     local _, problem = vim.ui.open(to.path)
-    return problem and warn(problem)
+    return problem and util.warn(problem)
   end
   require("notedown.live").to_editor()
   local ok, problem = pcall(vim.cmd.edit, vim.fn.fnameescape(to.path))
-  if not ok then return warn((tostring(problem):gsub("^.-(E%d+:)", "%1"))) end
+  if not ok then return util.warn((tostring(problem):gsub("^.-(E%d+:)", "%1"))) end
   if stat then
     if to.heading then go_to_heading(to.heading, true) end
   else
@@ -278,7 +303,7 @@ function M.follow()
   local to = target(buf, link.address)
   if to.url then
     local _, problem = vim.ui.open(to.url)
-    if problem then warn(problem) end
+    if problem then util.warn(problem) end
   elseif to.path then
     open_file(to)
   elseif to.heading then

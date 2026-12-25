@@ -112,10 +112,10 @@ t.test("Enter asks before replacing a PDF or making a folder", function()
 end)
 
 t.test("a picture's caption is under it, and its formulas are found before they're made", function()
-  local page = export.read(t.open({ '>> image "The set $G$"', "a.png", "<<" }))
+  local read = export.read(t.open({ '>> image "The set $G$"', "a.png", "<<" }))
   local wanted = {}
-  export.html(page, function(source) wanted[#wanted + 1] = source.text or vim.fs.basename(source.path) end)
+  export.html(read, function(source) wanted[#wanted + 1] = source.text or vim.fs.basename(source.path) end)
   t.ok(vim.list_contains(wanted, "G") and vim.list_contains(wanted, "a.png"), vim.inspect(wanted))
-  local html = export.html(page, function() return { path = "/tmp/x.svg", width = 10, height = 15 } end)
+  local html = export.html(read, function() return { path = "/tmp/x.svg", width = 10, height = 15 } end)
   t.ok(html:find('class="display".-class="caption"[^>]*>The set <img'))
 end)

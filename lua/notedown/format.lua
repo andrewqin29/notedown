@@ -7,7 +7,7 @@
 local M = {}
 
 -- Matches the start of a list item, so that its other lines are indented to its text.
--- ('formatlistpat' normally holds the pattern for on-screen wrapping, from blocks.lua.)
+-- ('formatlistpat' normally holds the pattern for on-screen wrapping, from block_marks.lua.)
 local ITEM = [[^\s*\%(\d\+[.)]\|[-*+]\)\s\+]]
 
 -- Splits the rows from first to last into the ranges to wrap, each { first, last }.
@@ -36,7 +36,7 @@ end
 
 function M.expr()
   -- While typing with 'textwidth' set, let Neovim wrap.
-  if vim.fn.mode():find("^[iR]") then return 1 end
+  if require("notedown.util").is_typing() then return 1 end
   local buf, first, count = vim.api.nvim_get_current_buf(), vim.v.lnum - 1, vim.v.count
   local parts = M.parts(buf, first, first + count - 1)
   local below = vim.api.nvim_buf_line_count(buf) - first - count
