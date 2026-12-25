@@ -158,6 +158,18 @@ function M.marks(item, at)
       below[#below + 1] = vim.list_extend({ { spaces(column(line[2])) } }, line[1])
     end
   end
+  -- The number of a formula goes at the right of its middle row, or below it if there's no room.
+  local number = item.number and "(" .. item.number .. ")"
+  local middle = math.ceil(#rows / 2)
+  if number and offset + at.width + 1 + #number > at.columns then
+    below[#below + 1] = { { spaces(at.columns - #number) }, { number, "NotedownNumber" } }
+  elseif number and middle > covering then
+    local line = below[middle - covering]
+    vim.list_extend(line, { { spaces(at.columns - #number - offset - at.width) }, { number, "NotedownNumber" } })
+  elseif number and not at.hidden then
+    add(item.first + middle - 1, 0, { virt_text = { { number, "NotedownNumber" } }, virt_text_win_col = at.columns - #number,
+      hl_mode = "combine" })
+  end
   if at.hidden and not stays then below = vim.tbl_map(function() return { { "" } } end, below) end
   if #at.callouts > 0 then
     below = vim.tbl_map(function(line) return M.in_callouts(at.callouts, line) end, below)

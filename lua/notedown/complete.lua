@@ -5,7 +5,7 @@
 --   after >> video       auto, loop, mute, left, right, center
 --   after >> image       left, right, center
 --   after >> title       boxed (and the other way around)
---   after @              the names of the note's theorems
+--   after @              the names of the note's theorems and numbered formulas
 
 local blocks = require("notedown.blocks")
 
@@ -86,7 +86,7 @@ local function labels(buf, scan, row, col, before)
   if not typed or scan.verbatim[row] or scan.fenced[row] then return {} end
   local theorems = require("notedown.theorems")
   local items, seen = {}, {}
-  for i, block in ipairs(theorems.list(buf, scan)) do
+  for i, block in ipairs(vim.list_extend(vim.list_slice(theorems.list(buf, scan)), theorems.equations(buf, scan))) do
     -- Offer the number instead if the theorem has no name, or if a number is being
     -- typed.
     local label = not typed:find("^%d") and block.label or block.number

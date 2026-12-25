@@ -359,6 +359,14 @@ local function draw_callout(note, block)
   draw_end(note, block)
 end
 
+-- The number of a formula, while its text shows. Its image has one too (images/).
+local function draw_number(note, block)
+  note.add(block.first, 0, false, {
+    virt_text = { { "(" .. block.number .. ") ", "NotedownNumber" } },
+    virt_text_pos = "right_align",
+  }, nil, function() return not require("notedown.images").shown_at(note.buf, block.first) end)
+end
+
 -- Adds the marks for render.lua. `pictures` is described above.
 function M.marks(buf, scan, add, pictures)
   -- A bar goes over spaces that autoindent.lua added, if there are any left on the row, and
@@ -387,6 +395,8 @@ function M.marks(buf, scan, add, pictures)
       draw_banner(note, block)
     elseif kind.bg then
       draw_callout(note, block)
+    elseif block.number then
+      draw_number(note, block)
     end
     -- An image covers the others (images/). Without images, their text shows.
   end

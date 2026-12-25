@@ -12,7 +12,7 @@
 --             the tag replaces the title.
 --   theorem, lemma, corollary, proposition, definition, example, proof
 --             see theorems.lua
---   latex     formulas, one per line
+--   latex     formulas, one per line. With a label after the tag, they get a number (theorems.lua)
 --   tikz      a drawing. \begin{tikzpicture} is optional.
 --   mermaid   a diagram
 --   image     the path or URL of a picture. After the tag there can be its width, as a

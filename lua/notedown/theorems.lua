@@ -18,6 +18,9 @@
 -- ">> theorem First isomorphism theorem @iso". @3.2.1 works too, but doesn't follow the
 -- theorem if its number changes.
 --
+-- Formulas with a label are numbered too, by a count of their own: ">> latex @energy" has
+-- (3.2.1) at the right, and @energy shows as that.
+--
 -- A block that starts on the line right after another's << is joined to it, and they
 -- show as one block.
 
@@ -43,6 +46,7 @@ local function typed_number(text)
   return number and #number:match("^%d+") <= 3 and number or nil
 end
 
+local equations = setmetatable({}, { __mode = "k" }) -- the same as cache, for M.equations
 local cache = setmetatable({}, { __mode = "k" }) -- keyed by scan (blocks.lua); a change to the note makes a new scan
 
 -- The note's theorem blocks in order. Adds these fields to each: name, number and
@@ -50,18 +54,20 @@ local cache = setmetatable({}, { __mode = "k" }) -- keyed by scan (blocks.lua); 
 -- whether it's joined to the block before and after it.
 function M.list(buf, scan)
   if cache[scan] then return cache[scan] end
-  local list = {}
-  cache[scan] = list
+  local list, all_blocks = {}, {}
+  cache[scan], equations[scan] = list, {}
   for _, block in ipairs(scan.blocks) do
-    if block.kind.theorem then list[#list + 1] = block end
+    local label = block.kind.math and block.title:match("%f[@]@([%w_\128-\255][%w_\128-\255-]*)%s*$")
+    if label then block.label = vim.fn.tolower(label) end
+    if block.kind.theorem or label then all_blocks[#all_blocks + 1] = block end
   end
-  if #list == 0 then return list end
-  table.sort(list, function(a, b) return a.first < b.first end)
+  if #all_blocks == 0 then return list end
+  table.sort(all_blocks, function(a, b) return a.first < b.first end)
 
   local headings = require("notedown.headings")
   local all, at, chapter, section = headings.list(buf), 1, nil, nil
-  local counts, ends = {}, {}
-  for _, block in ipairs(list) do
+  local counts, ends = { theorem = {}, math = {} }, {}
+  for _, block in ipairs(all_blocks) do
     while all[at] and all[at].row < block.first do
       local number = typed_number(all[at].text)
       if all[at].level == 1 then
@@ -72,11 +78,16 @@ function M.list(buf, scan)
       at = at + 1
     end
     local kind = block.kind
+    if kind.numbered or kind.math then
+      local within = section or chapter and chapter .. ".0" or ""
+      local count = kind.math and counts.math or counts.theorem
+      count[within] = (count[within] or 0) + 1
+      block.number = (within ~= "" and within .. "." or "") .. count[within]
+    end
+    list[#list + 1] = kind.theorem and block or nil
+    if kind.math then table.insert(equations[scan], block) end
     block.rest = ""
     if kind.numbered then
-      local within = section or chapter and chapter .. ".0" or ""
-      counts[within] = (counts[within] or 0) + 1
-      block.number = (within ~= "" and within .. "." or "") .. counts[within]
       local name, label = block.title:match("^(.-)%s*%f[@]@([%w_-]+)$")
       name = vim.trim(name or block.title)
       if name ~= "" then
@@ -86,17 +97,25 @@ function M.list(buf, scan)
       end
       block.label = label and vim.fn.tolower(label)
     end
-    block.tag = kind.theorem .. (block.rest == "" and ":" or "")
-    local before = ends[block.first - 1]
-    if before and #before.parents == #block.parents then before.followed, block.joined = true, true end
-    ends[block.last] = block
+    if kind.theorem then
+      block.tag = kind.theorem .. (block.rest == "" and ":" or "")
+      local before = ends[block.first - 1]
+      if before and #before.parents == #block.parents then before.followed, block.joined = true, true end
+      ends[block.last] = block
+    end
   end
   return list
 end
 
+-- The note's numbered formulas in order, with their number and label.
+function M.equations(buf, scan)
+  M.list(buf, scan)
+  return equations[scan]
+end
+
 local by_label = setmetatable({}, { __mode = "k" }) -- also keyed by scan
 
--- The first theorem with this label or number.
+-- The first theorem or formula with this label, or theorem with this number.
 function M.find(buf, scan, label)
   local found = by_label[scan]
   if not found then
@@ -105,12 +124,16 @@ function M.find(buf, scan, label)
     for _, block in ipairs(M.list(buf, scan)) do
       for _, name in ipairs({ block.label or block.number, block.number }) do found[name] = found[name] or block end
     end
+    for _, block in ipairs(M.equations(buf, scan)) do found[block.label] = found[block.label] or block end
   end
   return found[vim.fn.tolower(label)]
 end
 
 -- The text shown for a reference to the block.
-function M.reference(block) return block.kind.theorem .. " " .. block.number end
+function M.reference(block)
+  if block.kind.math then return "(" .. block.number .. ")" end
+  return block.kind.theorem .. " " .. block.number
+end
 
 -- The references in a line, each { from, to (exclusive), block }, in bytes from 1.
 -- Words that aren't a label, and email addresses, don't count. The words are the second value,

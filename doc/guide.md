@@ -108,6 +108,16 @@ name in lowercase, with dashes, or one of your own at the end of the first line:
 `>> theorem First isomorphism theorem @iso`. `@3.0.1` works the same, but stays that
 number when blocks added before it change the numbers; a name follows its theorem.
 
+A formula gets a number too if you give it a label. `@energy` then shows as "(3.2.1)":
+
+```
+>> latex @energy
+E = mc^2
+<<
+```
+
+Formulas have their own count, so a theorem can have the same number.
+
 ### While you write
 
 With [blink.cmp](https://github.com/saghen/blink.cmp) or [nvim-cmp](https://github.com/hrsh7th/nvim-cmp), typing `>>` offers the

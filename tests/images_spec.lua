@@ -85,6 +85,21 @@ t.test("an image over its lines, centered, with more below", function()
   t.eq(marks({}, { lines = { "a", "b" }, width = 4, height = 3 }), { "0:0 hide at 8 <4>", "1:0 at 8 <4>", "1:0 / 8 <4>" })
 end)
 
+t.test("a formula's number is at the right of its middle row, or below without room", function()
+  local item = { type = "math", first = 0, last = 1, col = 0, end_col = 2, number = "1" }
+  local function at(columns, height)
+    local out = {}
+    for _, mark in ipairs(layout.marks(item, { lines = { "xx", "yy" }, width = 4, height = height, group = "Image", columns = columns, callouts = {} })) do
+      if mark[3].virt_text and mark[3].virt_text[1][1] == "(1)" then out = { mark[1], mark[3].virt_text_win_col } end
+      for i, line in ipairs(mark[3].virt_lines or {}) do
+        if line[#line][1] == "(1)" then out = { "below", i } end
+      end
+    end
+    return out
+  end
+  t.eq({ at(20, 1), at(20, 3), at(20, 6), at(9, 1) }, { { 0, 17 }, { 1, 17 }, { "below", 1 }, { "below", 1 } })
+end)
+
 t.test("an image in a line of text: in it when one row tall, else below", function()
   local item = { col = 2, end_col = 3 }
   t.eq(marks(item, { lines = { "a b c" }, width = 4, height = 1 }), { "0:2 hide inline <4>" })

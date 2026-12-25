@@ -241,6 +241,9 @@ function Page:block(block, at)
   if not item then return self:typed(block.first, block.last) end
   if kind.banner then return self:banner(item.source) end
   local shown = self:display(item.source, { block.first, block.last }, at, item.share, item.align)
+  if block.number then
+    return ('<div id="r%d" class="equation">%s<span class="number">(%s)</span></div>'):format(block.first, shown, block.number)
+  end
   if not item.caption then return shown end
   -- Also in the first round, which finds the caption's math.
   local color, asset = "NotedownImageCaption", self.asset(item.source)

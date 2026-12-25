@@ -11,6 +11,7 @@
 --   share         how much of the text's width one takes, up to 1, if the note says
 --   align         "left", "right" or "center", for one
 --   left          the column that one on the left starts in
+--   number        the number of a formula, if it has one (theorems.lua)
 --   key           identifies the image, even after other parts of the note change
 --
 -- Images come from >> blocks (blocks.lua), # and ## headings (headings.lua), theorem
@@ -167,6 +168,7 @@ local function banner(scan, block)
 end
 
 local function blocks(buf, scan, add)
+  require("notedown.theorems").list(buf, scan) -- numbers the formulas
   for _, block in ipairs(scan.blocks) do
     local kind = block.kind
     if kind.video or kind.picture then file(buf, scan, block, add) end
@@ -196,6 +198,7 @@ local function blocks(buf, scan, add)
         add({
           source = { kind = kind.math and "latex" or kind.chart, text = text },
           type = kind.math and "math" or "chart",
+          number = kind.math and block.number or nil,
           first = block.first,
           last = block.last,
           col = 0,
