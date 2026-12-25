@@ -159,7 +159,7 @@ end
 function Page:code(block)
   local lines = require("notedown.blocks").inside(self.scan, block)
   local by_row = {}
-  for _, hl in ipairs(require("notedown.blocks").highlights(block.kind, lines)) do
+  for _, hl in ipairs(require("notedown.code").highlights(block.kind, lines)) do
     by_row[hl[1]] = by_row[hl[1]] or {}
     table.insert(by_row[hl[1]], hl)
   end

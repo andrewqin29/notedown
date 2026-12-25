@@ -1,4 +1,4 @@
--- Draws notes. Collects the marks (extmarks) from markdown.lua, blocks.lua, links.lua,
+-- Draws notes. Collects the marks (extmarks) from markdown.lua, block_marks.lua, links.lua,
 -- tables.lua and the other parts of the format, and puts them in the buffer. Marks are
 -- worked out again when the text or the window's width changes, not when the cursor
 -- moves.
@@ -58,7 +58,7 @@ local WINDOW = {
   -- Wrap between words.
   linebreak = true,
   -- Indent wrapped list items and quotes to line up with their text, using
-  -- 'formatlistpat' (see list_pattern in blocks.lua).
+  -- 'formatlistpat' (see list_pattern in block_marks.lua).
   breakindent = true,
   breakindentopt = "list:-1",
 }
@@ -144,7 +144,7 @@ local function marks(buf, state, columns, editing)
   local near = images.near(buf)
   pieces.start(buf)
   require("notedown.markdown").marks(buf, scan, add_text)
-  require("notedown.blocks").marks(buf, scan, add, function(row, color)
+  require("notedown.block_marks").marks(buf, scan, add, function(row, color)
     if row == editing or not require("notedown.images.terminal").supported(state.again) then return function() end end
     return pieces.pictures(buf, row, columns, near, state.again, color)
   end)
@@ -367,7 +367,7 @@ local function draw_all(buf)
   if not state or not vim.api.nvim_buf_is_valid(buf) then return end
   local win = require("notedown.window").of(buf)
   if not win then return end
-  require("notedown.blocks").set_parts(buf)
+  require("notedown.syntax_tree").set_parts(buf)
   folds.update(buf, win)
   local mode = vim.fn.mode(true):sub(1, 1)
   if mode ~= "c" then
@@ -443,8 +443,8 @@ local function schedule(buf, state)
       and vim.api.nvim_buf_get_changedtick(buf) ~= state.tick
     -- Not in raw mode, where nothing is drawn.
     if not typing or state.raw then return now() end
-    require("notedown.blocks").set_parts(buf)
-    local parser = vim.treesitter.get_parser(require("notedown.blocks").flat(buf), "notedown", { error = false })
+    require("notedown.syntax_tree").set_parts(buf)
+    local parser = vim.treesitter.get_parser(require("notedown.syntax_tree").flat(buf), "notedown", { error = false })
     if not parser then return now() end
     parser:parse(true, now)
   end)

@@ -37,7 +37,7 @@ function M.list(buf, scan)
   if cache[scan] then return cache[scan] end
   local list = {}
   cache[scan], unknown[scan] = list, {}
-  local flat = require("notedown.blocks").flat(buf) -- the buffer that the nodes are in
+  local flat = require("notedown.syntax_tree").flat(buf) -- the buffer that the nodes are in
 
   local function taken(root, row, col)
     local node = root:named_descendant_for_range(row, col, row, col + 1)
