@@ -54,7 +54,7 @@ local SECTIONS = {
     { ":autoindent", "indents what's in >> blocks by two spaces, which only shows in the text as typed" },
     { ":autoindent on", "does that each time a note is saved; :autoindent off stops it" },
     { ":config", "all settings, in one file; F1 there lists the defaults" },
-    { ":export", "saves the note as a PDF: type where, pick its colors" },
+    { ":export", "saves the note as a PDF, or as Markdown if the path ends in .md or .qmd" },
     { ":Notedown", "rendering off and on" },
     { ":help  F1", "this help; :help topic for nvim's" },
   },

@@ -435,6 +435,11 @@ The text can be selected and searched, links and references work, and the headin
 PDF's outline. Folded proofs and outputs are open in it, a video is one frame of it, and what can't be
 shown is as typed.
 
+A path that ends in `.md` saves Markdown as GitHub and most other programs read it, and one in `.qmd`, a
+[Quarto](https://quarto.org) document. In Markdown, theorems are quotes with their number, and
+references are links to them. In Quarto they use its own theorems, formulas and citations,
+so it numbers them itself. TikZ drawings are saved next to the file as SVGs.
+
 ## How it's built
 
 `lua/notedown/init.lua` lists the parts. `render.lua` draws each note: every

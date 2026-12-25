@@ -1,5 +1,6 @@
 -- The popup for :export. It asks where to save the PDF and in which colors, and
--- export.lua makes it.
+-- export.lua makes it. A path that ends in .md or .qmd is saved as Markdown instead
+-- (export_markdown.lua).
 --
 --   ╭─ Export to PDF ────────────────────────────────────────────╮
 --   │  Save as   ~/notes/algebra.pdf                             │
@@ -100,8 +101,6 @@ function M.open()
   local note = vim.api.nvim_get_current_buf()
   if vim.bo[note].filetype ~= "notedown" then return warn("only notes can be exported") end
   local export = require("notedown.export")
-  local missing = export.missing()
-  if missing then return warn(":export " .. missing) end
 
   local name = vim.api.nvim_buf_get_name(note)
   local folder = name ~= "" and vim.fs.dirname(name) or vim.fn.getcwd()
@@ -127,6 +126,7 @@ function M.open()
   local win
 
   local function text() return vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or "" end
+  local function as_markdown() return text():find("%.q?md%s*$") ~= nil end
 
   -- The window's position and size for a number of lines.
   local function shape(lines)
@@ -157,14 +157,15 @@ function M.open()
       local more = #list - math.min(#list, from + SHOWN - 1)
       if more > 0 then lines[#lines] = { { INDENT }, { ("… %d more"):format(more + 1), "NotedownFold" } } end
     end
-    local row = { { "  Colors    " } }
-    for i, choice in ipairs(colors) do
+    local markdown = as_markdown()
+    local row = { { "  Colors    " }, markdown and { "none in Markdown", "NotedownFold" } or nil }
+    for i, choice in ipairs(markdown and {} or colors) do
       row[#row + 1] = { (i == chosen and "● " or "○ ") .. choice.name .. "   ", i ~= chosen and "NotedownFold" or nil }
     end
     vim.list_extend(lines, { { { "" } }, row, { { "" } } })
     vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
     vim.api.nvim_buf_set_extmark(buf, ns, 0, 0, { virt_text = { { LABEL } }, virt_text_pos = "inline", right_gravity = false })
-    vim.api.nvim_buf_set_extmark(buf, ns, 0, #text(), { virt_text = { { ".pdf", "NotedownFold" } }, virt_text_pos = "inline",
+    vim.api.nvim_buf_set_extmark(buf, ns, 0, #text(), { virt_text = { { markdown and "" or ".pdf", "NotedownFold" } }, virt_text_pos = "inline",
       virt_lines = lines })
     if win then
       local place = shape(#lines + 1)
@@ -180,7 +181,7 @@ function M.open()
   local height = draw()
   win = vim.api.nvim_open_win(buf, true, vim.tbl_extend("error", shape(height), {
     border = "rounded",
-    title = " Export to PDF ",
+    title = " Export to PDF, .md or .qmd ",
     title_pos = "center",
     footer = " Tab completes · ↑↓ colors · Enter saves · Esc closes ",
     footer_pos = "center",
@@ -253,7 +254,13 @@ function M.open()
       message = "Type a name for it"
       return draw()
     end
-    local path = full(typed, folder) .. ".pdf"
+    local markdown = as_markdown()
+    local missing = not markdown and export.missing()
+    if missing then
+      message = "A PDF " .. missing
+      return draw()
+    end
+    local path = full(typed, folder) .. (markdown and "" or ".pdf")
     local short = vim.fn.fnamemodify(path, ":~")
     local dir = vim.fs.dirname(path)
     local there, stat = vim.uv.fs_stat(path), vim.uv.fs_stat(dir)
@@ -275,17 +282,19 @@ function M.open()
       return draw()
     end
     local choice = colors[chosen]
-    if #colors > 1 then keep(choice.id) end
+    if #colors > 1 and not markdown then keep(choice.id) end
     close()
     vim.notify("notedown: saving " .. short .. " …")
-    export.save(note, path, choice.theme, function(problem, wrong)
+    local function done(problem, wrong)
       if problem then return vim.notify("notedown: " .. problem, vim.log.levels.ERROR) end
       if wrong > 0 then
         return warn(("saved %s; %s couldn't be shown, and %s as typed"):format(short, wrong == 1 and "1 thing" or wrong .. " things",
           wrong == 1 and "is" or "are"))
       end
       vim.notify("notedown: saved " .. short)
-    end)
+    end
+    if markdown then return require("notedown.export_markdown").save(note, path, done) end
+    export.save(note, path, choice.theme, done)
   end
 
   local function map(keys, fn)

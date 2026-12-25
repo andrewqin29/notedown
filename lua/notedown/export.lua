@@ -692,6 +692,7 @@ local function make(source, base, gray, flip, in_theme)
   end
   return { svg = svg, width = width, height = height }
 end
+M.make = make -- for export_markdown.lua
 
 -- Saves the note as a PDF at `path`, in the Print theme, or in the current one if
 -- `print` is nil. Calls done(problem, count): the problem is nil if it worked, and
