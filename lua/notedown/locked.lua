@@ -195,6 +195,8 @@ local function here(buf)
   return false
 end
 
+function M.detach(buf) buffers[buf] = nil end
+
 function M.attach(buf)
   buffers[buf] = {}
   M.accept(buf)
