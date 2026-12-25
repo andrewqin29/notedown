@@ -170,5 +170,11 @@ t.test("the file has every setting as it is, and those are the ones used", funct
     write((table.concat(lines, "\n"):gsub("raed", "raw"):gsub("fold_output = 15", "fold_output = 3")))
     every("saved")
     t.eq(config.get("fold_output"), 3)
+    -- Those of a section go together, with or without a comma or comment before them.
+    t.eq(config.complete((config.new():gsub("  %-%- [^\n]*\n  colors[^\n]*\n", ""))):gsub("%s+", " "),
+      (config.new():gsub("%s+", " ")))
+    local added = config.complete('return {\n  theme = "nord", -- mine\n  export_folder = "a"\n}')
+    t.ok(added:find('^return {\n  theme = "nord", %-%- mine\n  %-%- ') and added:find("title_size.*export_folder"), added)
+    t.ok(config.read(added), added)
   end)
 end)

@@ -279,6 +279,9 @@ closes, and say so.
 | `breadcrumb`    | `true`      | the current headings, at the top of the window |
 | `smooth_scroll` | `true`      | scroll smoothly in reading mode and the live preview |
 | `heading_font`  | `"auto"`    | the font of large headings; `"auto"` is the terminal's |
+| `heading_sizes` | `{ 1.5, 1.25 }` | how large `#` and `##` are, compared to the text |
+| `title_size`    | `2.25`      | how large `>> title` is, compared to the text; subtitles follow it |
+| `colors`        | `{}`        | [colors to change](#colors) in the theme |
 | `autoindent`    | `false`     | indent what's in blocks on each save |
 | `live_side`     | `"left"`    | the side of the live preview, or `"right"` |
 | `image_folder`  | `"images"`  | where `:paste` saves pictures, from the note's folder |
@@ -357,6 +360,21 @@ black, white and grays turned around on a light one.
 
 To make your own, put a file of colors in `~/.config/nvim/lua/notedown/themes/`; two
 colors are enough. See [themes/README.md](../lua/notedown/themes/README.md).
+
+### Colors
+
+The [setting](#settings) `colors` changes some of the colors in whichever theme is on, also the default one. It
+takes the names that theme files use, which are listed in [themes/README.md](../lua/notedown/themes/README.md):
+
+```lua
+colors = {
+  link = "#88aaff",
+  headings = { "#ffcc00", [3] = "#c0a0ff" }, -- # and ###
+},
+```
+
+What follows from a color changes with it, such as a callout's background. A PDF in the Print theme keeps its
+own colors.
 
 Colors are highlight groups ([highlights.lua](../lua/notedown/highlights.lua)) that a colorscheme
 can set.
