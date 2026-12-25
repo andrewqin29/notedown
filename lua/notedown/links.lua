@@ -130,11 +130,19 @@ end
 -- programs write links to headings this way too.
 local slug = theorems.slug
 
+local rows = setmetatable({}, { __mode = "k" }) -- by the list of headings: each one's row, by slug
+
 -- The row of a heading (from 0), or nil.
 local function find_heading(buf, name)
-  for _, heading in ipairs(require("notedown.headings").list(buf)) do
-    if slug(heading.text) == slug(name) then return heading.row end
+  local list = require("notedown.headings").list(buf)
+  if not rows[list] then
+    rows[list] = {}
+    for _, heading in ipairs(list) do
+      local key = slug(heading.text)
+      rows[list][key] = rows[list][key] or heading.row
+    end
   end
+  return rows[list][slug(name)]
 end
 
 -- Parses an address into { url }, or { path, heading } with either part optional.
