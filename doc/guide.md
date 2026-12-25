@@ -285,6 +285,7 @@ closes, and say so.
 | `autoindent`    | `false`     | indent what's in blocks on each save |
 | `live_side`     | `"left"`    | the side of the live preview, or `"right"` |
 | `image_folder`  | `"images"`  | where `:paste` saves pictures, from the note's folder |
+| `tmux_passthrough` | `false`  | in tmux, turn on `allow-passthrough` for the pane, which images need |
 | `image_width`   | `80`        | the widest a picture is if its tag has no size, in % of the text |
 | `run`           | `{}`        | your own commands for [running code](#running-code) |
 | `run_timeout`   | `60`        | seconds until a program is stopped |
