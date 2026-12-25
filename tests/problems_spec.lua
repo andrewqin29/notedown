@@ -32,3 +32,10 @@ t.test("math in text says what's wrong only with the cursor on it, in a table an
     t.eq(said(), false)
   end)
 end)
+
+t.test("LaTeX: a mistake in the setting latex isn't blamed on the formula", function()
+  local log = "! Undefined control sequence.\nl.4 \\nope\n"
+  local problems = require("notedown.images.problems")
+  t.eq(problems.latex(log, "x", { text = "\\nope", last = 5 }), "in the setting latex: LaTeX doesn't know \\nope")
+  t.eq(problems.latex(log, "x", { text = "", last = 3 }), "LaTeX doesn't know \\nope")
+end)

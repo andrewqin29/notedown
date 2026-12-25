@@ -57,6 +57,19 @@ t.test("a wrong formula and diagram say why", function()
   t.ok(not path and problem and problem ~= "", "a reason")
 end)
 
+t.test("the setting latex has macros for formulas, and is blamed for its own mistakes", function()
+  local config = require("notedown.config")
+  local function with(latex)
+    local result
+    t.with({ { config, "values", { latex = latex } } }, function()
+      result = { make({ kind = "latex", text = "\\[\\Hom(A, B)\\]" }) }
+    end)
+    return result[1] ~= nil, result[2]
+  end
+  t.eq({ with("\\DeclareMathOperator{\\Hom}{Hom}") }, { true })
+  t.eq({ with("\\nope") }, { false, "in the setting latex: LaTeX doesn't know \\nope" })
+end)
+
 t.test("a note is saved as a PDF, with its text and images", function()
   local buf = t.open({ "# Groups", "", "By @lagrange, $x^2$.", "", ">> theorem Lagrange", "The order divides.", "<<", "", ">> latex", "a = b", "<<",
     "", ">> mermaid", "graph LR", "A --> B", "<<" })

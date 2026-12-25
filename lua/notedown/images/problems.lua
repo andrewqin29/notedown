@@ -32,8 +32,15 @@ local LATEX = {
   { "^Package pgf Error: No shape named [`']?(.-)' is known", "there's no node named %1" },
 }
 
--- The message for a LaTeX log. `source` is what was typed.
-function M.latex(log, source)
+-- The message for a LaTeX log. `source` is what was typed. `setting` is the user's own macros and
+-- packages: their text, and the last line of the document they can be on.
+function M.latex(log, source, setting)
+  if setting then
+    local line, file = tonumber(log:match("\nl%.(%d+)")), log:match("! LaTeX Error: File `(.-)%.?%w*' not found")
+    if open_braces(setting.text) ~= 0 or line and line <= setting.last or file and setting.text:find(file, 1, true) then
+      return "in the setting latex: " .. M.latex(log, setting.text)
+    end
+  end
   local open = open_braces(source)
   if open > 0 then return "a } is missing" end
   if open < 0 then return "there's a } too many" end
