@@ -237,6 +237,9 @@ function Page:block(block, at)
   if not item then return self:typed(block.first, block.last) end
   if kind.banner then return self:banner(item.source) end
   local shown = self:display(item.source, { block.first, block.last }, at, item.share, item.align)
+  if block.number then
+    return ('<div id="r%d" class="equation">%s<span class="number">(%s)</span></div>'):format(block.first, shown, block.number)
+  end
   if not item.caption then return shown end
   -- Also in the first round, which finds the caption's math.
   local color, asset = "NotedownImageCaption", self.asset(item.source)
@@ -503,6 +506,8 @@ pre { font: inherit; font-size: 0.9rem; line-height: 1.45; white-space: pre-wrap
 .head { font-weight: bold; line-height: 1.4; margin-bottom: 0.5em; break-after: avoid; display: flow-root; }
 .tag { padding: 0.05em 0.35em; } .name { text-decoration: underline; text-underline-offset: 0.15em; }
 .number { float: right; font-size: 1rem; font-weight: normal; }
+.equation { position: relative; break-inside: avoid; } .equation .display { padding: 0 4em; }
+.equation .number { position: absolute; float: none; right: 0; top: 50%; transform: translateY(-50%); }
 .end { float: right; margin-left: 1em; } .ending { margin: 0; height: 1.5em; }
 .boxed { width: fit-content; border: 0.75pt solid; padding: 0.4em 0.9em; margin: 0.9em 0; break-inside: avoid; }
 .banner { text-align: center; color: TITLE; font-weight: bold; line-height: 1.35; margin: 0.6rem 0; break-inside: avoid; }

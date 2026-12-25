@@ -319,7 +319,7 @@ function M.draw(buf)
     -- Everything the image and its marks depend on, except its row. (A picture's file
     -- is checked again when the cursor enters or leaves it.)
     local before, after = beside(scan, item)
-    local around = { window, scan.pad[item.first], item.col, item.end_col, tostring(before), tostring(after), table.concat(lines, "\n") }
+    local around = { window, scan.pad[item.first], item.col, item.end_col, tostring(before), tostring(after), item.number or "", table.concat(lines, "\n") }
     for _, callout in ipairs(callouts) do around[#around + 1] = callout.kind.bg end
     local text = table.concat(around, "\n")
     if drawn and drawn.text == text and drawn.hidden == hidden and there(drawn) and in_place(buf, item, drawn) then

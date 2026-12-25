@@ -1,5 +1,5 @@
 -- Mistakes in a note that would otherwise go unnoticed, as Neovim's diagnostics: labels that two
--- theorems have, references and links to what isn't there, and blocks without a <<. They're looked
+-- theorems or formulas have, references and links to what isn't there, and blocks without a <<. They're looked
 -- for a moment after the last change, but not while typing.
 
 local M = {}
@@ -23,13 +23,14 @@ function M.find(buf)
   end
 
   local first, named = {}, false
-  for _, block in ipairs(require("notedown.theorems").list(buf, scan)) do
+  local theorems = require("notedown.theorems")
+  for _, block in ipairs(vim.list_extend(vim.list_slice(theorems.list(buf, scan)), theorems.equations(buf, scan))) do
     if block.label then
       named = true
       local other = first[block.label]
       if other then
         add(block.first, 0, #scan.lines[block.first + 1], WARN,
-          ("@%s goes to the %s in line %d, which has the same label"):format(block.label, other.kind.theorem:lower(), other.first + 1))
+          ("@%s goes to the %s in line %d, which has the same label"):format(block.label, other.kind.theorem and other.kind.theorem:lower() or "formula", other.first + 1))
       else
         first[block.label] = block
       end
@@ -37,7 +38,7 @@ function M.find(buf)
   end
   -- In a note without names, an @ is something else.
   for _, word in ipairs(named and links.unknown(buf, scan) or {}) do
-    add(word.row, word.col, word.end_col, HINT, ("there's no theorem @%s"):format(word.label))
+    add(word.row, word.col, word.end_col, HINT, ("there's no theorem or formula @%s"):format(word.label))
   end
   for _, link in ipairs(links.list(buf, scan)) do
     local problem = link.address and not link.address:find("%.nd$") and links.problem(buf, link)

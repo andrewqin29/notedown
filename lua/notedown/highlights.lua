@@ -44,6 +44,8 @@ local GROUPS = {
   NotedownDash = { "LineNr", function(t) return t.dim end },
   -- A table's borders
   NotedownTableBorder = { "LineNr", function(t) return t.dim end },
+  -- The number of a formula
+  NotedownNumber = { "Comment", function(t) return t.dim end },
   -- A footnote's number in the text
   NotedownFootnoteRef = { "@markup.link", function(t) return t.link end },
   -- A link to a missing file or heading
