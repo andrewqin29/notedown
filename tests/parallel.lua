@@ -45,7 +45,8 @@ function M.run(tests, jobs)
   local next_part
 
   local function done(part, result, late)
-    local ok, bad = result.stdout:match("(%d+) passed, (%d+) failed\n$")
+    -- (the last such line, and not the end: images are cleared as nvim quits)
+    local ok, bad = result.stdout:match(".*\n(%d+) passed, (%d+) failed\n")
     passed = passed + (tonumber(ok) or 0)
     local fails = result.stdout:match("\n(FAIL .*)\n%d+ passed")
     if fails then failed[#failed + 1] = fails end
