@@ -50,7 +50,7 @@ local REST = 300
 local zone_ns = vim.api.nvim_create_namespace("notedown.zone")
 
 -- Window options while a note is rendered. Otherwise, they have the global value from
--- when notedown started.
+-- when the first note was opened.
 local WINDOW = {
   -- Hide concealed text completely, except on the cursor's line.
   conceallevel = 3,
@@ -490,6 +490,18 @@ local function detach(buf)
   if vim.api.nvim_buf_is_valid(buf) then vim.api.nvim_clear_autocmds({ group = group, buffer = buf }) end
 end
 
+function M.attached(buf) return buffers[buf] ~= nil end
+
+-- Stops rendering a buffer whose filetype has changed, and gives its windows their own options
+-- again.
+function M.detach(buf)
+  detach(buf)
+  for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+    for name in pairs(WINDOW) do set_option(win, name, defaults[name]) end
+    folds.reset(win)
+  end
+end
+
 -- Starts rendering the buffer, and returns whether it does.
 function M.attach(buf)
   if buffers[buf] then
@@ -608,7 +620,7 @@ function M.toggle()
 end
 
 function M.setup()
-  for name in pairs(WINDOW) do defaults[name] = vim.o[name] end
+  for name in pairs(WINDOW) do defaults[name] = vim.go[name] end
   -- Draw images that come near the window.
   vim.api.nvim_create_autocmd("WinScrolled", {
     group = group,

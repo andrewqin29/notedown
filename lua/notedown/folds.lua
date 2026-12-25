@@ -106,6 +106,20 @@ local function set_options(win)
   end
 end
 
+-- Gives a window that no longer shows a note its own options back.
+function M.reset(win)
+  local wo = vim.wo[win]
+  if wo.foldexpr == EXPR then
+    for _, name in ipairs({ "foldexpr", "foldmethod", "foldlevel", "foldenable", "foldminlines", "foldtext" }) do
+      local_option(win, name, vim.go[name])
+    end
+  end
+  for name, value in pairs({ fillchars = "fold: ", winhighlight = "Folded:NotedownFolded" }) do
+    local parts = vim.tbl_filter(function(part) return part ~= value end, vim.split(wo[name], ",", { plain = true, trimempty = true }))
+    local_option(win, name, table.concat(parts, ","))
+  end
+end
+
 -- The window's closed folds, in the form of state.closed.
 local function read_closed(win, state)
   local closed = {}
@@ -286,7 +300,7 @@ function M.detach(buf)
 end
 
 function M.setup()
-  -- A search opens the fold it lands in only if Enter was typed directly. init.lua maps
+  -- A search opens the fold it lands in only if Enter was typed directly. commands.lua maps
   -- Enter, so do it here.
   vim.api.nvim_create_autocmd("CmdlineLeave", {
     group = vim.api.nvim_create_augroup("notedown.folds", { clear = true }),

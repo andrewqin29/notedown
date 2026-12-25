@@ -166,3 +166,36 @@ t.test("a block deleted while it runs has no output, and a moved one its own", f
   finish()
   t.eq(vim.list_slice(lines(), 7, 11), { "<<", ">> output", "a", "<<", "text" })
 end)
+
+t.test("pictures the code makes go under its output, and the next run replaces them", function()
+  local folder = vim.fn.tempname()
+  vim.fn.mkdir(folder, "p")
+  local path = folder .. "/a.nd"
+  vim.fn.writefile({ ">> sh", 'cd "$NOTEDOWN_PLOTS"; echo one > b.png; echo two > a.txt; echo hi', "<<", "text" }, path)
+  vim.cmd.edit(path)
+  t.settle()
+  press(2)
+  finish()
+  local first = lines()[8]
+  t.eq(vim.list_slice(lines(), 4, 10), { ">> output", "hi", "<<", ">> image", first, "<<", "text" })
+  t.ok(first:find("^%s*images/a%-plot%-%x+%.png$"), first)
+  first = folder .. "/" .. vim.trim(first)
+  t.eq(vim.fn.readfile(first), { "one" })
+
+  -- The size and caption stay.
+  vim.api.nvim_buf_set_lines(0, 6, 7, false, { '>> image 50 "Mine"' })
+  vim.api.nvim_buf_set_lines(0, 1, 2, false, { 'cd "$NOTEDOWN_PLOTS"; echo three > 1.png; sleep 0.02; echo four > 0.png' })
+  t.settle()
+  press(8) -- (on the picture)
+  finish()
+  local second = folder .. "/" .. vim.trim(lines()[7])
+  t.eq(vim.list_slice(lines(), 4, 12),
+    { ">> output", "<<", '>> image 50 "Mine"', lines()[7], "<<", ">> image", lines()[10], "<<", "text" })
+  t.eq(vim.fn.readfile(second), { "three" })
+
+  -- The old file is only deleted once the note closes without it.
+  vim.cmd("silent write")
+  t.ok(vim.uv.fs_stat(first))
+  vim.cmd("bwipeout!")
+  t.eq({ vim.uv.fs_stat(first) ~= nil, vim.uv.fs_stat(second) ~= nil }, { false, true })
+end)
