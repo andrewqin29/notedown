@@ -47,6 +47,7 @@ end
 
 -- Where a path in the note is.
 local function at(folder, path) return path:find("^[/~]") and vim.fs.normalize(path) or folder .. "/" .. path end
+M.at = at
 
 -- The first path of the form images/note-1.png that isn't taken.
 local function numbered(folder, images, note, extension)
