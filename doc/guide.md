@@ -347,7 +347,7 @@ run = {
 
 An output can't be edited, only deleted whole: `dd` on its `output` line.
 
-Plots go under the output, each in an `>> image` block, and the next run replaces them. In Python,
+Plots go under the output, each in an `>> image` block, and the next successful run replaces them. In Python,
 that's what `plt.show()` does with matplotlib. In any language, it's every picture the code saves in
 the folder `$NOTEDOWN_PLOTS`, such as in R:
 
@@ -356,8 +356,9 @@ png(file.path(Sys.getenv("NOTEDOWN_PLOTS"), "a.png")); plot(cars)
 ```
 
 A width, side or caption you add to one stays when you run the code again. The files are in the
-setting `image_folder`, named like `images/note-plot-1f2e3d4c.png`. Those the note no longer has are
-deleted when it closes. The note needs a file for plots, so save a new one first.
+setting `image_folder`, named like `images/note-plot-1f2e3d4c.png`. Old files stay on disk.
+If a run fails, stops or can't save its pictures, the previous plots stay in the note too.
+The note needs a file for plots, so save a new one first.
 
 Packages are the ones already installed for the language. A block can also say what it needs:
 
