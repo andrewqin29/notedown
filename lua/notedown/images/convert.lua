@@ -44,12 +44,15 @@ local MERMAID = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") 
 
 -- Programs ---------------------------------------------------------------
 
-local running, queue = 0, {}
+-- `continued` has the next steps of images that are already being made. They go before those
+-- in `queue`, so that the first images of a note don't wait for a step of all the others.
+local running, queue, continued = 0, {}, {}
+local resumed -- the coroutine that a finished program has just continued
 
 local function start_next()
-  while running < AT_ONCE and #queue > 0 do
+  while running < AT_ONCE and (#continued > 0 or #queue > 0) do
     running = running + 1
-    table.remove(queue, 1)()
+    table.remove(#continued > 0 and continued or queue, 1)()
   end
 end
 
@@ -64,15 +67,19 @@ local function run(command, cwd)
   local co = coroutine.running()
   local function done(result)
     running = running - 1
-    start_next()
     if result.missing then
       stopped[co] = "needs " .. command[1] .. ", which isn't installed"
     elseif result.code == 124 then
       stopped[co] = ("%s took longer than %d seconds"):format(command[1], TIMEOUT / 1000)
     end
-    assert(coroutine.resume(co, result.code == 0, result.stdout or "", result.stderr or ""))
+    resumed = co
+    local ok, err = coroutine.resume(co, result.code == 0, result.stdout or "", result.stderr or "")
+    resumed = nil
+    start_next()
+    assert(ok, err)
   end
-  queue[#queue + 1] = function()
+  local list = co == resumed and continued or queue
+  list[#list + 1] = function()
     local ok = pcall(vim.system, command, { cwd = cwd, timeout = TIMEOUT, env = ENV }, vim.schedule_wrap(done))
     if not ok then vim.schedule(function() done({ code = -1, missing = true }) end) end -- not installed
   end
