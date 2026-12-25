@@ -78,7 +78,7 @@ function Page:keep(html)
 end
 
 local function image(asset, style, alt)
-  return ('<img src="%s" alt="%s" style="%s">'):format(vim.uri_from_fname(asset.path), escape(alt or ""), style)
+  return ('<img src="%s" alt="%s" style="%s">'):format(require("notedown.uri").from_fname(asset.path), escape(alt or ""), style)
 end
 
 -- Math in a line of text, in a color.
@@ -729,7 +729,7 @@ function M.save(buf, path, print, done)
       -- Use a separate profile, since the user's may be open.
       local printed, _, errors, why = convert.run({ M.browser(), "--headless", "--disable-gpu", "--no-first-run",
         "--user-data-dir=" .. dir .. "/profile", "--no-pdf-header-footer", "--generate-pdf-document-outline",
-        "--print-to-pdf=" .. dir .. "/note.pdf", vim.uri_from_fname(dir .. "/note.html") })
+        "--print-to-pdf=" .. dir .. "/note.pdf", require("notedown.uri").from_fname(dir .. "/note.html") })
       if not printed or not vim.uv.fs_stat(dir .. "/note.pdf") then
         return finish(why or "Chrome couldn't print it: " .. (vim.trim(errors):match("[^\n]*$") or ""))
       end
