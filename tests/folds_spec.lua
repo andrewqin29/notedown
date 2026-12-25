@@ -124,15 +124,15 @@ t.test("a note a session brings back has its folds as they were, and as notes sh
     vim.api.nvim_win_set_cursor(0, { line, 0 })
     t.keys("<CR>")
   end
-  local function closed() return { vim.fn.foldclosed(1), vim.fn.foldclosed(5), vim.fn.foldclosed(11) } end
-  t.eq(closed(), { 1, -1, -1 })
+  local function closed_at() return { vim.fn.foldclosed(1), vim.fn.foldclosed(5), vim.fn.foldclosed(11) } end
+  t.eq(closed_at(), { 1, -1, -1 })
   local before, options, session = t.body(), vim.o.sessionoptions, vim.fn.tempname()
   vim.o.sessionoptions = "buffers,folds"
   vim.cmd("mksession " .. session)
   vim.cmd("silent only | enew | silent %bwipeout!")
   vim.cmd("silent source " .. session)
   t.settle()
-  t.eq({ closed(), vim.wo.foldtext }, { { 1, -1, -1 }, "" })
+  t.eq({ closed_at(), vim.wo.foldtext }, { { 1, -1, -1 }, "" })
   t.eq(t.body(), before)
   vim.o.sessionoptions = options
 end)

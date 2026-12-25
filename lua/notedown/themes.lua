@@ -8,6 +8,7 @@
 -- windows.
 
 local highlights = require("notedown.highlights")
+local util = require("notedown.util")
 
 local M = {}
 
@@ -70,7 +71,7 @@ function M.list()
       local ok, theme = pcall(dofile, path)
       local wrong = not ok and tostring(theme) or problem(theme)
       if wrong then
-        vim.notify(("notedown: can't use the theme %s: %s"):format(id, wrong), vim.log.levels.WARN)
+        util.warn(("can't use the theme %s: %s"):format(id, wrong))
       else
         found[id] = { id = id, name = theme.name or id, theme = theme }
       end
@@ -156,7 +157,7 @@ local function named(name)
   for _, entry in ipairs(M.list()) do
     if entry.id == name:lower() or entry.name:lower() == name:lower() then return entry end
   end
-  vim.notify("notedown: no theme " .. name, vim.log.levels.WARN)
+  util.warn("no theme " .. name)
 end
 
 -- Switches to the theme and colors in the settings.
@@ -184,8 +185,9 @@ end
 local ns = vim.api.nvim_create_namespace("notedown.themes")
 local SAMPLE = "██"
 
--- Writes the list: each theme's name and a sample of its colors.
-local function draw(buf, list, kept)
+-- Makes the buffer with the list: each theme's name and a sample of its colors. Also returns
+-- its width.
+local function list_buffer(list, kept)
   local widest = 0
   for _, entry in ipairs(list) do widest = math.max(widest, vim.api.nvim_strwidth(entry.name)) end
   local lines = {}
@@ -193,7 +195,7 @@ local function draw(buf, list, kept)
     local space = (" "):rep(widest - vim.api.nvim_strwidth(entry.name))
     lines[i] = (entry.id == kept and " ● " or "   ") .. entry.name .. space .. "   " .. SAMPLE:rep(5) .. " "
   end
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  local buf = require("notedown.popup").buffer(lines, "notedown_themes")
   for i, entry in ipairs(list) do
     local colors
     if entry.theme then
@@ -211,7 +213,7 @@ local function draw(buf, list, kept)
       vim.api.nvim_buf_set_extmark(buf, ns, i - 1, at + (k - 1) * #SAMPLE, { end_col = at + k * #SAMPLE, hl_group = group })
     end
   end
-  return vim.api.nvim_strwidth(lines[1])
+  return buf, vim.api.nvim_strwidth(lines[1])
 end
 
 function M.open()
@@ -220,51 +222,31 @@ function M.open()
     if entry.id == M.current then before = i end
   end
   before = before or 1
-  local buf = vim.api.nvim_create_buf(false, true)
-  local width = draw(buf, list, list[before].id)
-  vim.bo[buf].modifiable = false
-  vim.bo[buf].bufhidden = "wipe"
-  vim.bo[buf].filetype = "notedown_themes"
+  local popup = require("notedown.popup")
+  local buf, width = list_buffer(list, list[before].id)
   local footer = " Enter keeps · Esc goes back "
-  width = math.min(math.max(width, vim.api.nvim_strwidth(footer)), vim.o.columns - 4)
-  local height = math.max(1, math.min(#list, vim.o.lines - vim.o.cmdheight - 4))
-  local win = vim.api.nvim_open_win(buf, true, {
-    relative = "editor",
-    row = math.floor((vim.o.lines - vim.o.cmdheight - height - 2) / 2),
-    col = math.floor((vim.o.columns - width - 2) / 2),
-    width = math.max(1, width),
-    height = height,
-    border = "rounded",
-    title = " Themes ",
-    title_pos = "center",
-    footer = footer,
-    footer_pos = "center",
-    style = "minimal",
-  })
+  local win = popup.open(buf, popup.centered(math.max(width, vim.api.nvim_strwidth(footer)), #list),
+    { title = " Themes ", title_pos = "center", footer = footer, footer_pos = "center" })
   vim.wo[win].cursorline = true
-  vim.wo[win].wrap = false
   vim.api.nvim_win_set_cursor(win, { before, 0 })
-  M.popup(win)
 
   local done = false
   local function close(kept)
     if done then return end
     done = true
     if kept then keep() elseif M.current ~= list[before].id then show(list[before]) end
-    if vim.api.nvim_win_is_valid(win) then vim.api.nvim_win_close(win, true) end
+    popup.close(win)
   end
   local function look()
     local entry = list[vim.api.nvim_win_get_cursor(win)[1]]
     if not done and entry.id ~= M.current then show(entry) end
   end
   vim.api.nvim_create_autocmd("CursorMoved", { buffer = buf, callback = look })
-  vim.api.nvim_create_autocmd("WinLeave", { buffer = buf, once = true, callback = function() close(false) end })
-  local opts = { buffer = buf, nowait = true }
   vim.keymap.set("n", "<CR>", function()
     look()
     close(true)
-  end, opts)
-  for _, key in ipairs({ "q", "<Esc>" }) do vim.keymap.set("n", key, function() close(false) end, opts) end
+  end, { buffer = buf, nowait = true })
+  popup.close_on(buf, { "q", "<Esc>" }, function() close(false) end)
 end
 
 function M.setup()

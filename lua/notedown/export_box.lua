@@ -12,14 +12,14 @@
 -- else, including the .pdf, is virtual text, so it can't be edited. Paths are relative
 -- to the note's folder, unless they start with / or ~.
 
+local util = require("notedown.util")
+
 local M = {}
 
 local ns = vim.api.nvim_create_namespace("notedown.export")
 
 local LABEL, INDENT = "  Save as   ", (" "):rep(12)
 local WIDTH, SHOWN = 64, 6 -- the smallest width, and how many matches to show
-
-local function warn(text) vim.notify("notedown: " .. text, vim.log.levels.WARN) end
 
 -- The last choice, "print" or "theme".
 local function file() return vim.fn.stdpath("state") .. "/notedown/export" end
@@ -46,12 +46,6 @@ local function choices()
   return { print, current }
 end
 
--- The full path for what was typed, relative to `folder`.
-local function full(path, folder)
-  if not path:find("^[/~]") then path = folder .. "/" .. path end
-  return vim.fs.normalize(path)
-end
-
 -- Folders and PDFs that complete the path: { text, the path with it; name }.
 function M.matches(path, folder)
   local dir, start = path:match("^(.*/)([^/]*)$")
@@ -60,7 +54,7 @@ function M.matches(path, folder)
     dir, start = "", path
   end
   local folders, pdfs = {}, {}
-  local where = full(dir, folder)
+  local where = util.full_path(dir, folder)
   for name, type in vim.fs.dir(where) do
     if vim.startswith(name:lower(), start:lower()) and (name:sub(1, 1) ~= "." or start:sub(1, 1) == ".") then
       if type == "link" then
@@ -98,10 +92,10 @@ end
 
 function M.open()
   local note = vim.api.nvim_get_current_buf()
-  if vim.bo[note].filetype ~= "notedown" then return warn("only notes can be exported") end
-  local export = require("notedown.export")
+  if vim.bo[note].filetype ~= "notedown" then return util.warn("only notes can be exported") end
+  local export, popup = require("notedown.export"), require("notedown.popup")
   local missing = export.missing()
-  if missing then return warn(":export " .. missing) end
+  if missing then return util.warn(":export " .. missing) end
 
   local name = vim.api.nvim_buf_get_name(note)
   local folder = name ~= "" and vim.fs.dirname(name) or vim.fn.getcwd()
@@ -178,17 +172,13 @@ function M.open()
   end
 
   local height = draw()
-  win = vim.api.nvim_open_win(buf, true, vim.tbl_extend("error", shape(height), {
-    border = "rounded",
+  win = popup.open(buf, shape(height), {
     title = " Export to PDF ",
     title_pos = "center",
     footer = " Tab completes · ↑↓ colors · Enter saves · Esc closes ",
     footer_pos = "center",
-    style = "minimal",
-  }))
-  vim.wo[win].wrap = false
+  })
   vim.wo[win].sidescrolloff = 0
-  require("notedown.themes").popup(win)
   vim.cmd("startinsert!")
 
   local function close()
@@ -196,7 +186,7 @@ function M.open()
     local closing = win
     win = nil
     vim.cmd("stopinsert")
-    if vim.api.nvim_win_is_valid(closing) then vim.api.nvim_win_close(closing, true) end
+    popup.close(closing)
   end
 
   local function put(path)
@@ -253,7 +243,7 @@ function M.open()
       message = "Type a name for it"
       return draw()
     end
-    local path = full(typed, folder) .. ".pdf"
+    local path = util.full_path(typed, folder) .. ".pdf"
     local short = vim.fn.fnamemodify(path, ":~")
     local dir = vim.fs.dirname(path)
     local there, stat = vim.uv.fs_stat(path), vim.uv.fs_stat(dir)
@@ -281,7 +271,7 @@ function M.open()
     export.save(note, path, choice.theme, function(problem, wrong)
       if problem then return vim.notify("notedown: " .. problem, vim.log.levels.ERROR) end
       if wrong > 0 then
-        return warn(("saved %s; %s couldn't be shown, and %s as typed"):format(short, wrong == 1 and "1 thing" or wrong .. " things",
+        return util.warn(("saved %s; %s couldn't be shown, and %s as typed"):format(short, wrong == 1 and "1 thing" or wrong .. " things",
           wrong == 1 and "is" or "are"))
       end
       vim.notify("notedown: saved " .. short)

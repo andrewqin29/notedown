@@ -1,0 +1,69 @@
+>> title
+A first note
+>> subtitle
+What notedown can do, on one page
+<<
+<<
+
+Put the cursor on a line to see how it's typed. `F1` lists everything you can write, `:read` is for reading, and `:live` shows the note as typed beside its preview.
+
+## 1. Text
+
+Text can be *bold*, _italic_, ==highlighted== or --struck through--, with `code` and [links](https://neovim.io). A footnote[^first] goes at the end.
+
+- A list. `Enter` starts the next item, and `Tab` moves it in.
+  1. Numbers follow by themselves.
+- [x] Something that's done
+- [-] Something that isn't
+
+| Tag | For |
+|--|--|
+| `>> note` | a callout |
+| `>> python` | code that runs |
+
+>> tip
+`Enter` after a tag, such as `>> tip`, adds its closing `<<`.
+<<
+
+## 2. Math
+
+The roots of $ax^2 + bx + c$ are
+
+>> latex
+x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
+<<
+
+>> theorem Vieta
+If $r$ and $s$ are the roots, then $r + s = -b/a$ and $rs = c/a$.
+<<
+>> proof
+Expand $a(x - r)(x - s)$, and compare it with $ax^2 + bx + c$.
+<<
+
+By @vieta, the roots of $x^2 - 5x + 6$ add up to $5$.
+
+>> tikz
+\begin{tikzcd}
+G \arrow[r, "\varphi"] \arrow[d] & H \\
+G/\ker\varphi \arrow[ur, dashed]
+\end{tikzcd}
+<<
+
+## 3. Code
+
+`Shift-Enter` in the block runs it. Change a number and run it again.
+
+>> python
+n = 12
+print([d for d in range(1, n + 1) if n % d == 0])
+<<
+>> output
+[1, 2, 3, 4, 6, 12]
+<<
+
+>> mermaid
+graph LR
+  Write --> Run --> Read
+<<
+
+[^first]: Its number and place are looked after for you.
