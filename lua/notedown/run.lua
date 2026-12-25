@@ -9,7 +9,8 @@
 --   42
 --   <<
 --
--- If the run fails, the tag says how: ">> output exit 1".
+-- If the run fails, the tag says how: ">> output exit 1". Plots go under the output
+-- (plots.lua).
 --
 -- Every block is a separate program, run in the note's folder. Compiled languages are
 -- built in a temporary folder first. You can set your own commands by filetype, either
@@ -120,8 +121,8 @@ local function missing(filetype, lines, code)
   end
 end
 
--- Ask for plain text, and keep plots from opening windows.
-local ENV = { NO_COLOR = "1", TERM = "dumb", MPLBACKEND = "Agg" }
+-- Ask for plain text.
+local ENV = { NO_COLOR = "1", TERM = "dumb" }
 
 -- State by buffer, then by the extmark on a block's >> line: { code (as last run), stop
 -- (a function, while running), started, problem (why it can't run), missing (a package
@@ -202,9 +203,9 @@ local function thousands(n)
   return text
 end
 
--- Runs the steps in order. Calls done(lines, how) with the output of the last step, or
--- of the one that failed; `how` says how it failed, or is nil. Returns a function that
--- stops the run.
+-- Runs the steps in order. Calls done(lines, how, pictures) with the output of the last
+-- step, or of the one that failed; `how` says how it failed, or is nil. Returns a function
+-- that stops the run.
 local function start(steps, filetype, code, cwd, done)
   local dir = vim.fn.tempname()
   vim.fn.mkdir(dir, "p")
@@ -217,6 +218,7 @@ local function start(steps, filetype, code, cwd, done)
     if modules then vim.uv.fs_symlink(modules, dir .. "/node_modules") end
   end
   local values = { FILE = file, DIR = dir, OUT = dir .. "/main", CODE = code }
+  local env = vim.tbl_extend("force", ENV, require("notedown.plots").env(dir, filetype))
   local process, why, finished
   local timer = assert(vim.uv.new_timer())
 
@@ -241,11 +243,13 @@ local function start(steps, filetype, code, cwd, done)
     finished = true
     timer:stop()
     timer:close()
+    local pictures, left = require("notedown.plots").collect(dir)
     vim.fn.delete(dir, "rf")
     -- Remove our temporary folder from compiler messages.
     local lines = M.clean((text:gsub(vim.pesc(dir .. "/"), "")))
     if more > 0 then lines[#lines + 1] = ("… %s more line%s"):format(thousands(more), more == 1 and "" or "s") end
-    done(lines, how)
+    if left > 0 then lines[#lines + 1] = ("… %d more picture%s"):format(left, left == 1 and "" or "s") end
+    done(lines, how, pictures)
   end
 
   local function step(n)
@@ -281,7 +285,7 @@ local function start(steps, filetype, code, cwd, done)
     end
     -- Merge stdout and stderr, to keep their lines in order.
     local ok, result = pcall(vim.system, vim.list_extend({ "sh", "-c", 'exec "$@" 2>&1', "sh" }, command), {
-      cwd = cwd, env = ENV, stdin = input, stdout = read, stderr = false, detach = true,
+      cwd = cwd, env = env, stdin = input, stdout = read, stderr = false, detach = true,
     }, vim.schedule_wrap(function(out)
       local text = table.concat(parts)
       if why then return finish(text, more, why) end
@@ -318,12 +322,17 @@ function M.output(scan, block)
   return other and other.first == row and other.kind.output and other or nil
 end
 
--- The code block that contains the row, or whose output does.
+-- The code block that contains the row, or whose output or plots do.
 local function block_at(scan, row)
   for _, block in ipairs(scan.blocks) do
     if block.kind.code and not block.kind.output then
       local output = row > block.last and M.output(scan, block)
-      if row >= block.first and row <= (output and output.last or block.last) then return block end
+      local last = output and output.last or block.last
+      if row > last then
+        local plots = require("notedown.plots").blocks(scan, last)
+        last = #plots > 0 and plots[#plots].last or last
+      end
+      if row >= block.first and row <= last then return block end
     end
   end
 end
@@ -340,8 +349,8 @@ local function by_row(buf)
   return out
 end
 
--- Writes the output into the note, below its block.
-local function put(buf, run, lines, how)
+-- Writes the output and the pictures into the note, below its block.
+local function put(buf, run, lines, how, pictures)
   if not vim.api.nvim_buf_is_loaded(buf) then return end
   local scan = require("notedown.blocks").scan(buf)
   local block
@@ -359,6 +368,12 @@ local function put(buf, run, lines, how)
   local folds = require("notedown.folds")
   local open = before and folds.long(before.last - before.first - 1) and not folds.closed_at(buf, before.first)
   if before then first, last = before.first, before.last + 1 end
+  local plots = require("notedown.plots")
+  local old = plots.blocks(scan, before and before.last or block.last)
+  if #old > 0 then last = old[#old].last + 1 end
+  local shown, problem = plots.lines(buf, scan, pictures, old, space)
+  if problem then vim.notify("notedown: " .. problem, vim.log.levels.WARN) end
+  vim.list_extend(text, shown)
   if not vim.deep_equal(vim.list_slice(scan.raw, first + 1, last), text) then
     local modifiable = vim.bo[buf].modifiable
     vim.bo[buf].modifiable = true -- the note may be in reading mode by now
@@ -459,13 +474,13 @@ function M.toggle()
   run.code, run.missing = code, nil
   run.started = vim.uv.now()
   local ticking = assert(vim.uv.new_timer())
-  run.stop = start(steps, block.kind.code, program, cwd, function(lines, how)
+  run.stop = start(steps, block.kind.code, program, cwd, function(lines, how, pictures)
     ticking:stop()
     ticking:close()
     run.stop = nil
     if not vim.api.nvim_buf_is_loaded(buf) then return end
     run.missing = how and missing(block.kind.code, lines, code) or nil
-    put(buf, run, lines, how)
+    put(buf, run, lines, how, pictures)
     require("notedown.render").now(buf)
   end)
   -- Starts after a moment, so that quick runs don't show it.
@@ -480,6 +495,7 @@ local function stop_all(buf)
     if run.stop then run.stop("quit") end
   end
   buffers[buf] = nil
+  require("notedown.plots").forget(buf)
 end
 
 function M.attach(buf)

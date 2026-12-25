@@ -86,7 +86,7 @@ M.SETTINGS = {
     { "live_side", "left", one_of("left", "right"), 'the side of the live preview: "left" or "right"' },
   },
   { title = "Pictures",
-    { "image_folder", "images", text, "where :paste saves pictures, from the note's folder" },
+    { "image_folder", "images", text, "where :paste and plots save pictures, from the note's folder" },
     { "image_width", 80, number(1, 100), "the widest a picture is if its tag has no size, in % of the text" },
   },
   { title = "Running code",
