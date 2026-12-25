@@ -414,6 +414,14 @@ note's images, makes each into a PNG and has the terminal show it. The PNGs are
 kept in `stdpath("cache")/notedown`, up to 128 MB: past that, the ones shown
 longest ago are deleted.
 
+The notes and pictures of the README are on the [media](https://github.com/andrewqin29/notedown/tree/media) branch, so
+that installing notedown doesn't download them.
+
+## Releases
+
+[CHANGELOG.md](../CHANGELOG.md) has what changed. To release a version, give it its date there, then tag the commit, as
+`git tag v1.0.0`, and push the tag. With `version = "*"`, lazy.nvim keeps to releases.
+
 ## Tests
 
 ```sh
