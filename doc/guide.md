@@ -402,7 +402,7 @@ shown is as typed.
 part returns marks (extmarks) for the whole buffer after a change, and the
 marks on the cursor's line give way so it shows as typed. `images/` finds the
 note's images, makes each into a PNG and has the terminal show it. The PNGs are
-kept in `stdpath("cache")/notedown`, up to 20 MB: past that, the ones shown
+kept in `stdpath("cache")/notedown`, up to 128 MB: past that, the ones shown
 longest ago are deleted.
 
 ## Tests
