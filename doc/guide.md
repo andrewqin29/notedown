@@ -423,7 +423,10 @@ nvim --headless --clean -u tests/run.lua -- --update   # rewrite the snapshots
 nvim --headless --clean -u tests/run.lua -- --jobs 1   # all, one at a time
 ```
 
-They need only Neovim. Rendering tests compare the screen and marks with
+They need only Neovim. To also draw real formulas, diagrams and PDFs, with the programs for them installed:
+`NOTEDOWN_RENDERING=1 nvim --headless --clean -u tests/run.lua -- rendering`.
+
+The other tests of rendering compare the screen and marks with
 `tests/snapshots/`, drawn from `tests/fixtures/`; review a snapshot's diff
-before committing it. Images can't be checked headless: open
+before committing it. How images look in the terminal can't be checked headless: open
 `tests/manual/images.nd` in Ghostty or kitty and go through it.
