@@ -125,8 +125,12 @@ end
 
 local function capital(name) return name:sub(1, 1):upper() .. name:sub(2) end
 
+local added = {} -- the names of the short commands, by buffer
+
 -- Adds the short commands to a buffer.
 function M.attach(buf)
+  M.detach(buf)
+  added[buf] = {}
   local taken = vim.tbl_extend("force", vim.api.nvim_get_commands({}), vim.api.nvim_buf_get_commands(buf, {}))
   for name, command in pairs(M.COMMANDS) do
     if not taken[capital(name)] then
@@ -135,15 +139,15 @@ function M.attach(buf)
         complete = command.complete and function(start) return starting(command.complete(), start) end or nil,
         desc = "notedown: " .. command.desc,
       })
+      table.insert(added[buf], capital(name))
     end
   end
   vim.keymap.set("c", "<CR>", enter, { buffer = buf, expr = true, replace_keycodes = false, desc = "notedown's commands in lowercase" })
 end
 
 function M.detach(buf)
-  for name, command in pairs(vim.api.nvim_buf_get_commands(buf, {})) do
-    if (command.definition or ""):find("^notedown: ") then vim.api.nvim_buf_del_user_command(buf, name) end
-  end
+  for _, name in ipairs(added[buf] or {}) do pcall(vim.api.nvim_buf_del_user_command, buf, name) end
+  added[buf] = nil
   pcall(vim.keymap.del, "c", "<CR>", { buffer = buf })
 end
 
