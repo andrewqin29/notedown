@@ -117,6 +117,7 @@ local function write(buf, items, scan, moved, inside)
   local lines, pad = scan.lines, scan.pad
   local cursor = vim.api.nvim_win_get_cursor(0)
   local before = {} -- the last item so far, by parent
+  local tick = vim.api.nvim_buf_get_changedtick(buf)
   local shifted = false
   for _, item in ipairs(items) do
     local parent, previous = item.parent, before[item.parent or 0]
@@ -171,6 +172,12 @@ local function write(buf, items, scan, moved, inside)
   end
   -- Outputs are read-only, but they move with their item.
   if shifted then require("notedown.locked").accept(buf) end
+  -- Insert mode counts the next line break against the last line saved for undo.
+  -- After renumbering, save the cursor line last or undo can remove text below it.
+  if vim.api.nvim_buf_get_changedtick(buf) ~= tick then
+    local row = cursor[1] - 1
+    vim.api.nvim_buf_set_text(buf, row, 0, row, 0, { "" })
+  end
   vim.api.nvim_win_set_cursor(0, cursor)
 end
 
