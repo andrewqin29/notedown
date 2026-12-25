@@ -368,12 +368,17 @@ local function put(buf, run, lines, how, pictures)
   local folds = require("notedown.folds")
   local open = before and folds.long(before.last - before.first - 1) and not folds.closed_at(buf, before.first)
   if before then first, last = before.first, before.last + 1 end
-  local plots = require("notedown.plots")
-  local old = plots.blocks(scan, before and before.last or block.last)
-  if #old > 0 then last = old[#old].last + 1 end
-  local shown, problem = plots.lines(buf, scan, pictures, old, space)
-  if problem then require("notedown.util").warn(problem) end
-  vim.list_extend(text, shown)
+  if not how then
+    local plots = require("notedown.plots")
+    local old = plots.blocks(scan, before and before.last or block.last)
+    local shown, problem = plots.lines(buf, scan, pictures, old, space)
+    if problem then
+      require("notedown.util").warn(problem)
+    else
+      if #old > 0 then last = old[#old].last + 1 end
+      vim.list_extend(text, shown)
+    end
+  end
   if not vim.deep_equal(vim.list_slice(scan.raw, first + 1, last), text) then
     local modifiable = vim.bo[buf].modifiable
     vim.bo[buf].modifiable = true -- the note may be in reading mode by now
@@ -495,7 +500,6 @@ local function stop_all(buf)
     if run.stop then run.stop("quit") end
   end
   buffers[buf] = nil
-  require("notedown.plots").forget(buf)
 end
 
 M.detach = stop_all
