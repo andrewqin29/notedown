@@ -171,10 +171,8 @@ end
 -- by others. That's the case for blank ones, and before it, for a callout's first line.
 local function beside(scan, item)
   local function blank(row) return row >= 0 and scan.lines[row + 1] ~= nil and not scan.lines[row + 1]:find("%S") end
-  local before = blank(item.first - 1)
-  for _, block in ipairs(before and {} or scan.blocks) do
-    before = before or block.first == item.first - 1 and block.kind.bg ~= nil and not block.kind.theorem
-  end
+  local block = scan.block[item.first - 1]
+  local before = blank(item.first - 1) or (block ~= nil and block.first == item.first - 1 and block.kind.bg ~= nil and not block.kind.theorem)
   return before, blank(item.last + 1)
 end
 

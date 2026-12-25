@@ -163,9 +163,8 @@ end
 -- their own.
 local function block_rows(buf, row)
   local scan = require("notedown.blocks").scan(buf)
-  for _, block in ipairs(scan.blocks) do
-    if row >= block.first and row <= block.last then return block.first, block.last end
-  end
+  local block = scan.block[row]
+  if block then return block.first, block.last end
   local lines = scan.lines
   local function joins(r)
     local line = lines[r + 1]
@@ -350,10 +349,6 @@ local function draw_marks(buf, win, state)
       if not set[mark] then show(buf, mark) end
     end
   end
-  local function closed_at(row) return folds.closed_at(buf, row) end
-  for _, mark in ipairs(state.whens) do
-    if set[mark] or not mark.when(closed_at) then hide(buf, mark) else show(buf, mark) end
-  end
   for _, mark in ipairs(state.instead or {}) do hide(buf, mark) end
   state.instead = {}
   for _, mark in ipairs(hidden) do
@@ -364,6 +359,7 @@ local function draw_marks(buf, win, state)
   end
   for _, mark in ipairs(state.instead) do show(buf, mark) end
   state.hidden = hidden
+  return set
 end
 
 local function draw_all(buf)
@@ -378,12 +374,16 @@ local function draw_all(buf)
     state.folded = mode == "n" and buf == vim.api.nvim_get_current_buf()
       and folds.closed_at(buf, vim.api.nvim_win_get_cursor(win)[1] - 1) ~= nil
   end
-  draw_marks(buf, win, state)
+  local set = draw_marks(buf, win, state)
   folds.draw(buf, state.shown == true)
   require("notedown.run").draw(buf)
   images.draw(buf)
   -- Some marks depend on whether an image is shown, so update them.
-  if #(state.whens or {}) > 0 then draw_marks(buf, win, state) end
+  if not set then return end
+  local function closed_at(row) return folds.closed_at(buf, row) end
+  for _, mark in ipairs(state.whens) do
+    if set[mark] or not mark.when(closed_at) then hide(buf, mark) else show(buf, mark) end
+  end
 end
 
 -- Whether this is the current buffer and in visual or select mode.

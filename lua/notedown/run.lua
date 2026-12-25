@@ -314,9 +314,8 @@ end
 function M.output(scan, block)
   local row = block.last + 1
   while scan.lines[row + 1] and not scan.lines[row + 1]:find("%S") do row = row + 1 end
-  for _, other in ipairs(scan.blocks) do
-    if other.first == row then return other.kind.output and other or nil end
-  end
+  local other = scan.block[row]
+  return other and other.first == row and other.kind.output and other or nil
 end
 
 -- The code block that contains the row, or whose output does.
