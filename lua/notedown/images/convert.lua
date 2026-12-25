@@ -19,6 +19,7 @@ local cache = require("notedown.images.cache")
 local fonts = require("notedown.images.font")
 local highlights = require("notedown.highlights")
 local problems = require("notedown.images.problems")
+local sandbox = require("notedown.images.sandbox")
 local terminal = require("notedown.images.terminal")
 
 local M = {}
@@ -192,27 +193,34 @@ local function typeset(packages, text, source, color)
     elseif wrong[pdf] then
       return nil, wrong[pdf]
     end
-    local command = { "pdflatex", "-interaction=nonstopmode", "-no-shell-escape", base .. ".tex" }
-    write(base .. ".tex", document(""))
-    local ok = run(command, cache.DIR)
+    -- In an empty folder of its own, since LaTeX can write files where it runs.
+    local folder = base .. ".tex"
+    vim.fn.mkdir(folder, "p")
+    local function finish(...)
+      vim.fn.delete(folder, "rf")
+      return ...
+    end
+    local command = sandbox.latex({ "pdflatex", "-interaction=nonstopmode", "-no-shell-escape", "main.tex" }, folder)
+    write(folder .. "/main.tex", document(""))
+    local ok = run(command, folder)
     -- Anything wider than the page would be cut off, so typeset it again on a wider
     -- page.
-    local log = vim.fn.filereadable(base .. ".log") == 1 and vim.fn.readfile(base .. ".log") or {}
+    local log = vim.fn.filereadable(folder .. "/main.log") == 1 and vim.fn.readfile(folder .. "/main.log") or {}
     if not ok then
       local problem = problems.latex(table.concat(log, "\n"), source)
       if not stopped[coroutine.running()] then wrong[pdf] = problem end
-      return nil, problem
+      return finish(nil, problem)
     end
     local over = 0
     for _, line in ipairs(log) do
       over = math.max(over, tonumber(line:match("^Overfull \\hbox %(([%d.]+)pt too wide%)")) or 0)
     end
     if over > 1 then
-      write(base .. ".tex", document(("=%dpt"):format(PAGE + math.min(over, MOST_OVER) + 10)))
-      ok = run(command, cache.DIR)
+      write(folder .. "/main.tex", document(("=%dpt"):format(PAGE + math.min(over, MOST_OVER) + 10)))
+      ok = run(command, folder)
     end
-    if not ok or vim.fn.getfsize(base .. ".pdf") <= 0 then return nil, "there's nothing in it to show" end
-    return vim.uv.fs_rename(base .. ".pdf", pdf) and pdf
+    if not ok or vim.fn.getfsize(folder .. "/main.pdf") <= 0 then return finish(nil, "there's nothing in it to show") end
+    return finish(vim.uv.fs_rename(folder .. "/main.pdf", pdf) and pdf)
   end
 end
 
@@ -717,6 +725,28 @@ end
 
 local UNREADABLE = "can't read it as a picture"
 local VECTOR = { svg = true, eps = true, ai = true }
+-- ImageMagick goes by the ending, and some of its formats are scripts that can read and write
+-- files. So only these, or no ending, for which it goes by the content.
+local PICTURES = { pdf = true }
+for ext in ("png jpg jpeg jpe jfif gif webp avif heic heif jxl jp2 bmp tif tiff ico psd tga ppm pgm pbm pnm qoi"):gmatch("%S+") do
+  PICTURES[ext] = true
+end
+
+-- For pictures on the web: only https, also after a redirect, and not too large.
+local DOWNLOAD = { "curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https", "--max-redirs", "5", "--max-time", "25",
+  "--max-filesize", tostring(50 * 1024 * 1024) }
+
+-- Why a picture on the web can't be downloaded, or nil. By default none are, since that tells its
+-- server that you opened the note.
+local function refused(url)
+  local allowed = require("notedown.config").get("web_pictures")
+  local host = url:match("^%w+://([^/?#]*)"):gsub("^.*@", ""):gsub(":%d*$", ""):lower()
+  if type(allowed) == "table" then
+    allowed = vim.iter(allowed):any(function(name) return host == name:lower() or vim.endswith(host, "." .. name:lower()) end)
+  end
+  if not allowed then return ("it's on %s: the setting web_pictures allows that"):format(host) end
+  if not url:find("^https://") then return "only https addresses are downloaded" end
+end
 
 function kinds.picture(source)
   local path = source.path
@@ -727,7 +757,11 @@ function kinds.picture(source)
     local input = path
     if url then
       input = base .. ".data"
-      if not run({ "curl", "-fsSL", "-o", input, path }) then return false, "couldn't download it" end
+      local why = refused(path)
+      if why then return false, why end
+      if not run(vim.list_extend(vim.deepcopy(DOWNLOAD), { "-o", input, "--", path })) then
+        return false, "couldn't download it"
+      end
     elseif data then
       input = base .. ".data"
       local ok, decoded = pcall(vim.base64.decode, data)
@@ -737,7 +771,8 @@ function kinds.picture(source)
       return false, problems.no_file(path)
     end
     local ext = path:match("%.(%w+)$")
-    ext = ext and ext:lower()
+    ext = ext and not data and ext:lower()
+    if ext and not url and not PICTURES[ext] and not VECTOR[ext] then return false, UNREADABLE end
     if ext == "pdf" then
       return magick("-density", "192", input .. "[0]", "-background", "white", "-alpha", "remove", "-trim",
         KEEP_DENSITY, out), UNREADABLE
@@ -788,7 +823,7 @@ end
 
 -- Deletes the temporary files of an image.
 function M.clean(base)
-  for _, ext in ipairs({ ".tex", ".pdf", ".aux", ".log", ".mmd", ".json", ".data", ".drawn.png", ".part.png" }) do vim.uv.fs_unlink(base .. ext) end
+  for _, ext in ipairs({ ".mmd", ".json", ".data", ".drawn.png", ".part.png" }) do vim.uv.fs_unlink(base .. ext) end
 end
 
 -- The PNG for a source (find.lua), in a window with `columns` for text, no larger than

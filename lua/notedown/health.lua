@@ -31,7 +31,9 @@ function M.check()
   if #problems == 0 then health.ok("settings: " .. vim.fn.fnamemodify(config.file(), ":~")) end
 
   health.start("notedown: images")
-  if require("notedown.images.terminal").supported() then
+  if not config.get("programs") then
+    health.info("the setting programs is off: formulas, diagrams and so on show as typed")
+  elseif require("notedown.images.terminal").supported() then
     health.ok("the terminal shows images")
   else
     health.warn("the terminal doesn't show images: they show as typed", "Use Ghostty or kitty")
@@ -43,6 +45,14 @@ function M.check()
       health.ok(name .. ": " .. use)
     else
       health.warn(name .. " isn't installed: needed for " .. use)
+    end
+  end
+  if vim.fn.executable("pdflatex") == 1 then
+    if require("notedown.images.sandbox").works() then
+      health.ok("formulas can't read your files")
+    else
+      health.warn("LaTeX runs without a sandbox, so a formula in someone else's note can read your files",
+        vim.fn.has("linux") == 1 and "Install bubblewrap, or set programs = false for such notes" or "Set programs = false for such notes")
     end
   end
   if require("notedown.paste").supported() then

@@ -260,7 +260,7 @@ t.test("a formula is typeset once for any size, and one that's wrong tried once"
   local convert, cache = require("notedown.images.convert"), require("notedown.images.cache")
   local run, width, ran = vim.system, 10, 0
   local function system(command, ...)
-    if command[1] == "pdflatex" then ran = ran + 1 end
+    if vim.list_contains(command, "pdflatex") then ran = ran + 1 end
     return run(command, ...)
   end
   local function made(text, most)

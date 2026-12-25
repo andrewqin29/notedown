@@ -56,9 +56,10 @@ local function ask()
   M.write("\27[>q")
 end
 
--- Whether the terminal can show images. If that isn't known yet, returns false and
+-- Whether to show images: whether the terminal can, and the setting `programs` is on. If that isn't known yet, returns false and
 -- calls `known` later.
 function M.supported(known)
+  if not require("notedown.config").get("programs") then return false end
   if supported == nil and not waiting then
     if not vim.iter(vim.api.nvim_list_uis()):any(function(ui) return ui.stdout_tty end) then return false end
     if vim.env.TMUX then

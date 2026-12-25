@@ -6,6 +6,7 @@ Everything notedown does. The [README](../README.md) has how to install it and t
 - [The format](#the-format)
 - [Commands](#commands)
 - [Running code](#running-code)
+- [Notes from others](#notes-from-others)
 - [Folding](#folding)
 - [Themes](#themes)
 - [PDFs](#pdfs)
@@ -135,7 +136,8 @@ drawings, diagrams and headings are made again at the new size, so they stay sha
 
 ### Pictures
 
-An `>> image` block holds the path of a picture, or its address on the web. After the tag
+An `>> image` block holds the path of a picture, or its address on the web (which needs the setting
+[`web_pictures`](#notes-from-others)). After the tag
 there can be a size, a side and a caption in quotes, or none of them:
 
 ```
@@ -286,6 +288,8 @@ closes, and say so.
 | `live_side`     | `"left"`    | the side of the live preview, or `"right"` |
 | `image_folder`  | `"images"`  | where `:paste` saves pictures, from the note's folder |
 | `image_width`   | `80`        | the widest a picture is if its tag has no size, in % of the text |
+| `programs`      | `true`      | draw formulas, diagrams and so on; if `false`, they show [as typed](#notes-from-others) |
+| `web_pictures`  | `false`     | download pictures on the web: `true`, `false`, or a list of sites |
 | `run`           | `{}`        | your own commands for [running code](#running-code) |
 | `run_timeout`   | `60`        | seconds until a program is stopped |
 | `fold_output`   | `15`        | outputs with more lines than this start folded |
@@ -341,6 +345,22 @@ Packages are the ones already installed for the language. A block can also say w
 - JavaScript and TypeScript: the `node_modules` in the note's folder or over it.
 
 `Shift-Enter` needs a terminal that tells it from `Enter`, as Ghostty and kitty do.
+
+## Notes from others
+
+Opening a note never runs the code in it. It does draw its formulas, diagrams, pictures and videos, with
+the programs that the [README](../README.md) lists. So that a note from someone else can't do harm that way:
+
+- LaTeX can't read your files, has no network, and can only write in an empty folder. On Linux that takes
+  [bubblewrap](https://github.com/containers/bubblewrap); macOS needs nothing more. `:checkhealth notedown` tells
+  whether it works.
+- Pictures on the web aren't downloaded, since that would tell their site that you opened the note. The
+  setting `web_pictures` turns them on, for all sites or some: `web_pictures = { "upload.wikimedia.org" }`.
+  Only `https` addresses and files up to 50 MB are downloaded.
+- With the setting `programs = false`, no other program is started until you run code or use `:export`.
+
+The other programs run as usual, with access to your files. For a note that you don't trust at all,
+use `programs = false`.
 
 ## Folding
 

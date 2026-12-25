@@ -168,13 +168,13 @@ function M.get(source, columns, made, most)
   return image
 end
 
--- Forgets pictures that failed to download at least RETRY ms ago, so that they're tried
--- again. Returns whether there were any.
+-- Forgets pictures that failed to download at least `after` ms ago (by default RETRY), so that
+-- they're tried again. Returns whether there were any.
 M.RETRY = 60000
-function M.retry()
+function M.retry(after)
   local any = false
   for key, image in pairs(images) do
-    if image.failed and vim.uv.now() - image.failed >= M.RETRY then
+    if image.failed and vim.uv.now() - image.failed >= (after or M.RETRY) then
       images[key], image.dropped, any = nil, true, true
     end
   end

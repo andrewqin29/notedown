@@ -52,6 +52,12 @@ local function commands(value)
   end
 end
 
+local function hosts(value)
+  if type(value) == "boolean" then return end
+  local fine = type(value) == "table" and vim.islist(value) and vim.iter(value):all(function(host) return type(host) == "string" end)
+  if not fine then return 'true, false, or a list of sites, such as { "upload.wikimedia.org" }' end
+end
+
 local function sizes(value)
   local size = number(1, 4)
   if type(value) ~= "table" or #value ~= 2 or size(value[1]) or size(value[2]) then
@@ -88,6 +94,10 @@ M.SETTINGS = {
   { title = "Pictures",
     { "image_folder", "images", text, "where :paste saves pictures, from the note's folder" },
     { "image_width", 80, number(1, 100), "the widest a picture is if its tag has no size, in % of the text" },
+  },
+  { title = "Notes from others",
+    { "programs", true, yes_or_no, "draw formulas, diagrams and so on, which needs other programs. If false, they show as typed" },
+    { "web_pictures", false, hosts, 'download pictures on the web: true, false, or a list of sites, such as { "upload.wikimedia.org" }' },
   },
   { title = "Running code",
     { "run", {}, commands, 'your own commands, by language, such as python = { "uv", "run", "$FILE" }' },
@@ -197,6 +207,11 @@ local APPLY = {
   heading_sizes = images,
   title_size = images,
   image_width = images,
+  programs = redraw,
+  web_pictures = function()
+    require("notedown.images.store").retry(0)
+    images()
+  end,
   live_side = function() require("notedown.live").place() end,
   run = redraw,
 }

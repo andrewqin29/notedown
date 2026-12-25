@@ -39,6 +39,11 @@ end
 function M.clean()
   local images, total, now = {}, 0, os.time()
   for name, type in vim.fs.dir(M.DIR) do
+    -- A folder that LaTeX ran in.
+    if type == "directory" and name:find("^%l+%-%x+%-%d+%.tex$") then
+      local stat = vim.uv.fs_stat(M.DIR .. "/" .. name)
+      if stat and now - stat.mtime.sec > LEFT then vim.fn.delete(M.DIR .. "/" .. name, "rf") end
+    end
     local kind = type == "file" and kind_of(name)
     local path = M.DIR .. "/" .. name
     local stat = kind and vim.uv.fs_stat(path)
