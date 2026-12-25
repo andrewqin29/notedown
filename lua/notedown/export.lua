@@ -598,6 +598,18 @@ local function make(source, base, gray, flip, in_theme)
   return { svg = svg, width = width, height = height }
 end
 
+-- Chrome may have printed on another filesystem. Copy beside the destination
+-- so a single rename can replace the old PDF once the copy is complete.
+local function save_pdf(source, path)
+  local fd, temp = vim.uv.fs_mkstemp(vim.fs.dirname(path) .. "/.notedown-XXXXXX")
+  if not fd then return nil, temp end
+  local ok, problem = vim.uv.fs_close(fd)
+  if ok then ok, problem = vim.uv.fs_copyfile(source, temp) end
+  if ok then ok, problem = vim.uv.fs_rename(temp, path) end
+  if not ok then vim.uv.fs_unlink(temp) end
+  return ok, problem
+end
+
 -- Saves the note as a PDF at `path`, in the Print theme, or in the current one if
 -- `print` is nil. Calls done(problem, count): the problem is nil if it worked, and
 -- count is how many images couldn't be made and show as typed.
@@ -664,7 +676,7 @@ function M.save(buf, path, print, done)
       if not printed or not vim.uv.fs_stat(dir .. "/note.pdf") then
         return finish(why or "Chrome couldn't print it: " .. (vim.trim(errors):match("[^\n]*$") or ""))
       end
-      local copied, problem = vim.uv.fs_copyfile(dir .. "/note.pdf", path)
+      local copied, problem = save_pdf(dir .. "/note.pdf", path)
       finish(not copied and "can't write " .. path .. ": " .. tostring(problem) or nil, wrong)
     end)()
   end
