@@ -57,6 +57,26 @@ t.test("references: not in emails, code or math, nor to what isn't there", funct
     ">> python", "@lagrange", "<<", "" }, block)), {})
 end)
 
+t.test("references: a label that starts with _, and 1abc isn't theorem 1", function()
+  t.eq(references({ "@_test, @1abc, @1st, @1 and @1.", "", ">> lemma @_test", "x", "<<", ">> lemma @1st", "x", "<<" }),
+    { { "@_test", "Lemma 1" }, { "@1st", "Lemma 2" }, { "@1", "Lemma 1" }, { "@1", "Lemma 1" } })
+end)
+
+t.test("mistakes are diagnostics, in an indented note too", function()
+  local buf = t.open({ "By @x, @nope, `@code` and me@x.org, [a](#Nope), [b](new.nd), [c](nope.txt).", "", ">> lemma A @x", "x", "<<", "",
+    ">> note", "  >> lemma B @x", "    y @nope", "  <<", "<<", "", ">> tip" })
+  t.wait(400)
+  local found = vim.tbl_map(function(d) return { d.lnum + 1, d.col, d.message } end, vim.diagnostic.get(buf))
+  table.sort(found, function(a, b) return a[1] < b[1] or a[1] == b[1] and a[2] < b[2] end)
+  t.eq({ found[1], found[2], found[4], found[5], found[6], #found }, {
+    { 1, 7, "there's no theorem @nope" }, { 1, 36, "there's no heading Nope" },
+    { 8, 2, "@x goes to the lemma in line 3, which has the same label" }, { 9, 6, "there's no theorem @nope" },
+    { 13, 0, "this block has no <<" }, 6 })
+  t.ok(found[3][3]:find("^there's no file .*nope%.txt$"), found[3][3])
+  vim.bo.filetype = "text"
+  t.eq(vim.diagnostic.get(buf), {})
+end)
+
 t.test("a reference shows as its number, and Enter goes there and Ctrl-o back", function()
   t.open({ "By @lagrange here.", "", "# 2. Two", "## 2.1 One", ">> theorem Lagrange", "x", "<<" })
   t.eq(t.body()[1], "By Theorem 2.1.1 here.")

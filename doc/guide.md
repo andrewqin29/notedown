@@ -189,6 +189,17 @@ When a formula, drawing, diagram, video or picture can't be shown, it shows as
 typed with the reason under it: `✗ LaTeX doesn't know \fracc`. Math in a line of
 text turns the color of an error, and says why while the cursor is on it.
 
+### Mistakes
+
+These are underlined, as Neovim's diagnostics: `]d` and `[d` go through them, and `Ctrl-w d` says what's wrong.
+
+- Two theorems with the same label. A reference goes to the first.
+- A reference to a theorem that isn't there, in a note that has some with a name.
+- A link to a file or heading that isn't there, except to a note you haven't written yet.
+- A block without its `<<`.
+
+The setting `diagnostics` turns them off.
+
 ### Links
 
 `Enter` on a link opens it, and `Ctrl-o` goes back. The address is a web page, or
@@ -283,6 +294,7 @@ closes, and say so.
 | `title_size`    | `2.25`      | how large `>> title` is, compared to the text; subtitles follow it |
 | `colors`        | `{}`        | [colors to change](#colors) in the theme |
 | `autoindent`    | `false`     | indent what's in blocks on each save |
+| `diagnostics`   | `true`      | underline [mistakes](#mistakes) |
 | `live_side`     | `"left"`    | the side of the live preview, or `"right"` |
 | `image_folder`  | `"images"`  | where `:paste` saves pictures, from the note's folder |
 | `image_width`   | `80`        | the widest a picture is if its tag has no size, in % of the text |

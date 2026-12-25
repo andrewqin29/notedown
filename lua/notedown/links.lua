@@ -18,6 +18,7 @@ local theorems = require("notedown.theorems")
 local M = {}
 
 local cache = setmetatable({}, { __mode = "k" }) -- keyed by scan (blocks.lua); a change to the note makes a new scan
+local unknown = setmetatable({}, { __mode = "k" }) -- the same, for M.unknown
 
 -- Inside these, brackets and web addresses are just text.
 local OPAQUE = { code_span = true, latex_block = true, image = true, inline_link = true, uri_autolink = true,
@@ -34,7 +35,7 @@ local OPAQUE = { code_span = true, latex_block = true, image = true, inline_link
 function M.list(buf, scan)
   if cache[scan] then return cache[scan] end
   local list = {}
-  cache[scan] = list
+  cache[scan], unknown[scan] = list, {}
   local flat = require("notedown.blocks").flat(buf) -- the buffer that the nodes are in
 
   local function taken(root, row, col)
@@ -102,7 +103,14 @@ function M.list(buf, scan)
             bare = true }
         end
       end
-      for _, ref in ipairs(line:find("@", 1, true) and theorems.references(buf, scan, line) or {}) do
+      local refs, others = {}, {}
+      if line:find("@", 1, true) then refs, others = theorems.references(buf, scan, line) end
+      for _, word in ipairs(others) do
+        if not taken(root, row, word[1] - 1) then
+          table.insert(unknown[scan], { row = row, col = word[1] - 1, end_col = word[2] - 1, label = word[3] })
+        end
+      end
+      for _, ref in ipairs(refs) do
         if not taken(root, row, ref[1] - 1) then
           list[#list + 1] = { row = row, col = ref[1] - 1, end_row = row, end_col = ref[2] - 1, theorem = ref[3] }
         end
@@ -110,6 +118,12 @@ function M.list(buf, scan)
     end
   end
   return list
+end
+
+-- The words after an @ that aren't a theorem's label, each { row, col, end_col, label }.
+function M.unknown(buf, scan)
+  M.list(buf, scan)
+  return unknown[scan]
 end
 
 -- Headings are compared in this form: "The Third Theorem!" is the-third-theorem. Other
@@ -145,6 +159,13 @@ local function missing(buf, link)
   local to = target(buf, link.address)
   if to.path then return vim.uv.fs_stat(to.path) == nil end
   return to.heading ~= nil and find_heading(buf, to.heading) == nil
+end
+
+-- What's missing for a link to work, for diagnostics.lua, or nil.
+function M.problem(buf, link)
+  if not missing(buf, link) then return nil end
+  local to = target(buf, link.address)
+  return to.path and "there's no file " .. vim.fn.fnamemodify(to.path, ":~:.") or "there's no heading " .. to.heading
 end
 
 -- Whether the link goes to a web page or another note.
