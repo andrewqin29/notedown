@@ -86,6 +86,14 @@ local function notes_in(root, pause)
       pause()
     end
   end
+  -- Those that are open but were never saved.
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    local path = vim.api.nvim_buf_get_name(buf)
+    if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].buftype == "" and path:find("%.nd$")
+      and vim.startswith(path, root .. "/") and not vim.uv.fs_stat(path) then
+      paths[#paths + 1] = path
+    end
+  end
   return paths
 end
 
@@ -155,6 +163,23 @@ function M.ready(buf)
   return not project or project.ready == true
 end
 
+-- What a label is in the note at `own`: that of the note in the nearest folder. A popup only has
+-- a part of its note, so with `part` it can be in that note too.
+local function nearest(project, own, label, part)
+  local best, most
+  for _, path in ipairs(project.paths) do
+    for _, entry in ipairs((part or path ~= own) and project.files[path].list or {}) do
+      if entry.label == label then
+        local common = 0
+        while common < #own and own:byte(common + 1) == path:byte(common + 1) do common = common + 1 end
+        common = #own:sub(1, common):match("^.*/")
+        if not best or common > most then best, most = entry, common end
+      end
+    end
+  end
+  return best
+end
+
 -- The theorem or formula of another note that has this label, or nil: { path, label, row,
 -- reference, name }. The one in the nearest folder if there are several. If the notes haven't
 -- been read, the buffer is drawn again once they are.
@@ -162,22 +187,8 @@ function M.find(buf, label)
   local project = project_of(buf)
   if not project then return nil end
   project.waiting[buf] = true
-  label = vim.fn.tolower(label)
-  -- A popup only has a part of its note.
   local own = vim.api.nvim_buf_get_name(vim.b[buf].notedown_live or buf)
-  local part = vim.b[buf].notedown_numbers ~= nil
-  local best, nearest
-  for _, path in ipairs(project.paths) do
-    for _, entry in ipairs((part or path ~= own) and project.files[path].list or {}) do
-      if entry.label == label then
-        local common = 0
-        while common < #own and own:byte(common + 1) == path:byte(common + 1) do common = common + 1 end
-        common = #own:sub(1, common):match("^.*/")
-        if not best or common > nearest then best, nearest = entry, common end
-      end
-    end
-  end
-  return best
+  return nearest(project, own, vim.fn.tolower(label), vim.b[buf].notedown_numbers ~= nil)
 end
 
 -- Those of the other notes, for completion.
@@ -204,8 +215,8 @@ function M.citing(buf, target)
       local scan = require("notedown.blocks").scan(note)
       local own = theorems.find(note, scan, target.label)
       -- Another note can have its own theorem with this label, or a nearer one.
-      local other = not own and M.find(note == scratch and buf or note, target.label)
-      if own and path == target.path or not own and (note == scratch or other and other.path == target.path) then
+      local other = not own and nearest(project, path, target.label)
+      if own and path == target.path or not own and (not other or other.path == target.path) then
         for i, line in ipairs(scan.lines) do
           local shown = line:gsub("(`+).-%1", function(all) return (" "):rep(#all) end)
           if not scan.verbatim[i - 1] and not scan.fenced[i - 1] then

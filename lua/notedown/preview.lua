@@ -38,8 +38,8 @@ function M.open(buf, target)
   local scan = require("notedown.blocks").scan(note)
   local block = scan.block[target.row]
   local found = target.label and require("notedown.theorems").find(note, scan, target.label)
-  -- It may have moved since the note was read.
-  if found and (not block or block.first ~= target.row) then block = found end
+  -- It may have moved since the note was read, with another block now on its row.
+  if target.label and not (block and block.label == target.label) then block = found end
   if not block or not (block.kind.theorem or block.kind.math) then return links.go(target) end
   target.row = block.first
   local lines, numbers = parts(note, scan, block)

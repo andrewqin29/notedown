@@ -57,3 +57,32 @@ t.test("the popup has the theorem, its proof and what refers to it, and Enter go
   t.keys("<CR>")
   t.eq({ vim.api.nvim_buf_get_name(0), vim.fn.line(".") }, { root .. "/a.nd", 3 })
 end)
+
+t.test("the popup goes by the label, and only lists what refers to that theorem", function()
+  local root = project({
+    ["a.nd"] = { ">> lemma Other", "<<", ">> lemma X", "first", "<<" },
+    ["l.nd"] = { "By @x." },
+    ["sub/y.nd"] = { ">> lemma X", "second", "<<" },
+    ["sub/l.nd"] = { "Not by the first @x." },
+  })
+  open(root .. "/l.nd")
+  -- Another block is on the row it was on.
+  require("notedown.preview").open(0, { path = root .. "/a.nd", label = "x", row = 0, reference = "Lemma 2" })
+  t.eq(vim.api.nvim_buf_get_lines(0, 0, -1, false), { ">> lemma X", "first", "<<", "", "### Referred to in", "- l, line 1: By @x." })
+  t.keys("q")
+end)
+
+t.test("a note that was never saved is found from others", function()
+  local root = project({ ["a.nd"] = { "By @fresh." } })
+  vim.cmd.edit(root .. "/new.nd")
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, { "", ">> lemma Fresh", "z", "<<" })
+  vim.bo.bufhidden = "hide"
+  vim.cmd("hide edit " .. root .. "/a.nd")
+  t.settle()
+  shown()
+  t.ok(vim.wait(3000, function() return index.ready(0) end, 5))
+  t.eq(shown(), { "new.nd Lemma 1" })
+  links.go(index.find(0, "fresh"))
+  t.eq({ vim.api.nvim_buf_get_name(0), vim.fn.line(".") }, { root .. "/new.nd", 2 })
+  vim.bo.modified = false
+end)

@@ -331,7 +331,6 @@ local function open_file(to)
   if not ok then return util.warn((tostring(problem):gsub("^.-(E%d+:)", "%1"))) end
   if stat then
     if to.heading then go_to_heading(to.heading, true) end
-    if to.row then go_to(math.min(to.row, vim.api.nvim_buf_line_count(0) - 1), true) end
   else
     -- Create the new note's folder too, when it's saved.
     vim.api.nvim_create_autocmd("BufWritePre", {
@@ -340,6 +339,8 @@ local function open_file(to)
       callback = function() vim.fn.mkdir(vim.fs.dirname(to.path), "p") end,
     })
   end
+  -- Also in a note that's open but was never saved.
+  if to.row then go_to(math.min(to.row, vim.api.nvim_buf_line_count(0) - 1), true) end
 end
 
 -- Goes to a row of a note: { path, row }.
