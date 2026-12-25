@@ -71,7 +71,7 @@ function M.attach(buf)
   local group = vim.api.nvim_create_augroup("notedown.diagnostics." .. buf, { clear = true })
   local function later()
     timer:start(WAIT, 0, vim.schedule_wrap(function()
-      if timers[buf] and not vim.fn.mode():find("^[iR]") then update(buf) end
+      if timers[buf] and not require("notedown.util").is_typing() then update(buf) end
     end))
   end
   -- A file that a link goes to can be made in the meantime.

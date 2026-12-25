@@ -87,7 +87,7 @@ M.SETTINGS = {
     { "live_side", "left", one_of("left", "right"), 'the side of the live preview: "left" or "right"' },
   },
   { title = "Pictures",
-    { "image_folder", "images", text, "where :paste saves pictures, from the note's folder" },
+    { "image_folder", "images", text, "where :paste and plots save pictures, from the note's folder" },
     { "image_width", 80, number(1, 100), "the widest a picture is if its tag has no size, in % of the text" },
   },
   { title = "Running code",
@@ -174,13 +174,7 @@ function M.check(result)
   return values, problems
 end
 
-local function contents()
-  local file = io.open(M.file())
-  if not file then return nil end
-  local all = file:read("*a")
-  file:close()
-  return all
-end
+local function contents() return require("notedown.util").read_file(M.file()) end
 
 local function warn(problems, where)
   if #problems == 0 then return end
@@ -379,7 +373,7 @@ function M.set(name, value)
   if values and values[name] == value then problem = write(new) end
   M.values[name] = value
   if problem then
-    vim.notify(("notedown: %s = %s is only for now, since %s"):format(name, vim.inspect(value), problem), vim.log.levels.WARN)
+    require("notedown.util").warn(("%s = %s is only for now, since %s"):format(name, vim.inspect(value), problem))
   end
 end
 
@@ -404,7 +398,7 @@ function M.open()
   local lua = contents()
   local new = not lua and M.new() or M.read(lua) and M.complete(lua) or lua
   local problem = new ~= lua and write(new)
-  if problem then vim.notify("notedown: not all settings are in the file, since " .. problem, vim.log.levels.WARN) end
+  if problem then require("notedown.util").warn("not all settings are in the file, since " .. problem) end
   vim.cmd("tab drop " .. vim.fn.fnameescape(M.file()))
 end
 
