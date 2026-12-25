@@ -10,7 +10,7 @@ local M = {}
 M.DIR = vim.fn.stdpath("cache") .. "/notedown"
 
 -- In bytes on disk.
-M.LIMIT = 20 * 1024 * 1024
+M.LIMIT = 128 * 1024 * 1024
 
 -- WAIT: how long after making an image to check the size (ms), so that a batch is
 -- checked once. AGAIN: how often to update the time of an image being shown (seconds).
