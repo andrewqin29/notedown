@@ -43,3 +43,58 @@ jobs:
 
       - name: Run the tests
         run: nvim --headless --clean -u tests/run.lua
+
+  # Real formulas, diagrams, videos and PDFs, which take programs that the other tests don't need.
+  rendering:
+    name: Rendering, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      PUPPETEER_SKIP_DOWNLOAD: 1
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Neovim
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          build=nvim-${{ runner.os == 'macOS' && 'macos-arm64' || 'linux-x86_64' }}
+          gh release download stable -R neovim/neovim -p "$build.tar.gz" -D "$RUNNER_TEMP"
+          tar xzf "$RUNNER_TEMP/$build.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$build/bin" >> "$GITHUB_PATH"
+
+      - name: Install programs (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends texlive-latex-extra texlive-pictures ghostscript poppler-utils \
+            ffmpeg fontconfig fonts-jetbrains-mono bubblewrap
+          # Ubuntu can still have version 6, which has no magick.
+          if ! sudo apt-get install -y imagemagick || ! command -v magick; then
+            curl -fsSL -o "$RUNNER_TEMP/magick" https://imagemagick.org/archive/binaries/magick
+            chmod +x "$RUNNER_TEMP/magick"
+            echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+            echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: Install programs (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install imagemagick ghostscript poppler ffmpeg fontconfig
+          brew install --cask basictex font-jetbrains-mono
+          export PATH="/Library/TeX/texbin:$PATH"
+          sudo tlmgr update --self
+          sudo tlmgr install standalone preview varwidth mathtools xcolor pgf tikz-cd amscls
+          echo /Library/TeX/texbin >> "$GITHUB_PATH"
+
+      - run: npm install --global @mermaid-js/mermaid-cli
+
+      - name: Draw one of each
+        env:
+          NOTEDOWN_RENDERING: 1
+        run: nvim --headless --clean -u tests/run.lua -- rendering
