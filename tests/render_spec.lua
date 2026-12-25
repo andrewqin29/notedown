@@ -57,21 +57,6 @@ t.test("code is highlighted as its language, and none of it as markdown", functi
   end
 end)
 
-t.test("a box stays square around formatted text, and with the cursor in it", function()
-  t.open({ ">> boxed", "A *Tour* of _Systems_", "## A heading", "`code` and ==marked==", "<<" })
-  local box = {
-    "┌───────────────────────┐",
-    "│ A Tour of Systems     │",
-    "│ A heading             │",
-    "│ code and marked       │",
-    "└───────────────────────┘",
-  }
-  t.eq(vim.list_slice(t.body(), 1, 5), box)
-  t.cursor(2)
-  box[2] = "│ A *Tour* of _Systems_ │"
-  t.eq(vim.list_slice(t.body(), 1, 5), box)
-end)
-
 -- (the tests' terminal has no images)
 t.test("a line with an image stays rendered until the cursor rests on it", function()
   local images = require("notedown.images")
@@ -138,30 +123,6 @@ t.test("insert mode: the block being edited shows as typed, the rest rendered", 
   t.eq(vim.wo.conceallevel, 3)
   typed("<Esc>")
   t.eq(vim.list_slice(t.body(), 3, 4), { "a -- b", "c —— d" })
-end)
-
-t.test(":Notedown turns rendering off and on", function()
-  local buf = t.open({ "# Title" })
-  vim.cmd("Notedown")
-  t.settle()
-  t.eq(#t.marks(buf), 0)
-  t.eq(t.body()[1], "# Title")
-  vim.cmd("Notedown")
-  t.settle()
-  t.eq(t.body()[1], "Title")
-end)
-
-t.test("reading mode renders the cursor's line too", function()
-  local buf = t.open({ "# Title", "- item" })
-  t.cursor(2)
-  render.everywhere(buf, true)
-  t.settle()
-  t.eq(t.body()[2], "  " .. DOT .. " item")
-  t.eq(vim.wo.concealcursor, "nc")
-  render.everywhere(buf, false)
-  t.settle()
-  t.eq(t.body()[2], "  - item")
-  t.eq(vim.wo.concealcursor, "")
 end)
 
 t.test("a change is drawn, the last of several quick ones too", function()

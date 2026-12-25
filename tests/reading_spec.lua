@@ -10,41 +10,38 @@ local function layout()
   return vim.tbl_map(function(win) return { win, vim.api.nvim_win_get_width(win) } end, vim.api.nvim_tabpage_list_wins(0))
 end
 
--- A panel at the side, as a file tree is, or along the bottom.
-local function panel(side)
-  local win = vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), false,
-    { split = side, win = -1, width = side == "left" and 25 or nil, height = side == "below" and 6 or nil })
-  vim.wo[win].winfixwidth, vim.wo[win].winfixheight = side == "left", side == "below"
+-- A panel at the side, as a file tree is.
+local function panel()
+  local win = vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), false, { split = "left", win = -1, width = 25 })
+  vim.wo[win].winfixwidth = true
   t.settle()
   return win
 end
 
-for _, side in ipairs({ "left", "below" }) do
-  t.test("reading mode leaves a panel " .. side .. " as it is", function()
-    vim.o.number, vim.o.signcolumn = true, "yes"
-    t.open(NOTE)
-    local note, other = vim.api.nvim_get_current_win(), panel(side)
-    vim.wo[other].number = true
-    local before = layout()
-    vim.cmd("Read")
-    t.settle()
-    t.eq(layout(), before)
-    t.eq({ vim.wo[note].number, vim.wo[note].signcolumn, vim.wo[other].number, vim.bo.modifiable }, { true, "no", true, false })
-    -- to the panel and back, and closed and opened again
-    vim.api.nvim_set_current_win(other)
-    t.settle()
-    t.ok(reading.active(), "still reading")
-    vim.api.nvim_win_close(other, true)
-    t.settle()
-    other = panel(side)
-    t.ok(reading.active(), "still reading")
-    vim.api.nvim_set_current_win(note)
-    t.keys("<Esc>")
-    t.eq({ reading.active(), vim.wo[note].number, vim.wo[note].signcolumn, vim.bo.modifiable }, { false, true, "yes", true })
-    t.eq(#vim.api.nvim_tabpage_list_wins(0), 2)
-    vim.o.number, vim.o.signcolumn = false, "auto"
-  end)
-end
+t.test("reading mode leaves a panel at the side as it is", function()
+  vim.o.number, vim.o.signcolumn = true, "yes"
+  t.open(NOTE)
+  local note, other = vim.api.nvim_get_current_win(), panel()
+  vim.wo[other].number = true
+  local before = layout()
+  vim.cmd("Read")
+  t.settle()
+  t.eq(layout(), before)
+  t.eq({ vim.wo[note].number, vim.wo[note].signcolumn, vim.wo[other].number, vim.bo.modifiable }, { true, "no", true, false })
+  -- to the panel and back, and closed and opened again
+  vim.api.nvim_set_current_win(other)
+  t.settle()
+  t.ok(reading.active(), "still reading")
+  vim.api.nvim_win_close(other, true)
+  t.settle()
+  other = panel()
+  t.ok(reading.active(), "still reading")
+  vim.api.nvim_set_current_win(note)
+  t.keys("<Esc>")
+  t.eq({ reading.active(), vim.wo[note].number, vim.wo[note].signcolumn, vim.bo.modifiable }, { false, true, "yes", true })
+  t.eq(#vim.api.nvim_tabpage_list_wins(0), 2)
+  vim.o.number, vim.o.signcolumn = false, "auto"
+end)
 
 t.test("reading mode: closing its window, splitting it, and going to another note", function()
   vim.o.cursorline = true

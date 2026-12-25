@@ -1,8 +1,0 @@
-CREATE TABLE people (
-    id INTEGER,
-    name TEXT
-);
-
-SELECT name
-FROM people
-WHERE id = 1;

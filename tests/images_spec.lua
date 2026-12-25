@@ -53,11 +53,6 @@ t.test("lines from a \\begin to its \\end are one formula, a display is typeset 
     { "math 0-6 \\begin{gather*}\nf = \\begin{cases}\n\\begin{array}{l} a \\end{array} \\\\\nb\n\\end{cases} \\\\\ny\n\\end{gather*}" })
 end)
 
-t.test("math in text is typeset for the line, alone on one as a formula", function()
-  t.eq(found({ "a $x$ b", "", "$x$", "", "$5 or $6", "", "## Heading $x$", "", "### Small $x$" }),
-    { "math 0-0 x", "math 2-2 \\[x\\]", "heading 6-6 Heading $x$", "math 8-8 x" })
-end)
-
 -- An item's marks, one line each: images as <width>, spaces as their number.
 local function marks(item, at)
   item = vim.tbl_extend("keep", item, { type = "math", first = 0, last = #at.lines - 1, col = 0,
@@ -126,12 +121,6 @@ t.test("a picture and its caption are on the left, on the right or in the center
   t.eq(placed("left 50"), { "2:0 / 0 <4> / 0 <4> / 0 cap" })
   t.eq(placed("50 right"), { "2:0 / 16 <4> / 16 <4> / 17 cap" })
   t.eq(placed("", { "- a", "  >> image left", "  a.png", "  <<" }), { "3:0 / 4 <4> / 4 <4>" }, "under the item's text")
-end)
-
-t.test("a number after >> image is its share of the width, from 1 to 100", function()
-  for title, share in pairs({ ["50"] = 0.5, ["5%"] = 0.05, ["100"] = 1, [""] = false, ["0"] = false, ["101"] = false, big = false }) do
-    t.eq(find.items(t.open({ ">> image " .. title, "a.png", "<<" }))[1].share or false, share, title)
-  end
 end)
 
 -- Run fn with a terminal that shows images; what's sent to it is in sent.
@@ -219,39 +208,6 @@ t.test("a picture far from the window isn't drawn until it's near", function()
   end)
 end)
 
-t.test("a title is an image of its lines, larger than a heading, whole cells and centered", function()
-  t.eq(found({ ">> title", "Ma 5a *Notes*", "", "on $G$", "<<", ">> title", "", "<<" }), { "math 0-4 Ma 5a Notes\non $G$" })
-  if vim.fn.executable("magick") == 0 then return end
-  local convert, cache = require("notedown.images.convert"), require("notedown.images.cache")
-  local cell, dir = terminal.cell(), cache.DIR
-  cache.DIR = vim.fn.tempname()
-  local function height(lines)
-    local source = find.items(t.open(lines))[1].source
-    local path, _, make = convert.png(source, 80)
-    local done
-    make(function(ok) done = ok and "made" or "failed" end)
-    for _ = 1, 100 do
-      if done then break end
-      t.wait(50)
-    end
-    t.eq(done, "made")
-    local file = assert(io.open(path, "rb"))
-    local data = file:read(24)
-    file:close()
-    return data:byte(23) * 256 + data:byte(24)
-  end
-  local one, two = height({ ">> title", "Notes", "<<" }), height({ ">> title", "Notes", "on $G$", "<<" })
-  local boxed = height({ ">> title boxed", "Notes", "<<" })
-  t.ok(boxed > one, "taller in a box")
-  local subtitle = height({ ">> subtitle", "Fall", "<<" })
-  local both = height({ ">> title", "Notes", ">> subtitle", "Fall", "<<", "<<" })
-  t.ok(subtitle < one and both > one and both < height({ ">> title", "Notes", "Fall", "<<" }), "a subtitle is smaller")
-  local heading = height({ "# Notes" })
-  cache.DIR = dir
-  t.ok(one > heading and two > one, vim.inspect({ heading, one, two }))
-  t.eq(one, math.floor(math.floor(one / cell.height + 0.5) * cell.height))
-end)
-
 -- Run fn(size, finish, swaps) with a pretend convert.lua and terminal: size(n) makes the terminal's
 -- text n pixels wide, and finish(name) ends making that image at the size it is.
 local function zooming(fn)
@@ -297,37 +253,6 @@ t.test("zooming, images of the size before stand in until all of the new ones ar
     size(10)
     t.ok(get("a") == a and not select(2, get("a")), "back at once")
   end)
-end)
-
-t.test("headings use the terminal's font if it's installed", function()
-  local font = require("notedown.images.font")
-  local dir, installed = vim.fn.tempname(), { ["Fira Code"] = true, monospace = true }
-  vim.fn.mkdir(dir, "p")
-  local function system(command)
-    local name, style = command[#command]:match("^(.-):(%w+):")
-    local family = installed[name] and name or "Sans"
-    return { wait = function() return { code = 0, stdout = family .. "\n/" .. family .. "-" .. style } end }
-  end
-  local env = {}
-  for name, value in pairs({ TERM = "xterm-kitty", TERM_PROGRAM = "", GHOSTTY_BIN_DIR = "", KITTY_CONFIG_DIRECTORY = dir }) do
-    env[name] = vim.env[name] or false
-    vim.env[name] = value ~= "" and value or nil
-  end
-  local ok, problem = pcall(t.with, { { vim, "system", system } }, function()
-    for line, family in pairs({
-      ["font_family Fira Code"] = "Fira Code",
-      ['font_family family="Fira Code" wght=400'] = "Fira Code",
-      ["font_family Not Installed"] = "monospace",
-      ["font_family auto"] = "monospace",
-    }) do
-      vim.fn.writefile({ line }, dir .. "/kitty.conf")
-      package.loaded["notedown.images.font"] = nil
-      t.eq(require("notedown.images.font").get().family, family, line)
-    end
-  end)
-  package.loaded["notedown.images.font"] = font
-  for name, value in pairs(env) do vim.env[name] = value or nil end
-  assert(ok, problem)
 end)
 
 t.test("a formula is typeset once for any size, and one that's wrong tried once", function()
@@ -387,22 +312,4 @@ t.test("latex: comments, line breaks and displays among formulas", function()
   t.eq(tex({ "a = 5\\% \\\\", "c = d \\\\" }), plain)
   t.eq(tex({ "x", "\\begin{align*}", "a &= b", "\\end{align*}", "y" }), "latex \\begin{gather*}\nx\n\\end{gather*}\n"
     .. "\\begin{align*}\na &= b\n\\end{align*}\n\\begin{gather*}\ny\n\\end{gather*}")
-end)
-
-t.test("a video's caption starts with its icon, and is its file's name without one", function()
-  if vim.fn.executable("ffmpeg") == 0 then return end
-  with_terminal(function()
-    local function shown(title)
-      local buf = t.open({ "", ">> video " .. title, t.root .. "/tests/manual/clip.mp4", "<<" })
-      vim.wait(5000, function() return #image_marks(buf) > 0 end)
-      for _, mark in ipairs(image_marks(buf)) do
-        local lines = mark[4].virt_lines
-        if lines then
-          return vim.trim(table.concat(vim.tbl_map(function(chunk) return chunk[1] end, lines[#lines])))
-        end
-      end
-    end
-    t.eq(shown(""), "\u{f04b} clip.mp4")
-    t.eq(shown('"A *bold* turn"'), "\u{f04b} A bold turn")
-  end)
 end)

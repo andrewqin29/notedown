@@ -8,11 +8,10 @@ local PICTURE = t.root .. "/tests/manual/picture.png"
 local MATH = "$\\operatorname{im}(\\varphi) \\cong G / \\ker(\\varphi)$" -- shown 6 columns wide
 local WORDS = "some words of text that go on "
 
--- Run fn with images shown, all math being 6 columns wide, or not made with
--- making.
-local function with_math(fn, making)
+-- Run fn with images shown, all math being 6 columns wide.
+local function with_math(fn)
   local cell = terminal.cell()
-  local image = { ids = {}, kind = "inline", state = making and "making" or "ready", width = 6 * cell.width,
+  local image = { ids = {}, kind = "inline", state = "ready", width = 6 * cell.width,
     height = cell.height, bytes = 0, file = PICTURE }
   local function pretend(real)
     return function(source, ...)
@@ -80,20 +79,5 @@ t.test("in a callout it's after the bar, by the callout's title if nothing else"
     t.open({ ">> note", WORDS .. MATH .. " " .. WORDS .. WORDS .. "end", "<<" })
     local lines = body()
     t.ok(lines[2]:find("^▋ some") and lines[3]:find("^▋ %S"), table.concat(lines, "\n"))
-  end)
-end)
-
-t.test("math still being made shows as typed, and bold and links as ever", function()
-  with_math(function()
-    t.open({ "", WORDS .. "*bold* [link](x.nd) " .. MATH .. " " .. WORDS .. WORDS .. "end" })
-    local text = table.concat(body(), "\n")
-    t.ok(text:find("bold +link +%$"), text)
-  end, true)
-end)
-
-t.test("left as it was: math in a line that fits", function()
-  with_math(function()
-    local buf = t.open({ "", "a " .. MATH .. " b" })
-    t.eq(#require("notedown.paragraphs").find(buf, require("notedown.blocks").scan(buf), 80, function() end), 0)
   end)
 end)

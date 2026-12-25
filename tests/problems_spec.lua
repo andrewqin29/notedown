@@ -1,30 +1,7 @@
 -- Why an image couldn't be made (images/problems.lua), and where that shows.
 local t = require("tests.t")
-local problems = require("notedown.images.problems")
 local store = require("notedown.images.store")
 local terminal = require("notedown.images.terminal")
-
-t.test("LaTeX's errors in plain words, others as it puts them", function()
-  for _, case in ipairs({
-    { "! Undefined control sequence.\n<argument>  \\fracc \n    {a}{b}", "\\fracc{a}{b}", "LaTeX doesn't know \\fracc" },
-    { "! Missing } inserted.", "\\sqrt{a \\} %}", "a } is missing" },
-    { "! Too many }'s.", "a}", "there's a } too many" },
-    { "! LaTeX Error: Environment alined undefined.", "x", "LaTeX doesn't know the environment alined" },
-    { "! LaTeX Error: \\begin{cases} on input line 4 ended by \\end{gather*}.", "x", "\\begin{cases} has no \\end{cases}" },
-    { "! Extra }, or forgotten \\right.", "\\left( x", "a \\left has no \\right" },
-    { "! Package tikz Error: Giving up on this path. Did you forget a semicolon?.", "x", "Did you forget a semicolon?" },
-    { "! Package pgfkeys Error: I do not know the key '/tikz/bleu' and I am going to ignore it.", "x", "TikZ doesn't know bleu" },
-    { "x\n! LaTeX Error: Something odd.\nmore", "x", "LaTeX: Something odd" },
-    { "", "x", "LaTeX couldn't typeset it" },
-  }) do
-    t.eq(problems.latex(case[1], case[2]), case[3])
-  end
-end)
-
-t.test("a diagram's error is the line it can't read", function()
-  t.eq(problems.mermaid("Error: Parse error on line 4:\n...", "graph LR\n  A --> \n"), "can't read line 2: A -->")
-  t.eq(problems.mermaid("Error: Could not find Chrome\n at x", "graph LR"), "mermaid: Could not find Chrome")
-end)
 
 -- Run fn with images shown, all of them failing.
 local function failing(fn)

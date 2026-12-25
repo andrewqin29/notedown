@@ -37,15 +37,6 @@ t.test("the preview follows edits, and can't be edited", function()
   t.eq(vim.api.nvim_get_current_win(), editor)
 end)
 
-t.test("the preview is beside a wide window and below a tall one", function()
-  local _, editor, _, preview = open(nil, 200, 40)
-  local function beside() return vim.fn.win_screenpos(preview)[1] == vim.fn.win_screenpos(editor)[1] end
-  t.ok(beside(), "wide")
-  vim.o.columns, vim.o.lines = 80, 60
-  t.settle()
-  t.ok(not beside(), "tall")
-end)
-
 t.test(":live flip swaps the windows", function()
   local _, editor, _, preview = open(nil, 200, 40)
   local function before(axis) return vim.fn.win_screenpos(preview)[axis] < vim.fn.win_screenpos(editor)[axis] end

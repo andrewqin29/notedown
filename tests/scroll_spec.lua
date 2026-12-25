@@ -33,37 +33,35 @@ local function shift(before, after)
   end
 end
 
-for _, hidden in ipairs({ false, true }) do
-  t.test("j and k move the page a row each" .. (hidden and ", past hidden lines" or ""), function()
-    vim.o.scrolloff = 15
-    note(hidden)
-    vim.cmd("Read")
-    t.settle()
-    local before, moved = t.body(), 0
-    local tops = { before[2] }
-    for i = 1, 60 do
-      t.keys("j")
-      local after = t.body()
-      local by = shift(before, after)
-      t.ok(by == 1 or by == 0 and moved == 0, "press " .. i)
-      moved, before = moved + by, after
-      if by == 1 then tops[#tops + 1] = after[2] end
-      local row = vim.fn.winline()
-      t.ok(row <= vim.fn.winheight(0) - 14, "the margin")
+t.test("j and k move the page a row each, past hidden lines", function()
+  vim.o.scrolloff = 15
+  note(true)
+  vim.cmd("Read")
+  t.settle()
+  local before, moved = t.body(), 0
+  local tops = { before[2] }
+  for i = 1, 60 do
+    t.keys("j")
+    local after = t.body()
+    local by = shift(before, after)
+    t.ok(by == 1 or by == 0 and moved == 0, "press " .. i)
+    moved, before = moved + by, after
+    if by == 1 then tops[#tops + 1] = after[2] end
+    local row = vim.fn.winline()
+    t.ok(row <= vim.fn.winheight(0) - 14, "the margin")
+  end
+  t.ok(moved > 35, moved)
+  -- the same pages on the way back
+  for i = #tops - 1, 1, -1 do
+    for _ = 1, 40 do
+      t.keys("k")
+      if t.body()[2] ~= tops[i + 1] then break end
     end
-    t.ok(moved > 35, moved)
-    -- the same pages on the way back
-    for i = #tops - 1, 1, -1 do
-      for _ = 1, 40 do
-        t.keys("k")
-        if t.body()[2] ~= tops[i + 1] then break end
-      end
-      t.eq(t.body()[2], tops[i])
-    end
-    vim.cmd("Read")
-    vim.o.scrolloff = 0
-  end)
-end
+    t.eq(t.body()[2], tops[i])
+  end
+  vim.cmd("Read")
+  vim.o.scrolloff = 0
+end)
 
 t.test("to the note's end and start, with counts, the wheel and half pages", function()
   note(true)

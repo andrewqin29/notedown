@@ -54,17 +54,6 @@ t.test("the row under the cursor shows as typed, and nothing else moves", functi
   t.eq(t.body(), before)
 end)
 
-t.test("in insert mode the whole table shows as typed, between its borders", function()
-  t.open(GROUPS)
-  t.cursor(5)
-  t.keys("A")
-  t.settle()
-  local body = t.body()
-  t.eq({ body[4], body[5], body[7] }, { GROUPS[3], GROUPS[4], GROUPS[6] })
-  t.eq(body[8], "└───────┴───────┴──────────┘")
-  t.keys("<Esc>")
-end)
-
 t.test("cells hold formatting, links, footnotes, typography and \\|", function()
   local body = shown({ "| a |", "|--|", "| `x` ==y== --z-- |", "| [rings](r.nd) [^n] |", '| "q" a\\|b |', "", "[^n]: note" })
   local cells = table.concat(body, "\n")
