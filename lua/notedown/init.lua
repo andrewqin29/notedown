@@ -8,7 +8,8 @@
 --   tables       | tables |, with borders and aligned columns
 --   footnotes    [^label], numbered and collected at the end of the note
 --   diagnostics  mistakes in the note, such as references to nothing
---   links        Enter opens the link under the cursor
+--   links        Enter opens the link under the cursor, K shows a theorem and what refers to it
+--   index        the theorems of all notes in a project
 --   images/      formulas, diagrams, pictures, videos and large headings (images/init.lua)
 --   typography   dashes, curly quotes, fractions, © ® ™
 --

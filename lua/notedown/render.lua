@@ -567,9 +567,9 @@ function M.attach(buf)
   return true
 end
 
--- Draws all notes again, after a change of settings.
-function M.again()
-  for buf, state in pairs(buffers) do
+-- Draws all notes again, after a change of settings, or only one.
+function M.again(only)
+  for buf, state in pairs(only and { [only] = buffers[only] } or buffers) do
     state.tick = nil
     if vim.api.nvim_buf_is_loaded(buf) then M.request(buf) end
   end
