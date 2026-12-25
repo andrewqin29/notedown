@@ -3,7 +3,9 @@
 --   nvim --headless --clean -u tests/run.lua                 all of them
 --   nvim --headless --clean -u tests/run.lua -- toc          those whose name has "toc"
 --   nvim --headless --clean -u tests/run.lua -- --update     rewrite the snapshots
+--   nvim --headless --clean -u tests/run.lua -- --jobs 1     all, in this nvim alone
 --
+-- All of them are run by several nvims at once (tests/parallel.lua).
 -- They need only Neovim, which comes with the markdown parsers and queries.
 
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
@@ -25,17 +27,40 @@ vim.cmd("filetype plugin indent on")
 vim.cmd.runtime("plugin/notedown.lua")
 
 local t = require("tests.t")
-local filter
+local filter, jobs, worker, only
 local args = vim.v.argv
 local dashes = vim.fn.index(args, "--")
 if dashes >= 0 then
-  for i = dashes + 2, #args do
-    if args[i] == "--update" then t.update = true else filter = args[i] end
+  local i = dashes + 2
+  while i <= #args do
+    if args[i] == "--update" then
+      t.update = true
+    elseif args[i] == "--jobs" then
+      jobs = tonumber(args[i + 1])
+      i = i + 1
+    elseif args[i] == "--worker" then -- one spec file, or one test of it
+      worker, only = args[i + 1], tonumber(args[i + 2])
+      break
+    else
+      filter = args[i]
+    end
+    i = i + 1
   end
 end
 
 -- Scheduled rather than in VimEnter itself, where the files tests open
 -- wouldn't get their autocommands (FileType...).
 vim.schedule(function()
-  t.run(vim.fn.glob(root .. "/tests/*_spec.lua", false, true), filter)
+  local ok, err = xpcall(function()
+    local tests = t.load(vim.fn.glob(root .. "/tests/" .. (worker or "*_spec") .. ".lua", false, true))
+    if worker or filter or t.update or jobs == 1 then
+      t.run(filter, only)
+    else
+      require("tests.parallel").run(tests, jobs)
+    end
+  end, debug.traceback)
+  if not ok then
+    io.stdout:write("\nFAIL to start: " .. err .. "\n")
+    vim.cmd("cquit 1")
+  end
 end)
