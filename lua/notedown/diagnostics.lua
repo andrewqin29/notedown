@@ -38,7 +38,10 @@ function M.find(buf)
   end
   -- In a note without names or sources, an @ is something else.
   local sources = require("notedown.citations").sources(buf) ~= nil
-  for _, word in ipairs((named or sources) and links.unknown(buf, scan) or {}) do
+  local unknown = (named or sources) and links.unknown(buf, scan) or {}
+  -- It could still be in another note.
+  if #unknown > 0 and not require("notedown.index").ready(buf) then unknown, out.waits = {}, true end
+  for _, word in ipairs(unknown) do
     add(word.row, word.col, word.end_col, HINT, (sources and "there's no theorem, formula or source @%s" or "there's no theorem or formula @%s"):format(word.label))
   end
   for _, link in ipairs(links.list(buf, scan)) do
@@ -53,13 +56,18 @@ function M.find(buf)
   return out
 end
 
-local function update(buf)
+local timers, update = {}, nil
+
+function update(buf)
   if not vim.api.nvim_buf_is_loaded(buf) then return end
   local on = require("notedown.config").get("diagnostics") and vim.bo[buf].filetype == "notedown"
-  if on then vim.diagnostic.set(ns, buf, M.find(buf)) else vim.diagnostic.reset(ns, buf) end
+  if not on then return vim.diagnostic.reset(ns, buf) end
+  local found = M.find(buf)
+  local waits = found.waits
+  found.waits = nil
+  vim.diagnostic.set(ns, buf, found)
+  if waits and timers[buf] then timers[buf]:start(WAIT, 0, vim.schedule_wrap(function() update(buf) end)) end
 end
-
-local timers = {}
 
 function M.update_all()
   for buf in pairs(timers) do update(buf) end

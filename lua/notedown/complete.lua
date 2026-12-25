@@ -4,7 +4,8 @@
 --   after >> video       auto, loop, mute, left, right, center
 --   after >> image       left, right, center
 --   after >> title       boxed (and the other way around)
---   after @              the names of the note's theorems and numbered formulas, and the sources in the .bib file
+--   after @              the names of the note's theorems and numbered formulas, the sources in the .bib file,
+--                        and the theorems of the project's other notes
 
 local blocks = require("notedown.blocks")
 
@@ -107,6 +108,9 @@ local function labels(buf, scan, row, col, before)
   end
   local sources = require("notedown.citations").sources(buf)
   for _, source in ipairs(sources and sources.list or {}) do offer(source.key, source.fields.title or source.type) end
+  for _, other in ipairs(require("notedown.index").all(buf)) do
+    offer(other.label, ("%s (%s)"):format(other.reference, vim.fn.fnamemodify(other.path, ":t:r")))
+  end
   return items
 end
 

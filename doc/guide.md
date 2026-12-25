@@ -108,6 +108,12 @@ name in lowercase, with dashes, or one of your own at the end of the first line:
 `>> theorem First isomorphism theorem @iso`. `@3.0.1` works the same, but stays that
 number when blocks added before it change the numbers; a name follows its theorem.
 
+`@left-coset` works from other notes too, and shows as "Definition 3.0.1 (groups)", with the note's name.
+`Enter` on it opens a popup with the theorem, its proof, and every line in your notes that refers to it.
+`Enter` on one of those lines goes there, and on any other, to the theorem. `K` opens the popup for a
+theorem in the same note. If two notes have the same label, it's the one in the nearest folder. The notes that are searched
+are those in the same Git repository, or else in the note's folder and the ones in it.
+
 A formula gets a number too if you give it a label. `@energy` then shows as "(3.2.1)":
 
 ```

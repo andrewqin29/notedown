@@ -9,19 +9,22 @@
 --   [paper](papers/galois.pdf)     with the system's program for PDFs, pictures, etc.
 --   @lagrange                      the theorem with that label (theorems.lua)
 --   @knuth                         the source with that key in the .bib file (citations.lua)
+--   @lagrange                      or the theorem of another note in the project (index.lua)
 --
 -- Paths are relative to the note's folder, unless they start with / or ~. They can
 -- contain spaces. Links to a missing file or heading are dimmed, and links to web pages
 -- and notes are underlined.
 
 local citations = require("notedown.citations")
+local index = require("notedown.index")
 local theorems = require("notedown.theorems")
 
 local M = {}
 
 local cache = setmetatable({}, { __mode = "k" }) -- keyed by scan (blocks.lua); a change to the note makes a new scan
 local unknown = setmetatable({}, { __mode = "k" }) -- the same, for M.unknown
-local cited = setmetatable({}, { __mode = "k" }) -- and for M.cited, with the version of the .bib file
+local cited = setmetatable({}, { __mode = "k" }) -- and for M.cited
+local versions = setmetatable({}, { __mode = "k" }) -- what the list was made with: { bib (of the .bib file), index (index.lua) }
 
 -- Inside these, brackets and web addresses are just text.
 local OPAQUE = { code_span = true, latex_block = true, image = true, inline_link = true, uri_autolink = true,
@@ -36,9 +39,9 @@ local OPAQUE = { code_span = true, latex_block = true, image = true, inline_link
 --   bare     true for a web address on its own
 --   theorem  the block a reference points to (it has no address)
 function M.list(buf, scan)
-  if cache[scan] then return cache[scan] end
+  if cache[scan] and (versions[scan].index or index.version) == index.version then return cache[scan] end
   local list = {}
-  cache[scan], unknown[scan], cited[scan] = list, {}, {}
+  cache[scan], unknown[scan], cited[scan], versions[scan] = list, {}, {}, {}
   local flat = require("notedown.blocks").flat(buf) -- the buffer that the nodes are in
 
   local function taken(root, row, col)
@@ -109,12 +112,19 @@ function M.list(buf, scan)
       local refs, others = {}, {}
       if line:find("@", 1, true) then refs, others = theorems.references(buf, scan, line) end
       local sources = #others > 0 and citations.sources(buf)
-      if #others > 0 then cited[scan].version = cited[scan].version or citations.version(buf) end
+      if #others > 0 then versions[scan].bib = versions[scan].bib or citations.version(buf) end
       for _, word in ipairs(others) do
-        local source, to
+        local source, to, other
         if sources then source, to = citations.at(sources, line, word[1]) end
-        if taken(root, row, word[1] - 1) then
+        local covered = taken(root, row, word[1] - 1)
+        if not covered and not source then
+          other = index.find(buf, word[3])
+          versions[scan].index = index.version
+        end
+        if covered then
           -- (in code or a link)
+        elseif other then
+          list[#list + 1] = { row = row, col = word[1] - 1, end_row = row, end_col = word[2] - 1, other = other }
         elseif source then
           list[#list + 1] = { row = row, col = word[1] - 1, end_row = row, end_col = to - 1, source = source, file = sources.path }
         else
@@ -217,11 +227,15 @@ function M.marks(buf, scan, add)
     if link.bare then
       add(link.row, link.col, false, { end_col = link.end_col, hl_group = "@markup.link.url.notedown_inline" })
     end
-    if link.theorem or link.source then
+    if link.theorem or link.source or link.other then
+      local other = link.other and link.other.reference
+      if other and link.other.path ~= vim.api.nvim_buf_get_name(vim.b[buf].notedown_live or buf) then
+        other = ("%s (%s)"):format(other, vim.fn.fnamemodify(link.other.path, ":t:r"))
+      end
       add(link.row, link.col, true, {
         end_col = link.end_col,
         conceal = "",
-        virt_text = { { link.source and "[" .. link.number .. "]" or theorems.reference(link.theorem), "@markup.link.label.notedown_inline" } },
+        virt_text = { { other or link.source and "[" .. link.number .. "]" or theorems.reference(link.theorem), "@markup.link.label.notedown_inline" } },
         virt_text_pos = "inline",
       })
     end
@@ -254,10 +268,11 @@ end
 function M.outdated(buf)
   local scan = require("notedown.blocks").scan(buf)
   local list = M.list(buf, scan)
-  if cited[scan].version and cited[scan].version ~= citations.version(buf) then
+  if versions[scan].bib and versions[scan].bib ~= citations.version(buf) then
     cache[scan] = nil
     return true
   end
+  if versions[scan].index then index.check(buf) end
   for _, link in ipairs(list) do
     if link.missing ~= nil and link.missing ~= missing(buf, link) then return true end
   end
@@ -323,6 +338,30 @@ local function open_file(to)
   end
 end
 
+-- Goes to a row of a note: { path, row }.
+function M.go(place)
+  if place.path == vim.api.nvim_buf_get_name(0) then return go_to(math.min(place.row, vim.api.nvim_buf_line_count(0) - 1)) end
+  open_file(place)
+end
+
+-- Opens the popup about the theorem or formula under the cursor, or that a reference there is
+-- about (preview.lua). False if there isn't one.
+function M.preview()
+  local buf = vim.api.nvim_get_current_buf()
+  local link = under_cursor(buf)
+  local block = link and link.theorem
+  if not link then
+    local scan = require("notedown.blocks").scan(buf)
+    theorems.list(buf, scan)
+    block = scan.block[vim.api.nvim_win_get_cursor(0)[1] - 1]
+    while block and not block.number do block = block.parents and block.parents[#block.parents] end
+  end
+  local target = link and link.other
+    or block and { path = vim.api.nvim_buf_get_name(buf), row = block.first, label = block.label, reference = theorems.reference(block) }
+  if target then require("notedown.preview").open(buf, target) end
+  return target ~= nil
+end
+
 -- Opens the link under the cursor. False if there isn't one.
 function M.follow()
   local buf = vim.api.nvim_get_current_buf()
@@ -333,6 +372,9 @@ function M.follow()
     return true
   elseif link.source then
     open_file({ path = link.file, row = link.source.row })
+    return true
+  elseif link.other then
+    require("notedown.preview").open(buf, vim.deepcopy(link.other))
     return true
   end
   local to = target(buf, link.address)
@@ -368,6 +410,9 @@ function M.attach(buf)
     if vim.fn.foldclosed(".") ~= -1 and folds.toggle() then return end
     if not (M.follow() or folds.toggle()) then M.otherwise("<CR>") end
   end, { buffer = buf, desc = "Open the link under the cursor, or fold the proof, example or output" })
+  vim.keymap.set("n", "K", function()
+    if not M.preview() then M.otherwise("K") end
+  end, { buffer = buf, desc = "Show the theorem, its proof and what refers to it" })
 end
 
 return M

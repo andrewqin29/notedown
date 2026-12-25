@@ -66,6 +66,7 @@ function M.list(buf, scan)
 
   local headings = require("notedown.headings")
   local all, at, chapter, section = headings.list(buf), 1, nil, nil
+  local given = vim.b[buf].notedown_numbers -- for a part of a note (preview.lua)
   local counts, ends = { theorem = {}, math = {} }, {}
   for _, block in ipairs(all_blocks) do
     while all[at] and all[at].row < block.first do
@@ -82,7 +83,7 @@ function M.list(buf, scan)
       local within = section or chapter and chapter .. ".0" or ""
       local count = kind.math and counts.math or counts.theorem
       count[within] = (count[within] or 0) + 1
-      block.number = (within ~= "" and within .. "." or "") .. count[within]
+      block.number = given and table.remove(given, 1) or (within ~= "" and within .. "." or "") .. count[within]
     end
     list[#list + 1] = kind.theorem and block or nil
     if kind.math then table.insert(equations[scan], block) end
