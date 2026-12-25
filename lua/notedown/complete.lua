@@ -5,7 +5,7 @@
 --   after >> video       auto, loop, mute, left, right, center
 --   after >> image       left, right, center
 --   after >> title       boxed (and the other way around)
---   after @              the names of the note's theorems and numbered formulas
+--   after @              the names of the note's theorems and numbered formulas, and the sources in the .bib file
 
 local blocks = require("notedown.blocks")
 
@@ -82,28 +82,32 @@ end
 
 -- The theorem names to offer after an @.
 local function labels(buf, scan, row, col, before)
-  local typed = (" " .. before):match("[^%w@/\\._-]@([%w\128-\255._-]*)$")
+  local typed = (" " .. before):match("[^%w@/\\._-]@([%w\128-\255:._-]*)$")
   if not typed or scan.verbatim[row] or scan.fenced[row] then return {} end
   local theorems = require("notedown.theorems")
   local items, seen = {}, {}
-  for i, block in ipairs(vim.list_extend(vim.list_slice(theorems.list(buf, scan)), theorems.equations(buf, scan))) do
+  local function offer(label, description)
+    if seen[label] then return end
+    seen[label] = true
+    items[#items + 1] = {
+      label = "@" .. label,
+      labelDetails = { description = description },
+      kind = REFERENCE,
+      sortText = ("%05d"):format(#items),
+      textEdit = {
+        newText = "@" .. label,
+        range = { start = { line = row, character = col - #typed - 1 }, ["end"] = { line = row, character = col } },
+      },
+    }
+  end
+  for _, block in ipairs(vim.list_extend(vim.list_slice(theorems.list(buf, scan)), theorems.equations(buf, scan))) do
     -- Offer the number instead if the theorem has no name, or if a number is being
     -- typed.
     local label = not typed:find("^%d") and block.label or block.number
-    if label and not seen[label] then
-      seen[label] = true
-      items[#items + 1] = {
-        label = "@" .. label,
-        labelDetails = { description = theorems.reference(block) },
-        kind = REFERENCE,
-        sortText = ("%03d"):format(i),
-        textEdit = {
-          newText = "@" .. label,
-          range = { start = { line = row, character = col - #typed - 1 }, ["end"] = { line = row, character = col } },
-        },
-      }
-    end
+    if label then offer(label, theorems.reference(block)) end
   end
+  local sources = require("notedown.citations").sources(buf)
+  for _, source in ipairs(sources and sources.list or {}) do offer(source.key, source.fields.title or source.type) end
   return items
 end
 

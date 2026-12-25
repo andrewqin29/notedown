@@ -47,3 +47,4 @@ table { border-collapse: collapse; margin: 0.9em 0; } table.center { margin-left
 th, td { border: 0.75pt solid BORDER; padding: 0.25em 0.7em; vertical-align: top; }
 .rule { width: 8em; border-top: 0.75pt solid DIM; margin: 2em 0 0.7em; break-after: avoid; }
 .footnote { font-size: 0.9rem; margin: 0.25em 0; padding-left: 2em; } .footnote .mark { display: inline-block; width: 2em; margin-left: -2em; }
+.source { padding-left: 3em; } .source .mark { width: 3em; margin-left: -3em; }

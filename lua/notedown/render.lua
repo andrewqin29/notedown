@@ -160,6 +160,11 @@ local function marks(buf, state, columns, editing)
   require("notedown.typography").marks(scan, add_text)
   require("notedown.footnotes").marks(scan, add_text)
   require("notedown.links").marks(buf, scan, add_text)
+  local cited = require("notedown.links").cited(buf, scan)
+  if #cited > 0 then
+    require("notedown.citations").marks(scan, add, columns, cited,
+      require("notedown.images.terminal").supported(state.again) and pieces.pictures(view, #scan.lines - 1, columns) or function() end)
+  end
   require("notedown.theorems").marks(buf, scan, add, columns, in_group)
   local table_typed = tables.marks(view)
   local group_typed = paragraphs.marks(view, groups, in_group)
