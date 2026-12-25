@@ -167,16 +167,22 @@ local function reset()
   require("notedown.render").enabled = true
 end
 
-function M.run(paths, filter)
+-- The tests of these files.
+function M.load(paths)
   for _, path in ipairs(paths) do
     file = vim.fn.fnamemodify(path, ":t:r")
     dofile(path)
   end
+  return tests
+end
+
+-- Run those loaded whose label has filter, or the one numbered only.
+function M.run(filter, only)
   local failed, passed = {}, 0
   co = coroutine.create(function()
-    for _, test in ipairs(tests) do
+    for i, test in ipairs(tests) do
       local label = test.file .. ": " .. test.name
-      if not filter or label:find(filter, 1, true) then
+      if (not only or i == only) and (not filter or label:find(filter, 1, true)) then
         reset()
         local ok, err = xpcall(test.fn, debug.traceback)
         if ok then

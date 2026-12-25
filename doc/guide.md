@@ -411,6 +411,7 @@ longest ago are deleted.
 nvim --headless --clean -u tests/run.lua               # all
 nvim --headless --clean -u tests/run.lua -- toc        # names containing "toc"
 nvim --headless --clean -u tests/run.lua -- --update   # rewrite the snapshots
+nvim --headless --clean -u tests/run.lua -- --jobs 1   # all, one at a time
 ```
 
 They need only Neovim. Rendering tests compare the screen and marks with
