@@ -275,6 +275,10 @@ defaults. Saving it applies the settings right away, and tells what's wrong if t
 line in the file. If they can't, as when code in it works out the value, they only change it until Neovim
 closes, and say so.
 
+They can also be in your Neovim config, as `opts = { theme = "winter" }` for lazy.nvim or
+`require("notedown").setup({ theme = "winter" })`. If a setting is in both, the one in `notedown.lua` counts, as
+that's the one `:theme` changes.
+
 | Setting         | Default     | What it does |
 | --------------- | ----------- | ------------ |
 | `mode`          | `"normal"`  | how notes open: `"normal"`, `"raw"`, `"read"` or `"live"` |

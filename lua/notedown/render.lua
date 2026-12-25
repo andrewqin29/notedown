@@ -50,7 +50,7 @@ local REST = 300
 local zone_ns = vim.api.nvim_create_namespace("notedown.zone")
 
 -- Window options while a note is rendered. Otherwise, they have the global value from
--- when notedown started.
+-- when the first note was opened.
 local WINDOW = {
   -- Hide concealed text completely, except on the cursor's line.
   conceallevel = 3,
@@ -615,7 +615,7 @@ function M.toggle()
 end
 
 function M.setup()
-  for name in pairs(WINDOW) do defaults[name] = vim.o[name] end
+  for name in pairs(WINDOW) do defaults[name] = vim.go[name] end
   -- Draw images that come near the window.
   vim.api.nvim_create_autocmd("WinScrolled", {
     group = group,

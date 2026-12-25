@@ -151,19 +151,18 @@ function M.detach(buf)
   pcall(vim.keymap.del, "c", "<CR>", { buffer = buf })
 end
 
-local function complete(start, line)
+-- For :Notedown, which plugin/notedown.lua defines.
+function M.complete(start, line)
   local name, args = line:match("Notedown!?%s+(%S+)(%s+)")
   if not name then return starting(vim.tbl_filter(function(n) return n ~= "themes" end, vim.fn.sort(vim.tbl_keys(M.COMMANDS))), start) end
   local command = args and M.COMMANDS[name]
   return command and command.complete and starting(command.complete(), start) or {}
 end
 
-function M.setup()
-  vim.api.nvim_create_user_command("Notedown", function(opts)
-    local name, args = opts.args:match("^(%S*)%s*(.*)$")
-    if name == "" then return require("notedown.render").toggle() end
-    M.run(name, args)
-  end, { nargs = "*", complete = complete, desc = "notedown's commands. On its own, toggles rendering notes" })
+function M.main(line)
+  local name, args = line:match("^(%S*)%s*(.*)$")
+  if name == "" then return require("notedown.render").toggle() end
+  M.run(name, args)
 end
 
 return M

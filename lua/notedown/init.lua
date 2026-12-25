@@ -111,14 +111,19 @@ local function detach(buf)
   require("notedown.breadcrumb").update_all()
 end
 
--- Called once at startup by plugin/notedown.lua. It has to run before any note is
--- opened, because it's what makes Neovim treat .nd files as notes.
-function M.setup()
+-- For a config that has notedown's settings with its plugins, as { theme = "winter", ... }. Those in
+-- notedown.lua (config.lua) count over these. notedown works without calling it.
+function M.setup(opts)
+  if opts and next(opts) then require("notedown.config").give(opts) end
+end
+
+-- Starts notedown, when the first note is opened or :Notedown is used. Until then only
+-- plugin/notedown.lua has run, so that Neovim starts as fast as without it.
+function M.load()
   if done then return end
   done = true
 
   require("notedown.config").setup()
-  vim.filetype.add({ extension = { nd = "notedown" } })
   require("notedown.queries").setup()
   require("notedown.highlights").setup()
   require("notedown.images").setup()
@@ -159,8 +164,6 @@ function M.setup()
     devicons.set_icon({ nd = devicons.get_icons().md })
     devicons.set_icon_by_filetype({ notedown = "nd" })
   end
-
-  require("notedown.commands").setup()
 end
 
 return M
