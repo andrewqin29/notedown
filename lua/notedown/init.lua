@@ -7,6 +7,7 @@
 --   theorems     numbered theorems, definitions, proofs and so on
 --   tables       | tables |, with borders and aligned columns
 --   footnotes    [^label], numbered and collected at the end of the note
+--   diagnostics  mistakes in the note, such as references to nothing
 --   links        Enter opens the link under the cursor
 --   images       formulas, diagrams, pictures, videos and large headings
 --   typography   dashes, curly quotes, fractions, © ® ™
@@ -60,6 +61,7 @@ local function note(buf)
     -- After the ones above, which also change the note when it's saved.
     require("notedown.autoindent").attach(buf)
     require("notedown.complete").setup()
+    require("notedown.diagnostics").attach(buf)
   end
   vim.keymap.set("n", "<F1>", function() require("notedown.help").open() end, { buffer = buf, desc = "notedown help" })
 end

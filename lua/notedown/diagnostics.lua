@@ -1,0 +1,93 @@
+-- Mistakes in a note that would otherwise go unnoticed, as Neovim's diagnostics: labels that two
+-- theorems have, references and links to what isn't there, and blocks without a <<. They're looked
+-- for a moment after the last change, but not while typing.
+
+local M = {}
+
+local ns = vim.api.nvim_create_namespace("notedown.diagnostics")
+-- No signs, since their column would make the text narrower whenever there's a first mistake.
+vim.diagnostic.config({ signs = false }, ns)
+
+local WAIT = 300 -- ms
+
+local WARN, HINT = vim.diagnostic.severity.WARN, vim.diagnostic.severity.HINT
+
+function M.find(buf)
+  local scan = require("notedown.blocks").scan(buf)
+  local links = require("notedown.links")
+  local out = {}
+  local function add(row, col, end_col, severity, message)
+    local pad = scan.pad[row] or 0
+    out[#out + 1] = { lnum = row, col = col + pad, end_lnum = row, end_col = end_col + pad, severity = severity, message = message,
+      source = "notedown" }
+  end
+
+  local first, named = {}, false
+  for _, block in ipairs(require("notedown.theorems").list(buf, scan)) do
+    if block.label then
+      named = true
+      local other = first[block.label]
+      if other then
+        add(block.first, 0, #scan.lines[block.first + 1], WARN,
+          ("@%s goes to the %s in line %d, which has the same label"):format(block.label, other.kind.theorem:lower(), other.first + 1))
+      else
+        first[block.label] = block
+      end
+    end
+  end
+  -- In a note without names, an @ is something else.
+  for _, word in ipairs(named and links.unknown(buf, scan) or {}) do
+    add(word.row, word.col, word.end_col, HINT, ("there's no theorem @%s"):format(word.label))
+  end
+  for _, link in ipairs(links.list(buf, scan)) do
+    local problem = link.address and not link.address:find("%.nd$") and links.problem(buf, link)
+    if problem then
+      add(link.row, link.col, link.end_row == link.row and link.end_col or #scan.lines[link.row + 1], WARN, problem)
+    end
+  end
+  for _, block in ipairs(scan.open) do
+    add(block.first, 0, #scan.lines[block.first + 1], WARN, "this block has no <<")
+  end
+  return out
+end
+
+local function update(buf)
+  if not vim.api.nvim_buf_is_loaded(buf) then return end
+  local on = require("notedown.config").get("diagnostics") and vim.bo[buf].filetype == "notedown"
+  if on then vim.diagnostic.set(ns, buf, M.find(buf)) else vim.diagnostic.reset(ns, buf) end
+end
+
+local timers = {}
+
+function M.update_all()
+  for buf in pairs(timers) do update(buf) end
+end
+
+function M.attach(buf)
+  if timers[buf] then return end
+  local timer = assert(vim.uv.new_timer())
+  timers[buf] = timer
+  local group = vim.api.nvim_create_augroup("notedown.diagnostics." .. buf, { clear = true })
+  local function later()
+    timer:start(WAIT, 0, vim.schedule_wrap(function()
+      if timers[buf] and not vim.fn.mode():find("^[iR]") then update(buf) end
+    end))
+  end
+  -- A file that a link goes to can be made in the meantime.
+  vim.api.nvim_create_autocmd({ "InsertLeave", "TextChanged", "BufEnter", "FocusGained", "BufFilePost" }, { group = group, buffer = buf, callback = later })
+  -- (also if the filetype changes to another)
+  vim.api.nvim_create_autocmd({ "FileType", "BufUnload" }, {
+    group = group,
+    buffer = buf,
+    callback = function(event)
+      if event.event == "FileType" and event.match == "notedown" then return end
+      timer:close()
+      timers[buf] = nil
+      vim.diagnostic.reset(ns, buf)
+      vim.api.nvim_del_augroup_by_id(group)
+    end,
+  })
+  later()
+end
+
+return M
