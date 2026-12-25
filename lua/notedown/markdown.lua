@@ -12,15 +12,16 @@
 -- In boxed blocks, only what doesn't change the width of the text is drawn: headings
 -- get their color, but lists, quotes and lines show as typed.
 
+local blocks = require("notedown.blocks")
+
 local M = {}
 
 -- Bullets by level, repeating: dots, then squares. Each is one column wide.
 local BULLETS = { "\u{f444}", "\u{f4c3}", "\u{f0a13}", "\u{f0a14}" }
 -- How far lists are indented.
-local LIST_INDENT = "  "
+local LIST_INDENT = (" "):rep(blocks.LIST_SHIFT)
 local UNCHECKED = { "󰄱 ", "NotedownUnchecked" }
 local CHECKED = { "󰱒 ", "NotedownChecked" }
-local QUOTE = "▋"
 local DASH = "─"
 -- The color behind a heading, by level.
 local HEADING_BARS = { [3] = "NotedownH3Bg", [4] = "NotedownH4Bg", [5] = "NotedownH5Bg", [6] = "NotedownH6Bg" }
@@ -85,7 +86,7 @@ local function bullet(buf, item, marker, at, add)
 
   local start = item:range()
   local _, list_col = at.list:range()
-  -- Skip blocks inside the item, which blocks.lua indents.
+  -- Skip blocks inside the item, which block_marks.lua indents.
   for r = start, indent_end(buf, item, at.list, at.inset) - 1 do
     if at.inset[r] == at.inset[start] then add(r, list_col, false, { virt_text = { { LIST_INDENT } }, virt_text_pos = "inline", priority = 100 }) end
   end
@@ -152,7 +153,7 @@ local function quote(buf, node, at, add)
     if n > at.quotes then break end
     add(row, col + byte - 1, true, {
       end_col = col + byte,
-      virt_text = { { QUOTE, "NotedownQuote" } },
+      virt_text = { { blocks.BAR, "NotedownQuote" } },
       virt_text_pos = "overlay",
       hl_mode = "combine",
       virt_text_repeat_linebreak = true,
@@ -168,21 +169,23 @@ local function locate(start_row, start_col, text, offset)
   return start_row + newlines, #before:match("[^\n]*$")
 end
 
--- Finds each --text--, as { from, to } in bytes from 1 (end exclusive). There can't be
--- a space just inside the marks, or a letter or digit just outside. So "a--b", "a -- b"
--- and "--help" don't count. Only within one line.
-function M.strikes(text)
+-- Finds each text between two pairs of `mark`, as { from, to } in bytes from 1 (end
+-- exclusive). There can't be a space just inside the marks, or a letter or digit just
+-- outside. Only within one line.
+local function between_pairs(text, mark)
+  local pair, char = mark:rep(2), vim.pesc(mark)
+  local opening, joined = char:rep(2) .. "[^%s" .. char .. "]", "[%w" .. char .. "]"
   local list = {}
   local start = 1
   while true do
-    local from = text:find("%-%-[^%s%-]", start)
+    local from = text:find(opening, start)
     if not from then break end
     start = from + 2
-    if not text:sub(from - 1, from - 1):match("[%w%-]") then
-      local close = text:find("--", from + 2, true)
+    if not text:sub(from - 1, from - 1):match(joined) then
+      local close = text:find(pair, from + 2, true)
       if close and not text:sub(from, close):find("\n")
           and not text:sub(close - 1, close - 1):match("%s")
-          and not text:sub(close + 2, close + 2):match("[%w%-]") then
+          and not text:sub(close + 2, close + 2):match(joined) then
         list[#list + 1] = { from, close + 2 }
         start = close + 2
       end
@@ -191,28 +194,12 @@ function M.strikes(text)
   return list
 end
 
--- Finds each __text__, in the same form, by markdown's rules for _. Markdown's parser
--- finds most of these itself (see queries.lua), but misses ones that end in a digit,
--- like "__1, 3 or 9__".
-function M.underlines(text)
-  local list = {}
-  local start = 1
-  while true do
-    local from = text:find("__[^%s_]", start)
-    if not from then break end
-    start = from + 2
-    if not text:sub(from - 1, from - 1):match("[%w_]") then
-      local close = text:find("__", from + 2, true)
-      if close and not text:sub(from, close):find("\n")
-          and not text:sub(close - 1, close - 1):match("[%s_]")
-          and not text:sub(close + 2, close + 2):match("[%w_]") then
-        list[#list + 1] = { from, close + 2 }
-        start = close + 2
-      end
-    end
-  end
-  return list
-end
+-- Finds each --text--. "a--b", "a -- b" and "--help" don't count.
+function M.strikes(text) return between_pairs(text, "-") end
+
+-- Finds each __text__, by markdown's rules for _. Markdown's parser finds most of these
+-- itself (see queries.lua), but misses ones that end in a digit, like "__1, 3 or 9__".
+function M.underlines(text) return between_pairs(text, "_") end
 
 -- Finds each ==text==, in the same form. There can't be a space just inside the marks,
 -- so "if a == b and c == d" doesn't count, and neither does "a==b and c==d".
@@ -410,7 +397,7 @@ function M.marks(buf, scan, add)
       add(comment[1], comment[2] - 1, false, { end_col = comment[3] - 1, hl_group = "NotedownDash", priority = 200 })
     end
   end
-  buf = require("notedown.blocks").flat(buf)
+  buf = require("notedown.syntax_tree").flat(buf)
   local ok, parser = pcall(vim.treesitter.get_parser, buf, "notedown")
   if not ok or not parser then return end
   parser:parse(true)

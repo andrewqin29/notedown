@@ -1,4 +1,4 @@
--- Theorem blocks. blocks.lua finds and draws them; this file numbers them.
+-- Theorem blocks. blocks.lua finds them, block_marks.lua draws them, and this file numbers them.
 --
 --   >> theorem Lagrange
 --   If $H \leq G$ then $|H|$ divides $|G|$.
@@ -220,7 +220,7 @@ function M.marks(buf, scan, add, columns, in_group)
       end
     end
     if block.followed then
-      -- If the next block is folded, blocks.lua adds this line.
+      -- If the next block is folded, block_marks.lua adds this line.
       after(block, function() return {} end, function(closed_at) return not closed_at(block.last + 1) end)
     end
   end

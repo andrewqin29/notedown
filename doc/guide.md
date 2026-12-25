@@ -332,7 +332,7 @@ that's the one `:theme` changes.
 | `diagnostics`   | `true`      | underline [mistakes](#mistakes) |
 | `bibliography` | `"references.bib"` | the BibTeX file for citations, in the note's folder or above it |
 | `live_side`     | `"left"`    | the side of the live preview, or `"right"` |
-| `image_folder`  | `"images"`  | where `:paste` saves pictures, from the note's folder |
+| `image_folder`  | `"images"`  | where `:paste` and plots save pictures, from the note's folder |
 | `image_width`   | `80`        | the widest a picture is if its tag has no size, in % of the text |
 | `run`           | `{}`        | your own commands for [running code](#running-code) |
 | `run_timeout`   | `60`        | seconds until a program is stopped |
@@ -373,6 +373,19 @@ run = {
 ```
 
 An output can't be edited, only deleted whole: `dd` on its `output` line.
+
+Plots go under the output, each in an `>> image` block, and the next successful run replaces them. In Python,
+that's what `plt.show()` does with matplotlib. In any language, it's every picture the code saves in
+the folder `$NOTEDOWN_PLOTS`, such as in R:
+
+```r
+png(file.path(Sys.getenv("NOTEDOWN_PLOTS"), "a.png")); plot(cars)
+```
+
+A width, side or caption you add to one stays when you run the code again. The files are in the
+setting `image_folder`, named like `images/note-plot-1f2e3d4c.png`. Old files stay on disk.
+If a run fails, stops or can't save its pictures, the previous plots stay in the note too.
+The note needs a file for plots, so save a new one first.
 
 Packages are the ones already installed for the language. A block can also say what it needs:
 
@@ -453,6 +466,14 @@ note's images, makes each into a PNG and has the terminal show it. The PNGs are
 kept in `stdpath("cache")/notedown`, up to 128 MB: past that, the ones shown
 longest ago are deleted.
 
+The notes and pictures of the README are on the [media](https://github.com/andrewqin29/notedown/tree/media) branch, so
+that installing notedown doesn't download them.
+
+## Releases
+
+[CHANGELOG.md](../CHANGELOG.md) has what changed. To release a version, give it its date there, then tag the commit, as
+`git tag v1.0.0`, and push the tag. With `version = "*"`, lazy.nvim keeps to releases.
+
 ## Tests
 
 ```sh
@@ -469,3 +490,6 @@ The other tests of rendering compare the screen and marks with
 `tests/snapshots/`, drawn from `tests/fixtures/`; review a snapshot's diff
 before committing it. How images look in the terminal can't be checked headless: open
 `tests/manual/images.nd` in Ghostty or kitty and go through it.
+
+[luacheck](https://github.com/lunarmodules/luacheck) finds unused and undefined names: `luacheck .`,
+which CI runs too.

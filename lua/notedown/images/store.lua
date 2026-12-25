@@ -10,6 +10,7 @@
 
 local cache = require("notedown.images.cache")
 local convert = require("notedown.images.convert")
+local png = require("notedown.images.png")
 local terminal = require("notedown.images.terminal")
 
 local M = {}
@@ -51,33 +52,14 @@ M.epoch = 0
 function M.swapped() end
 local count, clock, sent_bytes = 0, 0, 0
 
--- A PNG's width and height in pixels, and its density per inch (72 if it has none).
--- `ours` is whether convert.lua made it: it writes the density per inch, but labels it
--- per cm.
-local function read_png(path, ours)
-  local file = io.open(path, "rb")
-  if not file then return nil end
-  local data = file:read(4096)
-  file:close()
-  local function number(at)
-    local a, b, c, d = data:byte(at, at + 3)
-    return ((a * 256 + b) * 256 + c) * 256 + d
-  end
-  if not data or #data < 24 or data:sub(1, 8) ~= "\137PNG\r\n\26\n" then return nil end
-  local density = 72
-  local at = data:find("pHYs", 1, true)
-  local pixels = data:find("IDAT", 1, true) or #data
-  if at and at < pixels and at + 12 <= #data then
-    local per_unit = number(at + 4)
-    local metres = data:byte(at + 12) == 1
-    if not ours then
-      -- Without a unit, it's only the shape of the pixels.
-      if metres and per_unit > 0 then density = per_unit * 0.0254 end
-    elseif per_unit > 0 then
-      density = metres and per_unit / 100 or per_unit
-    end
-  end
-  return number(17), number(21), density
+-- A PNG's density per inch (72 if it has none).
+local function density_of(path)
+  local per_unit, metres = png.density(path)
+  if not per_unit or per_unit == 0 then return 72 end
+  -- convert.lua writes the density per inch, but labels it per cm.
+  local ours = vim.fs.dirname(path) == cache.DIR
+  if ours then return metres and per_unit / 100 or per_unit end
+  return metres and per_unit * 0.0254 or 72
 end
 
 -- Sets the image's size on the screen from its pixels and density.
@@ -87,13 +69,13 @@ local function scale(image)
 end
 
 local function measure(image)
-  local width, height, density = read_png(image.file, vim.fs.dirname(image.file) == cache.DIR)
+  local width, height = png.size(image.file)
   if not width then
     image.state = "failed"
     return
   end
   image.state = "ready"
-  image.pixels, image.density = { width, height }, density
+  image.pixels, image.density = { width, height }, density_of(image.file)
   image.bytes = width * height * 4
   scale(image)
   if image.fitted then

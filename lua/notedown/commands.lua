@@ -9,7 +9,7 @@
 
 local M = {}
 
-local function warn(text) vim.notify("notedown: " .. text, vim.log.levels.WARN) end
+local warn = require("notedown.util").warn
 
 local function starting(names, start)
   return vim.tbl_filter(function(name) return vim.startswith(name, start:lower()) end, names)

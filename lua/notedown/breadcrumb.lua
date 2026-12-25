@@ -45,12 +45,12 @@ function M.render()
   -- Shorten the longest title until everything fits.
   local titles = vim.tbl_map(function(h) return h.text end, path)
   local room = vim.api.nvim_win_get_width(win) - vim.api.nvim_strwidth(left .. right) - 2
-  local function width()
+  local function titles_width()
     local total = 0
     for _, t in ipairs(titles) do total = total + vim.api.nvim_strwidth(t) + #SEP end
     return total
   end
-  while width() > room do
+  while titles_width() > room do
     local longest, at = 0, nil
     for i, t in ipairs(titles) do
       local w = vim.api.nvim_strwidth(t)

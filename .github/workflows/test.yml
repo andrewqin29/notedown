@@ -13,6 +13,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    name: luacheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install --yes lua-check
+      - run: luacheck .
+
   test:
     name: Neovim ${{ matrix.neovim }}, ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
