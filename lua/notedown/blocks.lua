@@ -598,6 +598,11 @@ function M.flat(buf)
   if not (flats[buf] and vim.api.nvim_buf_is_valid(flats[buf])) then
     flats[buf] = vim.api.nvim_create_buf(false, true)
     vim.bo[flats[buf]].undolevels = -1
+    -- It isn't shown, so only the text of paragraphs needs trees of its own, and not what's in them.
+    vim.treesitter.get_parser(flats[buf], "notedown", { error = false, injections = {
+      notedown = '([(inline) (pipe_table_cell)] @injection.content (#set! injection.language "notedown_inline"))',
+      notedown_inline = "",
+    } })
   end
   M.update(flats[buf], scan.lines)
   return flats[buf]
@@ -633,7 +638,8 @@ function M.set_parts(buf)
       and not scan.fenced[row] and not (scan.block[row] and scan.block[row - 1])
     if pad > 0 or fresh then cut(row, pad) end
     if fresh then trees[#trees + 1], list = list, {} end
-    local opens = line:match(".*()<!%-%-")
+    -- The plain find first, since the pattern is slow on a line without one.
+    local opens = line:find("<!--", 1, true) and line:match(".*()<!%-%-")
     if opens or comment then comment = not line:find("-->", opens or 1, true) end
     offset = offset + #line + 1
   end

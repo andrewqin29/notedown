@@ -441,9 +441,11 @@ local function schedule(buf, state)
     -- While typing, parse the note in small steps between keys, then draw it.
     local typing = vim.api.nvim_buf_is_valid(buf) and TYPING[vim.fn.mode(true):sub(1, 1)]
       and vim.api.nvim_buf_get_changedtick(buf) ~= state.tick
-    local parser = typing and vim.treesitter.get_parser(buf, "notedown", { error = false })
-    if not parser then return now() end
+    -- Not in raw mode, where nothing is drawn.
+    if not typing or state.raw then return now() end
     require("notedown.blocks").set_parts(buf)
+    local parser = vim.treesitter.get_parser(require("notedown.blocks").flat(buf), "notedown", { error = false })
+    if not parser then return now() end
     parser:parse(true, now)
   end)
 end

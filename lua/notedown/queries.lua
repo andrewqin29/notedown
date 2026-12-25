@@ -52,6 +52,20 @@ local function outside_code(query)
   return table.concat(out, "\n")
 end
 
+-- Takes out the rules that inject a language without a parser, such as HTML. They'd have no
+-- effect, but Neovim would go through the whole note for them each time it draws.
+local function installed(query)
+  if not query then return nil end
+  local out = {}
+  for pattern in vim.treesitter.get_string_parser(query, "query"):parse()[1]:root():iter_children() do
+    local text = vim.treesitter.get_node_text(pattern, query)
+    local lang = text:match('injection%.language%s+"([%w_]+)"')
+    local ok, added = pcall(vim.treesitter.language.add, lang or "notedown")
+    if ok and added then out[#out + 1] = text end
+  end
+  return table.concat(out, "\n")
+end
+
 local function set(lang, name, query)
   if query then vim.treesitter.query.set(lang, name, query) end
 end
@@ -104,7 +118,7 @@ function M.setup()
     -- Highlighting fenced code as its language.
     "%(fenced_code_block%s*%(info_string%s*%(language%) @injection%.language%)%s*%(code_fence_content%) @injection%.content%)",
   }) or without("markdown", "injections", {})
-  set("notedown", "injections", injected and (injected:gsub('"markdown_inline"', '"notedown_inline"')))
+  set("notedown", "injections", installed(injected and injected:gsub('"markdown_inline"', '"notedown_inline"')))
   for _, name in ipairs({ "folds", "indents" }) do set("notedown", name, without("markdown", name, {})) end
   -- Emphasis and links. The rule that hides emphasis marks also hides the backticks of
   -- `code`; EMPHASIS adds that part back.
@@ -125,7 +139,7 @@ function M.setup()
   inline = inline and (inline .. "\n" .. EMPHASIS) or without("markdown_inline", "highlights", {})
   set("notedown_inline", "highlights", outside_code(inline))
   -- HTML and $latex$ in text.
-  local injections = without("markdown_inline", "injections", {})
+  local injections = installed(without("markdown_inline", "injections", {}))
   set("notedown_inline", "injections", injections and outside_code(injections))
 end
 
