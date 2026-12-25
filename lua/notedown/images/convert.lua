@@ -39,7 +39,7 @@ local UNDERLINE = 0.1
 -- Makes ImageMagick write an image's density unchanged, instead of converting its unit.
 local KEEP_DENSITY = { "-set", "units", "PixelsPerCentimeter" }
 
--- Settings for mermaid's style, and for the browser it uses.
+-- Settings for mermaid's style.
 local MERMAID = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/mermaid/"
 
 -- Programs ---------------------------------------------------------------
@@ -319,8 +319,10 @@ local function diagram(source)
     else
       write(base .. ".mmd", source.text)
       write(base .. ".json", config)
+      -- Without a path, mermaid-cli looks for a browser that puppeteer has downloaded.
+      write(base .. ".browser.json", vim.json.encode({ executablePath = require("notedown.browser").find(), args = { "--headless=new" } }))
       local ok, printed, errors = run({ "mmdc", "-i", base .. ".mmd", "-o", base .. ".drawn.png", "-b", "transparent",
-        "-s", tostring(DIAGRAM), "-p", MERMAID .. "puppeteer.json", "-c", base .. ".json" })
+        "-s", tostring(DIAGRAM), "-p", base .. ".browser.json", "-c", base .. ".json" })
       ok = ok and vim.uv.fs_rename(base .. ".drawn.png", drawn)
       if not ok then return nil, problems.mermaid(errors .. "\n" .. printed, source.text) end
     end
@@ -788,7 +790,7 @@ end
 
 -- Deletes the temporary files of an image.
 function M.clean(base)
-  for _, ext in ipairs({ ".tex", ".pdf", ".aux", ".log", ".mmd", ".json", ".data", ".drawn.png", ".part.png" }) do vim.uv.fs_unlink(base .. ext) end
+  for _, ext in ipairs({ ".tex", ".pdf", ".aux", ".log", ".mmd", ".json", ".browser.json", ".data", ".drawn.png", ".part.png" }) do vim.uv.fs_unlink(base .. ext) end
 end
 
 -- The PNG for a source (find.lua), in a window with `columns` for text, no larger than
