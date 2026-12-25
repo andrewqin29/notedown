@@ -100,7 +100,7 @@ local function labels(buf, scan, row, col, before)
       },
     }
   end
-  for i, block in ipairs(vim.list_extend(vim.list_slice(theorems.list(buf, scan)), theorems.equations(buf, scan))) do
+  for _, block in ipairs(vim.list_extend(vim.list_slice(theorems.list(buf, scan)), theorems.equations(buf, scan))) do
     -- Offer the number instead if the theorem has no name, or if a number is being
     -- typed.
     local label = not typed:find("^%d") and block.label or block.number
