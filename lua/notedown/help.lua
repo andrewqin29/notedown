@@ -40,6 +40,7 @@ local SECTIONS = {
     { "Enter", "in a list, the next item; in an empty one, a level out, then out of the list" },
     { "Tab  Shift-Tab", "while writing a list item, a level in or out, with the items under it" },
     { "Enter", "opens the link under the cursor; Ctrl-o goes back" },
+    { "K", "on a theorem or a reference to one, shows its proof and what refers to it" },
     { "Enter", "in a proof, example or output, folds it or unfolds it" },
     { "Shift-Enter", "in a code block, runs it, its output put under it; again stops it" },
     { ":toc", "table of contents: Enter jumps, q closes" },
