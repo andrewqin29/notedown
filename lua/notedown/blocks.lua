@@ -12,7 +12,7 @@
 --             the tag replaces the title.
 --   theorem, lemma, corollary, proposition, definition, example, proof
 --             see theorems.lua
---   latex     formulas, one per line
+--   latex     formulas, one per line. With a label after the tag, they get a number (theorems.lua)
 --   tikz      a drawing. \begin{tikzpicture} is optional.
 --   mermaid   a diagram
 --   image     the path or URL of a picture. After the tag there can be its width, as a
@@ -932,6 +932,12 @@ function M.marks(buf, scan, add, pictures)
       end
     elseif kind.chart or kind.math or kind.video or kind.picture then
       -- An image covers the block (images/). Without images, its text shows.
+      if block.number then
+        add(block.first, 0, false, {
+          virt_text = { { "(" .. block.number .. ") ", "NotedownNumber" } },
+          virt_text_pos = "right_align",
+        }, nil, function() return not require("notedown.images").shown_at(buf, block.first) end)
+      end
     else
       local title = { { (kind.icon or "") .. " " .. (kind.title or ""), kind.fg } }
       local first = lines[block.first + 1]

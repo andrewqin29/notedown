@@ -69,8 +69,8 @@ t.test("mistakes are diagnostics, in an indented note too", function()
   local found = vim.tbl_map(function(d) return { d.lnum + 1, d.col, d.message } end, vim.diagnostic.get(buf))
   table.sort(found, function(a, b) return a[1] < b[1] or a[1] == b[1] and a[2] < b[2] end)
   t.eq({ found[1], found[2], found[4], found[5], found[6], #found }, {
-    { 1, 7, "there's no theorem @nope" }, { 1, 36, "there's no heading Nope" },
-    { 8, 2, "@x goes to the lemma in line 3, which has the same label" }, { 9, 6, "there's no theorem @nope" },
+    { 1, 7, "there's no theorem or formula @nope" }, { 1, 36, "there's no heading Nope" },
+    { 8, 2, "@x goes to the lemma in line 3, which has the same label" }, { 9, 6, "there's no theorem or formula @nope" },
     { 13, 0, "this block has no <<" }, 6 })
   t.ok(found[3][3]:find("^there's no file .*nope%.txt$"), found[3][3])
   vim.bo.filetype = "text"
@@ -126,4 +126,15 @@ t.test("the first line is an image as wide as the text, made with math and witho
   cache.DIR = dir
   t.eq(sizes[1], sizes[2])
   t.eq(sizes[1], 78 * require("notedown.images.terminal").cell().width)
+end)
+
+t.test("formulas with a label have their own count, and references to them", function()
+  local buf = t.scratch({ "## 3.2 Energy", ">> theorem Mass", ">> latex @energy", "E", "<<", "<<", ">> latex", "x", "<<", ">> latex @Mass", "y", "<<",
+    ">> latex @two", "z", "<<", "By @energy, @two, @mass and @three." })
+  local scan = blocks.scan(buf)
+  t.eq(vim.tbl_map(function(block) return { block.number, block.label } end, theorems.equations(buf, scan)),
+    { { "3.2.1", "energy" }, { "3.2.2", "mass" }, { "3.2.3", "two" } })
+  t.eq(vim.tbl_map(function(link) return theorems.reference(link.theorem) end, links.list(buf, scan)), { "(3.2.1)", "(3.2.3)", "Theorem 3.2.1" })
+  t.eq(#links.unknown(buf, scan), 1)
+  t.eq(#require("notedown.diagnostics").find(buf), 2)
 end)
