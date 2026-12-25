@@ -462,3 +462,6 @@ The other tests of rendering compare the screen and marks with
 `tests/snapshots/`, drawn from `tests/fixtures/`; review a snapshot's diff
 before committing it. How images look in the terminal can't be checked headless: open
 `tests/manual/images.nd` in Ghostty or kitty and go through it.
+
+[luacheck](https://github.com/lunarmodules/luacheck) finds unused and undefined names: `luacheck .`,
+which CI runs too.

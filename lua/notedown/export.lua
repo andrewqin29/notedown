@@ -674,7 +674,7 @@ function M.save(buf, path, print, done)
     vim.fn.delete(dir, "rf")
     done(problem, wrong)
   end
-  local ink, page = highlights.get("NotedownMath").fg or 0xffffff, highlights.page()
+  local ink, paper = highlights.get("NotedownMath").fg or 0xffffff, highlights.page()
   local gray, flip = false, false
   local function in_theme(fn)
     if not print then return fn() end
@@ -682,7 +682,7 @@ function M.save(buf, path, print, done)
   end
   if print then
     gray = print.gray == true
-    flip = in_theme(function() return highlights.is_light(highlights.page()) end) ~= highlights.is_light(page)
+    flip = in_theme(function() return highlights.is_light(highlights.page()) end) ~= highlights.is_light(paper)
   end
 
   local made, wanted, variants = {}, {}, {}

@@ -84,9 +84,9 @@ local replacements = require("notedown.memo")(function(line)
   -- are ignored.
   local opened
   for pos, char in line:gmatch("()([\"'])") do
-    local start = #line:sub(1, pos - 1):gsub("[*_=]+$", "") + 1
-    local before, after = line:sub(start - 1, start - 1), line:sub(pos + 1, pos + 1)
-    local opens = start == 1 or before:match("[%s%(%[{—%-]") ~= nil or opened == start - 1
+    local quote = #line:sub(1, pos - 1):gsub("[*_=]+$", "") + 1 -- where it starts, with those marks
+    local before, after = line:sub(quote - 1, quote - 1), line:sub(pos + 1, pos + 1)
+    local opens = quote == 1 or before:match("[%s%(%[{—%-]") ~= nil or opened == quote - 1
     opened = opens and pos or nil
     local text
     if char == '"' then

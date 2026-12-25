@@ -110,7 +110,8 @@ local function page(win, down)
   elseif fill < above and line > 1 then
     fill = fill + 1
   else
-    line, above, own = with_rows(win, line - 1, -1)
+    local _
+    line, _, own = with_rows(win, line - 1, -1)
     if not line then return false end
     fill, past = own > 0 and 0 or 1, math.max(0, own - 1)
   end

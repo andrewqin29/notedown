@@ -271,8 +271,8 @@ local function math_in_text(buf, scan, add, in_table)
       end
       return row, offset - start + (row == top and left or 0)
     end
-    local function opaque(row, col)
-      local node = root:named_descendant_for_range(row, col, row, col + 1)
+    local function opaque(at, col)
+      local node = root:named_descendant_for_range(at, col, at, col + 1)
       while node and not OPAQUE[node:type()] do node = node:parent() end
       return node ~= nil
     end
