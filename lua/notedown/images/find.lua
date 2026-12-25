@@ -29,9 +29,9 @@ local PICTURE_DIRS = { "img", "images", "assets", "static", "public", "media", "
 -- Neovim's current one, and in the PICTURE_DIRS of each.
 local function resolve(buf, address)
   if address:find("^data:") then return address end
-  if address:find("^file://") then return vim.uri_to_fname(address) end
+  if address:find("^file://") then return require("notedown.uri").to_fname(address) end
   if address:find("^%w%w+://") then return address end
-  address = vim.uri_decode(address)
+  address = require("notedown.uri").decode(address)
   if address:find("^[/~]") then return vim.fs.normalize(address) end
   for _, root in ipairs({ require("notedown.window").folder(buf), vim.uv.cwd() }) do
     for _, dir in ipairs({ root, unpack(vim.tbl_map(function(d) return root .. "/" .. d end, PICTURE_DIRS)) }) do
