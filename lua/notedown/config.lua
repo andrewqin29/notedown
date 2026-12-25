@@ -38,6 +38,10 @@ local function text(value)
   if type(value) ~= "string" or value == "" then return "text in quotes" end
 end
 
+local function any_text(value)
+  if type(value) ~= "string" then return "text in quotes, or in [[ ]] for several lines" end
+end
+
 local function width(value)
   local least = require("notedown.width").MIN
   if value ~= 0 and number(least)(value) then return ("0, or a number from %d"):format(least) end
@@ -85,6 +89,9 @@ M.SETTINGS = {
     { "autoindent", false, yes_or_no, "indent what's in blocks on each save. :autoindent on changes this too" },
     { "diagnostics", true, yes_or_no, "underline mistakes, such as references to theorems that aren't there. ]d goes to the next" },
     { "live_side", "left", one_of("left", "right"), 'the side of the live preview: "left" or "right"' },
+  },
+  { title = "Formulas",
+    { "latex", "", any_text, "your own LaTeX macros and packages, such as [[\\newcommand{\\R}{\\mathbb{R}}]]" },
   },
   { title = "Pictures",
     { "image_folder", "images", text, "where :paste and plots save pictures, from the note's folder" },
@@ -200,6 +207,7 @@ local APPLY = {
   heading_sizes = images,
   title_size = images,
   image_width = images,
+  latex = images,
   diagnostics = function() require("notedown.diagnostics").update_all() end,
   live_side = function() require("notedown.live").place() end,
   run = redraw,

@@ -31,7 +31,10 @@ local wrong = {}
 -- since LaTeX would skip the wrong part and the result could look right.
 function M.typeset(packages, text, source, color)
   local ink = highlights.hex(color or "NotedownMath") -- get the color now, since the theme can change before it's typeset
-  local function document(width) return LATEX:format(width, packages, ink, text) end
+  -- The user's own go last, since they can need those packages.
+  local own = require("notedown.config").get("latex")
+  local before = packages .. own .. "\n"
+  local function document(width) return LATEX:format(width, before, ink, text) end
   return document(""), function(base)
     local pdf = cache.DIR .. "/pdf-" .. vim.fn.sha256(document("")):sub(1, 24) .. ".pdf"
     if vim.uv.fs_stat(pdf) then
@@ -47,7 +50,8 @@ function M.typeset(packages, text, source, color)
     -- page.
     local log = vim.fn.filereadable(base .. ".log") == 1 and vim.fn.readfile(base .. ".log") or {}
     if not ok then
-      local problem = problems.latex(table.concat(log, "\n"), source)
+      local _, lines = document(""):match("^(.-)\\begin{document}"):gsub("\n", "")
+      local problem = problems.latex(table.concat(log, "\n"), source, { text = own, last = lines })
       if not programs.stopped() then wrong[pdf] = problem end
       return nil, problem
     end

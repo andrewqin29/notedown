@@ -133,6 +133,22 @@ empty item moves it a level out, and at the outermost level ends the list.
 Zoom with the terminal's own keys (`Ctrl +`, `Ctrl -` and `Ctrl 0` in Ghostty): formulas,
 drawings, diagrams and headings are made again at the new size, so they stay sharp.
 
+### Macros
+
+The setting `latex` has your own macros and packages, for all formulas and TikZ drawings, also in PDFs:
+
+```lua
+latex = [[
+  \usepackage{physics}
+  \newcommand{\R}{\mathbb{R}}
+  \DeclareMathOperator{\Hom}{Hom}
+]],
+```
+
+It goes before `\begin{document}`. These are there already: `amscd`, `amsfonts`, `amsmath`, `amssymb`,
+`mathtools` and `xcolor`, and in drawings `tikz` with `cd` and other libraries. If something in it is wrong, no formula can be typeset, and each says so.
+Changing it makes all formulas again.
+
 ### Pictures
 
 An `>> image` block holds the path of a picture, or its address on the web. After the tag
@@ -305,6 +321,7 @@ that's the one `:theme` changes.
 | `autoindent`    | `false`     | indent what's in blocks on each save |
 | `diagnostics`   | `true`      | underline [mistakes](#mistakes) |
 | `live_side`     | `"left"`    | the side of the live preview, or `"right"` |
+| `latex`         | `""`        | [your own macros and packages](#macros) for formulas and drawings |
 | `image_folder`  | `"images"`  | where `:paste` and plots save pictures, from the note's folder |
 | `image_width`   | `80`        | the widest a picture is if its tag has no size, in % of the text |
 | `run`           | `{}`        | your own commands for [running code](#running-code) |
