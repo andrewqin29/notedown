@@ -35,6 +35,7 @@
 --   reading      :read, reading mode, and :raw, which shows the note as typed
 --   live         :live, a live preview beside the note as typed
 --   scroll       smooth scrolling in reading mode
+--   commands     :Notedown, and the short commands in notes
 --   toc          :toc, a table of contents
 --   export       :export, saves the note as a PDF
 --   help         :help or F1
@@ -48,6 +49,7 @@ local function note(buf)
   -- How far the wrapped lines of a list item are indented (see list_pattern in
   -- blocks.lua).
   vim.bo[buf].formatlistpat = require("notedown.blocks").list_pattern
+  require("notedown.commands").attach(buf)
   require("notedown.links").attach(buf)
   require("notedown.run").attach(buf)
   -- The others change the text, which in a live preview only live.lua does.
@@ -60,37 +62,6 @@ local function note(buf)
     require("notedown.complete").setup()
   end
   vim.keymap.set("n", "<F1>", function() require("notedown.help").open() end, { buffer = buf, desc = "notedown help" })
-end
-
--- Neovim only allows user commands that start with a capital letter. So that notes can
--- use lowercase ones, pressing Enter on :read, :raw, :toc, :theme and so on runs :Read,
--- :Raw, :Toc, :Theme instead.
---
--- Neovim's own commands still work, because they take an argument: ":read file" inserts
--- a file, and ":help topic" opens Neovim's help.
-local LOWERCASE = { read = "Read", raw = "Raw", live = "Live", toc = "Toc", help = "Help", h = "Help", export = "Export",
-  paste = "Paste", autoindent = "Autoindent", config = "Config" }
-
-local function lowercase()
-  local line = vim.fn.getcmdtype() == ":" and vim.fn.getcmdline() or ""
-  local command = LOWERCASE[line]
-  local width = line:match("^setwidth%s*(%d*)$")
-  if width then command = vim.trim("Setwidth " .. width) end
-  local theme = line:match("^themes?$") and "" or line:match("^themes?%s+(%S*)%s*$")
-  if theme then command = vim.trim("Theme " .. theme) end
-  local live = line:match("^live%s+(%S*)%s*$")
-  if live then command = vim.trim("Live " .. live) end
-  local autoindent = line:match("^autoindent%s+(%S*)%s*$")
-  if autoindent then command = vim.trim("Autoindent " .. autoindent) end
-  local paste = line:match("^paste%s+(.-)%s*$")
-  if paste then command = vim.trim("Paste " .. paste) end
-  -- Also in the table of contents of a note that's being read.
-  local ours = vim.bo.filetype == "notedown" or vim.bo.filetype:find("^notedown_") and require("notedown.reading").active()
-  if command and ours then
-    return "<C-u>" .. command .. "<CR>"
-  end
-  -- Not one of ours. Ctrl-] first expands any abbreviation, which a mapping would skip.
-  return vim.fn.wildmenumode() == 1 and "<CR>" or "<C-]><CR>"
 end
 
 local function attach(buf)
@@ -122,6 +93,7 @@ local function detach(buf)
   require("notedown.locked").detach(buf)
   require("notedown.indent").detach(buf)
   require("notedown.run").detach(buf)
+  require("notedown.commands").detach(buf)
   require("notedown.render").detach(buf)
   for _, mode in ipairs({ "n", "x", "i" }) do
     for _, map in ipairs(vim.api.nvim_buf_get_keymap(buf, mode)) do
@@ -153,12 +125,10 @@ function M.setup()
   require("notedown.render").setup()
   require("notedown.breadcrumb").setup()
   require("notedown.reading").setup()
-  require("notedown.live").setup()
   require("notedown.width").setup()
   require("notedown.folds").setup()
   require("notedown.run").setup()
   require("notedown.themes").setup()
-  require("notedown.autoindent").setup()
 
   vim.api.nvim_create_autocmd("FileType", {
     group = vim.api.nvim_create_augroup("notedown", { clear = true }),
@@ -169,6 +139,14 @@ function M.setup()
     group = "notedown",
     callback = function(ev)
       if ev.match ~= "notedown" and require("notedown.render").attached(ev.buf) then detach(ev.buf) end
+    end,
+  })
+  -- The commands also work in the table of contents of a note that's being read.
+  vim.api.nvim_create_autocmd("FileType", {
+    group = "notedown",
+    pattern = "notedown_*",
+    callback = function(ev)
+      if require("notedown.reading").active() then require("notedown.commands").attach(ev.buf) end
     end,
   })
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
@@ -182,21 +160,7 @@ function M.setup()
     devicons.set_icon_by_filetype({ notedown = "nd" })
   end
 
-  vim.api.nvim_create_user_command("Toc", function() require("notedown.toc").open() end,
-    { desc = "Table of contents of the note" })
-  vim.api.nvim_create_user_command("Notedown", function() require("notedown.render").toggle() end,
-    { desc = "Toggle rendering notes" })
-  vim.api.nvim_create_user_command("Export", function()
-    require("notedown.live").to_editor()
-    require("notedown.export_box").open()
-  end, { desc = "Save the note as a PDF" })
-  vim.api.nvim_create_user_command("Paste", function(args)
-    require("notedown.live").to_editor()
-    require("notedown.paste").paste(args.args)
-  end, { nargs = "?", desc = "Add the clipboard's picture to the note" })
-  vim.api.nvim_create_user_command("Help", function() require("notedown.help").open() end,
-    { desc = "notedown's help" })
-  vim.keymap.set("c", "<CR>", lowercase, { expr = true, desc = "Bare :read, :toc and :help in notes" })
+  require("notedown.commands").setup()
 end
 
 return M

@@ -300,7 +300,7 @@ function M.detach(buf)
 end
 
 function M.setup()
-  -- A search opens the fold it lands in only if Enter was typed directly. init.lua maps
+  -- A search opens the fold it lands in only if Enter was typed directly. commands.lua maps
   -- Enter, so do it here.
   vim.api.nvim_create_autocmd("CmdlineLeave", {
     group = vim.api.nvim_create_augroup("notedown.folds", { clear = true }),

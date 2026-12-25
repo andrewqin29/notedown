@@ -445,16 +445,4 @@ function M.to_editor()
   end
 end
 
-function M.setup()
-  vim.api.nvim_create_user_command("Live", function(args)
-    if args.args == "" then return M.toggle() end
-    if args.args == "flip" then return M.flip() end
-    vim.notify("It's :live or :live flip", vim.log.levels.WARN)
-  end, {
-    nargs = "?",
-    complete = function() return { "flip" } end,
-    desc = "Toggle a live preview beside the note, or flip the two",
-  })
-end
-
 return M

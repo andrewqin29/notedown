@@ -147,7 +147,7 @@ t.test("the file has every setting as it is, and those are the ones used", funct
     t.eq({ file().theme, config.get("run").python }, { "nord", { "uv", "run", "$FILE" } })
     -- One that lacks some, as after an update. A mistake stays, to be put right.
     write('return {\n  -- mine\n  width = 100, mode = "raed"\n}')
-    vim.cmd("Config")
+    vim.cmd("Notedown config")
     local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
     t.eq(vim.list_slice(lines, 1, 3), { "return {", "  -- mine", '  width = 100, mode = "raed",' })
     local all, problems = config.read(table.concat(lines, "\n"))

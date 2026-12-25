@@ -238,6 +238,11 @@ typed).
 | `:config`        | all settings, in one file; `F1` there lists the defaults |
 | `:export`        | save the note as a PDF                |
 | `:Notedown`      | toggle rendering                      |
+| `:Notedown read` | the same as `:read`, and so on for the others |
+
+The short ones only work in notes. Elsewhere there's just `:Notedown`, as in `:Notedown config` or
+`:Notedown theme winter`, so that they don't get in the way of your own or another plugin's. For mappings,
+use it in notes too: `vim.keymap.set("n", "<leader>r", "<Cmd>Notedown read<CR>")`.
 
 The least `:setwidth` takes is 96. `:setwidth 0` goes back to filling the window; the breadcrumb shows the
 text's width. `:read` is in the note's own window, so a file tree or a split beside it stays
