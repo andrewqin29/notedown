@@ -4,6 +4,9 @@
 if vim.b.did_ftplugin then return end
 vim.b.did_ftplugin = 1
 
+-- The language that notes are parsed as has to be there by now.
+require("notedown").load()
+
 vim.bo.comments = "fb:*,fb:-,fb:+,n:>"
 vim.bo.commentstring = "<!-- %s -->"
 vim.opt_local.formatoptions:append("tcqln")

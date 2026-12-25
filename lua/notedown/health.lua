@@ -15,6 +15,7 @@ local PROGRAMS = {
 }
 
 function M.check()
+  require("notedown").load()
   local health = vim.health
   health.start("notedown")
   for _, lang in ipairs({ "markdown", "markdown_inline" }) do
