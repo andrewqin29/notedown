@@ -100,6 +100,20 @@ t.test("a formula's number is at the right of its middle row, or below without r
   t.eq({ at(20, 1), at(20, 3), at(20, 6), at(9, 1) }, { { 0, 17 }, { 1, 17 }, { "below", 1 }, { "below", 1 } })
 end)
 
+t.test("boxed, on either side of the tag, puts a box around the image and keeps the other words", function()
+  local function item(...) return find.items(t.open({ ... }))[1] end
+  local boxed = item('>> image 50 boxed left "not boxed"', "a.png", "<<")
+  t.eq({ boxed.boxed, boxed.share, boxed.align, boxed.caption }, { true, 0.5, "left", "not boxed" })
+  t.eq(item('>> image "a boxed set"', "a.png", "<<").boxed, false)
+  for _, tag in ipairs({ ">> latex boxed @sum", ">> boxed latex @sum" }) do
+    local formula = item(tag, "x", "<<")
+    t.eq({ formula.type, formula.boxed, formula.number }, { "math", true, "1" }, tag)
+  end
+  t.eq(marks({ boxed = true }, { lines = { "a", "b", "c" }, width = 4, height = 2 }), {
+    "0:0 hide at 6 ┌──────┐", "1:0 at 6 │  <4>  │", "2:0 at 6 │  <4>  │", "2:0 / 6 └──────┘",
+  })
+end)
+
 t.test("an image in a line of text: in it when one row tall, else below", function()
   local item = { col = 2, end_col = 3 }
   t.eq(marks(item, { lines = { "a b c" }, width = 4, height = 1 }), { "0:2 hide inline <4>" })

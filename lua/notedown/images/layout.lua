@@ -9,7 +9,8 @@
 --
 -- Math, pictures, videos and diagrams on their own lines are centered. The note can put
 -- pictures and videos on a side, and their caption, which is below, goes with them. In
--- callouts, added lines get the callout's background and bars.
+-- callouts, added lines get the callout's background and bars. A box is drawn around the
+-- image with line characters, and counts as part of it.
 --
 -- With the cursor on an image, its text shows instead. A picture then moves below its
 -- line. Others leave their added lines blank, so that nothing around them moves. A
@@ -75,6 +76,27 @@ end
 
 local function spaces(n) return (" "):rep(math.max(0, n)) end
 
+-- The columns and rows that an item's box takes.
+function M.frame(item)
+  if item.boxed then return 4, 2 end
+  return 0, 0
+end
+
+-- The rows that show an image, as virtual text, with its box if it has one.
+local function drawn_rows(item, at)
+  local rows = vim.tbl_map(function(row) return { { row, at.group } } end, M.placeholders(at.width, at.height))
+  if not item.boxed then return rows end
+  local border = "NotedownBoxBorder"
+  for _, row in ipairs(rows) do
+    table.insert(row, 1, { "│ ", border })
+    row[#row + 1] = { " │", border }
+  end
+  local line = ("─"):rep(at.width + 2)
+  table.insert(rows, 1, { { "┌" .. line .. "┐", border } })
+  rows[#rows + 1] = { { "└" .. line .. "┘", border } }
+  return rows
+end
+
 -- The width of the callouts' bars, in columns. `callouts` has the outermost first.
 function M.bars(callouts) return #callouts > 0 and callouts[#callouts].at + blocks.BAR_WIDTH or 0 end
 
@@ -135,7 +157,7 @@ function M.marks(item, at)
     return math.max(0, item.align == "right" and space or math.floor(space / 2))
   end
 
-  local rows = M.placeholders(at.width, at.height)
+  local rows, wide = drawn_rows(item, at), at.width + M.frame(item)
   local one_line = #at.lines == 1
   local in_line = #rows == 1 and one_line
   local stays = item.type == "picture" or item.type == "video"
@@ -144,14 +166,14 @@ function M.marks(item, at)
   local hides = alone and at.wraps and item.type ~= "video" and ((at.fitting or 0) > 0 or at.before or at.after) and true or false
   if hides then in_line = false end
   local over = not in_line and (hides and at.fitting > 0 or not at.wraps and (not after or not one_line))
-  local offset = centered and math.max(column(at.width), M.bars(at.callouts)) or over and (item.title and M.bars(at.callouts) or item.col) or 0
+  local offset = centered and math.max(column(wide), M.bars(at.callouts)) or over and (item.title and M.bars(at.callouts) or item.col) or 0
   -- How many of the image's rows go over its text. The rest go below.
   local covering = over and math.min(#rows, hides and at.fitting or #at.lines) or in_line and 1 or 0
   if hides and at.hidden and not stays then covering = math.min(#rows, at.typed) end
   if item.type == "video" or item.type == "picture" and at.hidden then covering = 0 end
   local below = {}
   for r = covering + 1, #rows do
-    below[#below + 1] = { { spaces(offset) }, { rows[r], at.group } }
+    below[#below + 1] = vim.list_extend({ { spaces(offset) } }, rows[r])
   end
   if at.caption then
     for _, line in ipairs(at.caption(math.max(1, math.floor(at.columns * CAPTION_WIDTH)))) do
@@ -161,11 +183,11 @@ function M.marks(item, at)
   -- The number of a formula goes at the right of its middle row, or below it if there's no room.
   local number = item.number and "(" .. item.number .. ")"
   local middle = math.ceil(#rows / 2)
-  if number and offset + at.width + 1 + #number > at.columns then
+  if number and offset + wide + 1 + #number > at.columns then
     below[#below + 1] = { { spaces(at.columns - #number) }, { number, "NotedownNumber" } }
   elseif number and middle > covering then
     local line = below[middle - covering]
-    vim.list_extend(line, { { spaces(at.columns - #number - offset - at.width) }, { number, "NotedownNumber" } })
+    vim.list_extend(line, { { spaces(at.columns - #number - offset - wide) }, { number, "NotedownNumber" } })
   elseif number and not at.hidden then
     add(item.first + middle - 1, 0, { virt_text = { { number, "NotedownNumber" } }, virt_text_win_col = at.columns - #number,
       hl_mode = "combine" })
@@ -199,7 +221,7 @@ function M.marks(item, at)
     -- Put it over the start of its text and hide the rest. If we added it to the line
     -- instead, Neovim would count both when wrapping, since it counts hidden text.
     add(item.first, item.col, {
-      virt_text = { { rows[1], at.group } },
+      virt_text = rows[1],
       virt_text_pos = "overlay",
       hl_mode = at.tinted and "combine" or nil,
       end_col = item.end_col,
@@ -207,7 +229,7 @@ function M.marks(item, at)
     })
     add(item.first, item.col + at.width, { end_col = item.end_col, conceal = "" })
   elseif in_line then
-    whole.virt_text = { { rows[1], at.group } }
+    whole.virt_text = rows[1]
     whole.virt_text_pos = "inline"
     whole.virt_text_hide = true
     whole.invalidate = true
@@ -216,11 +238,11 @@ function M.marks(item, at)
   elseif over then
     for r = 1, covering do
       local opts = r == 1 and whole or {}
-      opts.virt_text = { { rows[r], at.group } }
+      opts.virt_text = rows[r]
       opts.virt_text_win_col = offset
       if item.title then
         -- Use the title's background, not that of the text below.
-        opts.virt_text = { { rows[r], { item.title.kind.bg, at.group } } }
+        opts.virt_text = { { rows[r][1][1], { item.title.kind.bg, at.group } } }
       elseif #at.callouts > 0 then
         opts.hl_mode = "combine"
       end

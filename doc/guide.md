@@ -27,7 +27,7 @@ Everything notedown does. The [README](../README.md) has how to install it and t
 | `>> tikz` … `<<`                                 | a TikZ drawing, or a `tikzcd` diagram                       |
 | `>> image` … `<<`                                | a picture with its caption (below)                         |
 | `>> video` … `<<`                                | a video file, played in the note                            |
-| `>> boxed` … `<<`                                | its lines in a box                                          |
+| `>> boxed` … `<<`                                | its lines in a box (below)                                  |
 | `>> title` … `<<`                                | the note's title, larger still and centered                 |
 | `>> subtitle` … `<<`                             | the same, smaller, on its own or in a title                 |
 | `#` `##`                                         | larger headings, drawn as images                            |
@@ -53,6 +53,24 @@ Fall 2026
 <<
 <<
 ```
+
+### Boxes
+
+`>> boxed` puts a box around its lines, which can have lists, checkboxes and quotes. It's as wide
+as the longest one:
+
+```
+>> boxed
+### The algorithm
+1. Choose everything at random.
+2. While some bad event happens, choose again.
+<<
+```
+
+`boxed` after the tag of a formula, drawing, diagram, picture or video puts the image in a box
+that fits it, as `>> latex boxed` or `>> image 40 left boxed "A caption"`. It can go before the
+tag too: `>> boxed latex`. Callouts, theorems and code can't be boxed, and a `>> boxed` block can't
+contain other blocks.
 
 ### Blocks in blocks
 

@@ -46,15 +46,14 @@ never closed, so not a block
 1:0  win_col "▋ ":NotedownNote  win_col 0  repeat
 2:0  inline "▋ ":NotedownNote
 2:0  to 2:2  overlay "":NotedownBullet
-2:0  win_col "▋ ":NotedownNote  win_col 0  repeat
 2:0  line_hl NotedownNoteBg
 2:0  inline "  "
+2:0  win_col "▋ ":NotedownNote  win_col 0  repeat
 3:0  inline "▋ ":NotedownNote
 3:0  to 3:2  overlay "":NotedownBullet
 3:0  win_col "▋ ":NotedownNote  win_col 0  repeat
 3:0  line_hl NotedownNoteBg
 3:0  inline "  "
-4:0  inline "  "
 4:0  to 4:2  conceal_lines
 5:0  win_col "▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔":NotedownNoteEdge  win_col 0
 6:0  line_hl NotedownTipBg
