@@ -11,6 +11,7 @@
 --   share         how much of the text's width one takes, up to 1, if the note says
 --   align         "left", "right" or "center", for one
 --   left          the column that one on the left starts in
+--   boxed         whether there's a box around it, which layout.lua draws
 --   number        the number of a formula, if it has one (theorems.lua)
 --   key           identifies the image, even after other parts of the note change
 --
@@ -138,6 +139,7 @@ local function file(buf, scan, block, add)
     share = share,
     align = align,
     left = block.at,
+    boxed = block.boxed,
   }, address)
 end
 
@@ -204,6 +206,7 @@ local function blocks(buf, scan, add)
           col = 0,
           end_col = #scan.lines[block.last + 1],
           block = true,
+          boxed = block.boxed,
         }, text)
       end
     end

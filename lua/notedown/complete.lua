@@ -4,7 +4,8 @@
 --   after >>             block names and languages; accepting one adds the closing <<
 --   after >> video       auto, loop, mute, left, right, center
 --   after >> image       left, right, center
---   after >> title       boxed (and the other way around)
+--   after >> title       boxed (and the other way around), also after latex, tikz, mermaid,
+--                        image and video
 --   after @              the names of the note's theorems and numbered formulas, the sources in the .bib file,
 --                        and the theorems of the project's other notes
 
@@ -57,13 +58,19 @@ local SIDES = {
   { "center", "in the center, as without a word" },
 }
 
+local BOXED = { "boxed", "in a box" }
+
 -- The words that can come after a tag.
 local WORDS = {
-  video = vim.list_extend(VIDEO_WORDS, SIDES),
-  image = SIDES,
-  title = { { "boxed", "in a box" } },
-  subtitle = { { "boxed", "in a box" } },
-  boxed = { { "title", "large, centered" }, { "subtitle", "smaller, also in a title" } },
+  video = vim.iter({ VIDEO_WORDS, SIDES, { BOXED } }):flatten():totable(),
+  image = vim.iter({ SIDES, { BOXED } }):flatten():totable(),
+  title = { BOXED },
+  subtitle = { BOXED },
+  latex = { BOXED },
+  tikz = { BOXED },
+  mermaid = { BOXED },
+  boxed = { { "title", "large, centered" }, { "subtitle", "smaller, also in a title" }, { "latex", "formulas" },
+    { "tikz", "drawing" }, { "mermaid", "diagram" }, { "image", "picture file" }, { "video", "video file" } },
 }
 
 -- The numbers LSP uses for these kinds of item.

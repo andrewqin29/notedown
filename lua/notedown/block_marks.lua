@@ -190,8 +190,18 @@ local function draw_box(note, block)
   -- on both sides of each line. Its width is measured from the text as typed, so
   -- that it still fits when the cursor is on a line and its hidden characters show.
   local width = vim.api.nvim_strwidth(lines[block.first + 1]) - start - 4
+  local listed = false -- whether the row is in a list, which markdown.lua indents
   for row = block.first + 1, block.last - 1 do
-    width = math.max(width, vim.api.nvim_strwidth((lines[row + 1]:gsub("^ *", function(all) return all:sub(start + 1) end))))
+    local line = lines[row + 1]
+    if line:find("%S") then
+      if require("notedown.lists").parse(line) then
+        listed = true
+      elseif not lines[row]:find("%S") and #line:match("^ *") <= start then
+        listed = false
+      end
+    end
+    width = math.max(width, vim.api.nvim_strwidth((line:gsub("^ *", function(all) return all:sub(start + 1) end)))
+      + (listed and blocks.LIST_SHIFT or 0))
   end
   local border = "NotedownBoxBorder"
   add(block.first, start, true, {
@@ -208,6 +218,7 @@ local function draw_box(note, block)
         virt_text = { { "│ ", border } },
         virt_text_pos = "inline",
         right_gravity = false,
+        priority = 60, -- between the indent of the item it's in, and that of a list in it
       })
     end
     if #line > 0 then

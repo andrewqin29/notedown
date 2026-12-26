@@ -20,9 +20,9 @@
 --   video     the path of a video. After the tag there can be the same, and auto, loop
 --             and mute.
 --   title, subtitle
---             large centered text. A subtitle can be inside a title. "boxed" after the tag
---             puts a box around it.
---   boxed     text in a box drawn with line characters
+--             large centered text. A subtitle can be inside a title.
+--   boxed     text in a box drawn with line characters. Before or after the tag of a
+--             title, subtitle, latex, tikz, mermaid, image or video, it puts that in a box.
 --   python, rust, ...
 --             highlighted code in any language. Shift-Enter runs it (run.lua).
 --   output    what the code above it printed
@@ -87,6 +87,10 @@ local TOGETHER = {
   ["boxed subtitle"] = { banner = M.kinds.subtitle.banner, boxed = true },
 }
 
+-- Whether a block shows as an image that can have a box: >> latex boxed. A title's box is
+-- part of its image instead.
+local function boxable(kind) return kind ~= nil and (kind.math or kind.chart or kind.picture or kind.video) ~= nil end
+
 -- Whether a block of one kind can contain another. Callouts can contain any, and titles
 -- can contain subtitles.
 function M.holds(kind, inner)
@@ -129,6 +133,7 @@ M.STEP = M.BAR_WIDTH
 --   blocks    a list of { first, last, kind, title, ... }, with inner blocks first:
 --               parents  the callouts around it, outermost first
 --               inner    the subtitles in a title; for those, `within` is the title
+--               boxed    whether its image has a box around it. A title's is in its kind.
 --               indent   the spaces before its >>, if it's in a list item
 --               shift    how far that list item is indented by markdown.lua
 --               at       the column where it's drawn
@@ -144,23 +149,36 @@ M.STEP = M.BAR_WIDTH
 --   skip      rows inside callouts in a list, with how many of their leading spaces belong
 --             to the list item
 --   inset     rows of blocks in a list item, with the innermost block
---   box       rows inside boxed blocks. They're markdown, but we don't draw anything that
---             would change their width.
+--   box       rows inside boxed blocks. They're markdown, but can't contain tables or
+--             lines (---), and their paragraphs aren't justified.
 --   fenced    rows of ``` and ~~~ fences, including their first and last line
 local scans = {}
 
--- If the line starts a block: its kind, its title, and the spaces before it.
+-- If the line starts a block: its kind, its title, the spaces before it, and whether its image has
+-- a box around it.
 local function block_start(line)
   local space, tag, title = line:match("^( *)>>%s*([%w%+#_-]+)%s*(.-)%s*$")
   if not tag then return nil end
+  local boxed = false
   if title ~= "" then
     local tags = vim.split((tag .. " " .. title):lower(), "%s+")
     table.sort(tags)
     local both = TOGETHER[table.concat(tags, " ")]
     if both then return both, "", #space end
+    local inner, rest = title:match("^(%S+)%s*(.*)$")
+    if tag:lower() == "boxed" and boxable(M.kinds[inner:lower()]) then tag, title, boxed = inner, rest, true end
   end
   local kind = kind_for(tag:lower())
-  if kind then return kind, title, #space end
+  if kind and boxable(kind) then
+    -- It can be between the other words, but not in a caption.
+    local words, caption = title:match('^([^"]*)(.*)$')
+    words = vim.tbl_filter(function(word)
+      if word:lower() ~= "boxed" then return true end
+      boxed = true
+    end, vim.split(words, "%s+", { trimempty = true }))
+    title = vim.trim(table.concat(words, " ") .. " " .. caption)
+  end
+  if kind then return kind, title, #space, boxed end
 end
 
 function M.starts(line) return block_start(line) ~= nil end
@@ -236,7 +254,7 @@ local function read(raw, was, added, flat)
   -- The block that a line starts, if it's allowed in the open one. Returns nil if it's
   -- indented but not in line with a list item's text.
   local function start(line, open)
-    local kind, title, indent = block_start(line)
+    local kind, title, indent, boxed = block_start(line)
     if not kind or open and not M.holds(open.kind, kind) then return nil end
     local list, shift = items[#stack], 0
     if indent ~= (open and open.indent or 0) then
@@ -246,7 +264,7 @@ local function read(raw, was, added, flat)
       shift = list[i].shift
     end
     local from = open and open.kind.bg and open.at + M.BAR_WIDTH - open.indent or open and open.at - open.indent or 0
-    return { kind = kind, title = title, indent = indent, at = from + indent + shift, shift = shift, parents = {} }
+    return { kind = kind, title = title, boxed = boxed, indent = indent, at = from + indent + shift, shift = shift, parents = {} }
   end
   local function enter(block, i)
     local inside = was[i - 1] and still_indented(raw, i, added) or indented(raw, i, block.kind, block.kind.output and code)
