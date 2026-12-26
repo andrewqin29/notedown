@@ -1,6 +1,6 @@
--- Folds proofs, examples and code output to their first line. Enter inside one folds
--- it, and Enter on the folded line opens it (links.lua). Only long outputs start
--- folded.
+-- Folds proofs, examples, problems and code output to their first line. Enter inside
+-- one folds it, and Enter on the folded line opens it (links.lua). Only long outputs
+-- start folded.
 --
 -- These are Neovim's own folds. It draws a folded line with our marks on it, except
 -- virtual lines and anything at its end. So while folded, a title shows as normal text

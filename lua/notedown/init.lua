@@ -45,7 +45,7 @@
 --   run          Shift-Enter runs a code block
 --   plots        shows the pictures that code makes under its output
 --   locked       protects the output of code from edits
---   folds        Enter folds proofs, examples and outputs
+--   folds        Enter folds proofs, examples, problems and outputs
 --   reading      :read, reading mode, and :raw, which shows the note as typed
 --   live         :live, a live preview beside the note as typed
 --   scroll       smooth scrolling in reading mode

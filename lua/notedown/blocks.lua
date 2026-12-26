@@ -10,7 +10,7 @@
 --   note, tip, important, warning, caution
 --             a callout: a colored title, and a bar and background for every line. Text after
 --             the tag replaces the title.
---   theorem, lemma, corollary, proposition, definition, example, proof
+--   theorem, lemma, corollary, proposition, definition, example, problem, proof
 --             see theorems.lua
 --   latex     formulas, one per line. With a label after the tag, they get a number (theorems.lua)
 --   tikz      a drawing. \begin{tikzpicture} is optional.
@@ -69,6 +69,7 @@ M.kinds = {
   proposition = theorem("Proposition", 1, { numbered = true }),
   definition  = theorem("Definition", 1, { numbered = true }),
   example     = theorem("Example", 1, { folds = true }),
+  problem     = theorem("Problem", 1, { named = true, folds = true }),
   proof       = theorem("Proof", 1, { proof = true, folds = true }),
   latex     = { math = true },
   tikz      = { chart = "tikz" },

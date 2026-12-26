@@ -10,8 +10,8 @@
 -- Theorems, lemmas, corollaries, propositions and definitions share one count, which
 -- restarts in each ## section. The number comes from the heading: under "## 3.2 Cosets"
 -- they are 3.2.1, 3.2.2, and so on. Before the first section of "# 3. Quotients" they
--- are 3.0.1, 3.0.2, and without numbered headings 1, 2. Examples and proofs have no
--- number.
+-- are 3.0.1, 3.0.2, and without numbered headings 1, 2. Examples, problems and
+-- proofs have no number. A problem's name shows after it: "Problem: Dog".
 --
 -- @lagrange links to the theorem and shows as "Theorem 3.2.1". The label is the
 -- theorem's name in lowercase with dashes, or one given at the end of the first line:
@@ -97,9 +97,12 @@ function M.list(buf, scan)
         label = label or M.slug(name)
       end
       block.label = label and vim.fn.tolower(label)
+    elseif kind.named and block.title ~= "" then
+      block.name = headings.plain(block.title)
+      block.rest = block.name
     end
     if kind.theorem then
-      block.tag = kind.theorem .. (block.rest == "" and ":" or "")
+      block.tag = kind.theorem .. ((kind.named or block.rest == "") and ":" or "")
       local before = ends[block.first - 1]
       if before and #before.parents == #block.parents then before.followed, block.joined = true, true end
       ends[block.last] = block

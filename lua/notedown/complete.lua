@@ -27,6 +27,7 @@ local TAGS = {
   { "proposition", "numbered" },
   { "definition", "numbered" },
   { "example", "example" },
+  { "problem", "with a name, or without" },
   { "proof", "ends with □" },
   { "latex", "formulas" },
   { "tikz", "drawing" },
