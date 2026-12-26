@@ -138,8 +138,8 @@ end
 -- Text that isn't in the note's rows by itself, like a theorem's name.
 function Page:words(text, at) return self:line(text .. "\n", {}, pieces.math(text), at) end
 
--- An image on its own, centered on the page. `share` and `align` are from find.lua.
-function Page:display(source, rows, at, share, align)
+-- An image on its own, centered on the page. `share`, `align` and `boxed` are from find.lua.
+function Page:display(source, rows, at, share, align, boxed)
   local asset = self.asset(source, at.color)
   if not asset then return "" end
   if asset.problem then return self:typed(rows[1], rows[2]) end
@@ -151,7 +151,10 @@ function Page:display(source, rows, at, share, align)
   else
     style = ("width:%.1fpx;max-width:%s"):format(asset.width, source.kind == "mermaid" and "100%" or "80%")
   end
-  return ('<div class="display" style="text-align:%s">'):format(align or "center") .. image(asset, style, source.text) .. "</div>"
+  -- A box goes around the image, instead of making it smaller. With a size, the box is that wide.
+  if boxed and not share then style = style:gsub("^width:([^;]+)", "width:calc(%1 + 1.8em + 1.5pt)") end
+  return ('<div class="display%s" style="text-align:%s">'):format(boxed and " framed" or "", align or "center")
+    .. image(asset, style, source.text) .. "</div>"
 end
 
 function Page:typed(first, last)
@@ -223,13 +226,7 @@ function Page:callout(block)
 end
 
 function Page:boxed(block)
-  local out = {}
-  for row = block.first + 1, block.last - 1 do
-    local line = self.scan.lines[row + 1]
-    local hashes = line:match("^#+%s+")
-    out[#out + 1] = (hashes and "<b>" or "") .. self:text({ { row, hashes and #hashes or 0, #line } }, {}) .. (hashes and "</b>" or "")
-  end
-  return ('<div class="boxed" style="%s">%s</div>'):format(css({ "NotedownBoxText" }), table.concat(out, "<br>\n"))
+  return ('<div class="boxed" style="%s">%s</div>'):format(css({ "NotedownBoxText" }), self:flow(block.first + 1, block.last - 1, { box = true }))
 end
 
 function Page:block(block, at)
@@ -240,7 +237,7 @@ function Page:block(block, at)
   local item = self.items[block.first]
   if not item then return self:typed(block.first, block.last) end
   if kind.banner then return self:banner(item.source) end
-  local shown = self:display(item.source, { block.first, block.last }, at, item.share, item.align)
+  local shown = self:display(item.source, { block.first, block.last }, at, item.share, item.align, item.boxed)
   if block.number then
     return ('<div id="r%d" class="equation">%s<span class="number">(%s)</span></div>'):format(block.first, shown, block.number)
   end
@@ -365,11 +362,11 @@ function Page:flow(first, last, at)
       local level = #line:match("^#+")
       local group = "NotedownH" .. level
       local from = #line:match("^#+%s+")
-      local bar = level > 2 and not self.gray and highlights.get(group .. "Bg").bg
+      local bar = level > 2 and not at.box and not self.gray and highlights.get(group .. "Bg").bg
       out[#out + 1] = ('<h%d id="r%d" style="color:%s;%s">%s</h%d>'):format(level, row, hex(highlights.get(group).fg) or "inherit",
         bar and "background:" .. hex(bar) or "", self:text({ { row, from, #line:gsub("%s+#*%s*$", "") } }, { color = group }), level)
       row = row + 1
-    elseif across(line) and (not line:find("-", 1, true) or row == first or not lines[row]:find("%S")) then
+    elseif not at.box and across(line) and (not line:find("-", 1, true) or row == first or not lines[row]:find("%S")) then
       out[#out + 1] = ('<hr style="border-color:%s">'):format(hex(highlights.get("NotedownDash").fg) or "gray")
       row = row + 1
     elseif line:find("^%s*>") then

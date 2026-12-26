@@ -9,8 +9,7 @@
 --   --text--     strikethrough
 --
 -- Skipped inside code, latex, tikz and mermaid blocks. Callouts can't contain headings.
--- In boxed blocks, only what doesn't change the width of the text is drawn: headings
--- get their color, but lists, quotes and lines show as typed.
+-- In boxed blocks, headings only get their color, and lines (---) show as typed.
 
 local blocks = require("notedown.blocks")
 
@@ -86,9 +85,9 @@ local function bullet(buf, item, marker, at, add)
 
   local start = item:range()
   local _, list_col = at.list:range()
-  -- Skip blocks inside the item, which block_marks.lua indents.
+  -- Skip blocks inside the item, which block_marks.lua indents, and the << of the one it's in.
   for r = start, indent_end(buf, item, at.list, at.inset) - 1 do
-    if at.inset[r] == at.inset[start] then add(r, list_col, false, { virt_text = { { LIST_INDENT } }, virt_text_pos = "inline", priority = 100 }) end
+    if at.inset[r] == at.inset[start] and not at.verbatim[r] then add(r, list_col, false, { virt_text = { { LIST_INDENT } }, virt_text_pos = "inline", priority = 100 }) end
   end
 end
 
@@ -125,13 +124,13 @@ local function list_item(buf, item, at, add)
   end
 end
 
--- Checkboxes without a bullet, at the start of a line. Not in boxed blocks.
+-- Checkboxes without a bullet, at the start of a line.
 local function bare_checkboxes(scan, add)
   for i, line in ipairs(scan.lines) do
     local row = i - 1
     local indent = #line:match("^%s*")
     local checked = box_at(line, indent)
-    if checked ~= nil and not scan.fenced[row] and not scan.verbatim[row] and not scan.box[row] then
+    if checked ~= nil and not scan.fenced[row] and not scan.verbatim[row] then
       add(row, indent, true, {
         end_col = math.min(indent + 4, #line),
         conceal = "",
@@ -322,9 +321,9 @@ local function block_marks(buf, scan, node, at, add)
   if type == "list" then
     -- A list inside a block in a list item starts at level 1 again.
     local inner = scan.inset[row] ~= (at.list and scan.inset[(at.list:range())])
-    at = { lists = inner and 1 or at.lists + 1, quotes = at.quotes, list = not inner and at.list or node, inset = scan.inset }
+    at = { lists = inner and 1 or at.lists + 1, quotes = at.quotes, list = not inner and at.list or node, inset = scan.inset, verbatim = scan.verbatim }
   elseif type == "block_quote" then
-    at = { lists = at.lists, quotes = at.quotes + 1, list = at.list, inset = scan.inset }
+    at = { lists = at.lists, quotes = at.quotes + 1, list = at.list, inset = scan.inset, verbatim = scan.verbatim }
   elseif type == "atx_heading" then
     if node:has_error() then
       -- Shows as typed.
@@ -333,12 +332,12 @@ local function block_marks(buf, scan, node, at, add)
     elseif not scan.block[row] then
       heading(node, add)
     end
-  elseif not scan.verbatim[row] and not scan.box[row] then
+  elseif not scan.verbatim[row] then
     if type == "list_item" then
       if not node:has_error() then list_item(buf, node, at, add) end
     elseif type == "block_quote_marker" or type == "block_continuation" then
       if at.quotes > 0 then quote(buf, node, at, add) end
-    elseif type == "thematic_break" then
+    elseif type == "thematic_break" and not scan.box[row] then
       add(row, 0, true, { virt_text = { { DASH:rep(vim.o.columns), "NotedownDash" } }, virt_text_pos = "overlay",
         hl_mode = "combine" })
     end
@@ -403,7 +402,7 @@ function M.marks(buf, scan, add)
   parser:parse(true)
   bare_checkboxes(scan, add)
   for _, tree in pairs(parser:trees()) do
-    block_marks(buf, scan, tree:root(), { lists = 0, quotes = 0, inset = scan.inset }, add)
+    block_marks(buf, scan, tree:root(), { lists = 0, quotes = 0, inset = scan.inset, verbatim = scan.verbatim }, add)
   end
   for _, node in ipairs(require("notedown.inline").with(buf, scan, { "==", "--", "__" })) do
     -- inline_marks checks each row itself, since a paragraph can start on a block's <<

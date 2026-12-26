@@ -90,6 +90,12 @@ local function limits(item, size, bars)
   else
     width, height = math.min(width, math.floor(size.columns * require("notedown.config").get("image_width") / 100)), math.min(height, PICTURE_ROWS)
   end
+  local across, down = layout.frame(item)
+  if across > 0 then
+    -- With a size, the box is that wide.
+    width = math.min(item.share and width - across or width, size.columns - bars - across)
+    height = height - down
+  end
   return math.max(1, math.min(width, layout.MAX)), math.max(1, math.min(height, layout.MAX))
 end
 

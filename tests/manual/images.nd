@@ -24,6 +24,14 @@ x^2 = y^3
 The block above shows two typeset formulas in white, one per line, centered, with no >> showing to their left. With the cursor in the block, its LaTeX shows instead. Inline math is typeset within the line: $e^{i\pi} + 1 = 0$.
 <<
 
+>> latex boxed @boxed
+e^{i\pi} + 1 = 0
+<<
+
+>> note
+The formula above has a box around it that fits, with its number to the right of the box.
+<<
+
 ## Diagrams
 
 >> mermaid

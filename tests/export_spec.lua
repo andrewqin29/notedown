@@ -111,6 +111,12 @@ t.test("Enter asks before replacing a PDF or making a folder", function()
   end)
 end)
 
+t.test("a box has its lists, and a boxed formula a border", function()
+  local html = page({ ">> boxed", "### Rules", "- one", "<<", ">> latex boxed", "x", "<<" })
+  t.ok(html:find('<div class="boxed".-<h3.-Rules</h3>.-<div class="item".-one.-</div>'), html)
+  has(html, 'class="display framed"')
+end)
+
 t.test("a picture's caption is under it, and its formulas are found before they're made", function()
   local read = export.read(t.open({ '>> image "The set $G$"', "a.png", "<<" }))
   local wanted = {}

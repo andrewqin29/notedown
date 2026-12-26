@@ -22,7 +22,7 @@ local SECTIONS = {
     { ">> tikz … <<", "a TikZ drawing" },
     { '>> image 50 left "caption" … <<', "a picture file, half as wide as the text, on the left; right, center" },
     { ">> video auto loop mute … <<", "a video file, also with a size, side and caption; <Space> plays and pauses" },
-    { ">> boxed … <<", "its lines in a box" },
+    { ">> boxed … <<", "its lines in a box (>> latex boxed: the formula in a box; also tikz, mermaid, image, video)" },
     { ">> title … <<", "the note's title, larger still and centered (>> title boxed: in a box)" },
     { ">> subtitle … <<", "the same, smaller, on its own or in a title" },
     { "# ##", "large headings, drawn as images" },

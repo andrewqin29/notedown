@@ -33,3 +33,16 @@ t.test("blocks in list items: indented as their text is", function()
   local found = vim.tbl_map(function(b) return { b.first, b.last, b.indent, b.at } end, require("notedown.blocks").scan(buf).blocks)
   t.eq(found, { { 4, 6, 4, 10 }, { 1, 7, 2, 4 } })
 end)
+
+t.test("a box fits around its lists, also in a list item", function()
+  local function box(lines)
+    t.open(lines)
+    local out = {}
+    for _, line in ipairs(t.body()) do
+      if line:find("[┌│└]") then out[#out + 1] = { vim.api.nvim_strwidth(line:match("^ *")), vim.api.nvim_strwidth(line) } end
+    end
+    return out
+  end
+  t.eq(box({ ">> boxed", "Rules", "- the longest one", "[x] done", "<<" }), { { 0, 23 }, { 0, 23 }, { 0, 23 }, { 0, 23 }, { 0, 23 } })
+  t.eq(box({ "- item", "  >> boxed", "  - the longest one", "  <<" }), { { 4, 27 }, { 4, 27 }, { 4, 27 } })
+end)
