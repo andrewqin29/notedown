@@ -40,17 +40,29 @@ end
 -- it's parsed.
 local PARTS = 30 -- the least in a tree, except the last
 local parts = {} -- by buffer, the change that it was last set for
+local waiting = {} -- buffers whose parser is busy
+
+-- Neovim parses in steps, and between them the parser isn't done. If its parts were changed then,
+-- the next step would parse the wrong one, and the start of the note would show as plain text.
+-- So try again soon, and return true.
+local function busy(buf, parser)
+  if not next(parser._ranges_being_parsed or {}) then return false end
+  if not waiting[buf] then
+    waiting[buf] = true
+    vim.defer_fn(function()
+      waiting[buf] = nil
+      if vim.api.nvim_buf_is_loaded(buf) then M.set_parts(buf) end
+    end, 5)
+  end
+  return true
+end
 
 function M.set_parts(buf)
   local scan = blocks.scan(buf)
   if parts[buf] == scan.tick or not parts[buf] and not has_pad(scan) then return end
   local parser = vim.treesitter.get_parser(buf, "notedown", { error = false })
-  if not parser then return end
-  if not has_pad(scan) then
-    parts[buf] = nil
-    parser:set_included_regions({})
-    return
-  end
+  if not parser or busy(buf, parser) then return end
+  -- If the last of the spaces were removed, this makes one tree of the whole note.
   parts[buf] = scan.tick
   -- Neovim goes through all of a tree's parts for each line it draws. So make a new tree now
   -- and then, at a tag or heading after a blank line, where markdown starts over.
