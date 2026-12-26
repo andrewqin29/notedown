@@ -15,4 +15,6 @@ return {
   caution = "#e8604a",
   highlight = "#ffc145",
   code = "#24170c",
+  added = "#33350f",
+  removed = "#501a10",
 }

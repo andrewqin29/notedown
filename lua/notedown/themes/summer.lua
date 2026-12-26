@@ -16,4 +16,6 @@ return {
   highlight = "#7fe0f0",
   code = "#0c1d3a",
   selection = "#143a66",
+  added = "#0b3b36",
+  removed = "#4a1f24",
 }

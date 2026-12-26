@@ -22,7 +22,7 @@ local ORDER = { "winter", "spring", "summer", "autumn", "paper", "sepia", "nord"
 local SETTLE = 200
 
 local COLORS = { "bg", "fg", "title", "strong", "dim", "link", "note", "tip", "important", "warning", "caution",
-  "highlight", "code", "selection" }
+  "highlight", "code", "selection", "added", "removed" }
 
 -- The current theme.
 M.current = DEFAULT

@@ -31,6 +31,7 @@ follows from the others:
 | `highlight` | `==highlight==` and search matches | yellow |
 | `code` | the background of `code` | a little of `fg` in `bg` |
 | `selection` | the background of selected text | a little more |
+| `added` `removed` | the backgrounds of lines in a `>> diff` block | a little green or red in `bg` |
 | `syntax` | code in `>>` blocks: a table with any of `keyword` `string` `number` `func` `type` `comment` `text` | `important` `tip` `warning` `note` `link` `dim` `fg` |
 
 One more, `gray = true`, makes pictures and drawings gray when it's what a note is exported
