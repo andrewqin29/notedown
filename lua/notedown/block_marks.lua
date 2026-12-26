@@ -310,7 +310,7 @@ local function draw_bars(note, block)
     end
     add(row, 0, false, {
       -- Include the space, because Neovim doesn't draw the background below a
-      -- wrapped line's indent.
+      -- wrapped line's indent. The rest of the indent is filled at the end of this file.
       virt_text = { { blocks.BAR .. " ", hl } },
       virt_text_win_col = block.at,
       virt_text_repeat_linebreak = true,
@@ -410,5 +410,39 @@ function M.marks(buf, scan, add, pictures)
     end
   end
 end
+
+-- Fills the indent of wrapped lines in callouts with the background, below the bars. A mark
+-- shows from the screen row its column is on, so it has to be on the second one: on the
+-- first, it would cover the bullet. Where that starts depends on the window and on which
+-- marks are hidden, so look it up while drawing.
+local ns = vim.api.nvim_create_namespace("notedown.block_marks")
+-- From Neovim 0.13, lines wrap without their concealed text, but virtcol() still counts it.
+local CONCEAL_WRAPS = vim.fn.has("nvim-0.13") == 1
+local width -- of the window being drawn
+vim.api.nvim_set_decoration_provider(ns, {
+  on_win = function(_, win, buf)
+    if not require("notedown.render").shows(buf) or not next(blocks.scan(buf).note) then return false end
+    width = require("notedown.window").text_width(win)
+  end,
+  on_line = function(_, win, buf, row)
+    local kind = blocks.scan(buf).note[row]
+    if not kind or width < 1 or vim.fn.virtcol({ row + 1, "$" }, false, win) - 1 <= width then return end
+    local col = vim.fn.virtcol2col(win, row + 1, width + 1)
+    local indent = vim.fn.virtcol({ row + 1, col }, true, win)[1] - 1 - width
+    if indent <= 0 then return end
+    if CONCEAL_WRAPS then
+      local size = vim.api.nvim_win_text_height(win, { start_row = row, start_vcol = 0, end_row = row, max_height = 1 })
+      if size.all <= 1 then return end
+      col = vim.fn.virtcol2col(win, row + 1, size.end_vcol + 1)
+    end
+    vim.api.nvim_buf_set_extmark(buf, ns, row, col - 1, {
+      virt_text = { { (" "):rep(indent), kind.bg } },
+      virt_text_win_col = 0,
+      virt_text_repeat_linebreak = true,
+      priority = 1,
+      ephemeral = true,
+    })
+  end,
+})
 
 return M
