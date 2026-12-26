@@ -50,8 +50,8 @@ Only in notes. To have another, map it in a |FileType| autocommand for
       end),
     })
 <
-<CR>                Open the link under the cursor, or fold the proof, example
-                    or output it's in. |CTRL-O| goes back.
+<CR>                Open the link under the cursor, or fold the proof, example,
+                    problem or output it's in. |CTRL-O| goes back.
 <S-CR>              Run the block of code, or stop it.
 <Space>             On a video, play or pause it.
 ]] and [[           Next and previous heading.

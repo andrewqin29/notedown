@@ -414,7 +414,7 @@ function M.attach(buf)
     local folds = require("notedown.folds")
     if vim.fn.foldclosed(".") ~= -1 and folds.toggle() then return end
     if not (M.follow() or folds.toggle()) then M.otherwise("<CR>") end
-  end, { buffer = buf, desc = "Open the link under the cursor, or fold the proof, example or output" })
+  end, { buffer = buf, desc = "Open the link under the cursor, or fold the proof, example, problem or output" })
   vim.keymap.set("n", "K", function()
     if not M.preview() then M.otherwise("K") end
   end, { buffer = buf, desc = "Show the theorem, its proof and what refers to it" })

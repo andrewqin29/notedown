@@ -106,7 +106,8 @@ The note looks the same with and without them: they're left out when it's drawn,
 ### Theorems
 
 Theorem blocks are `theorem`, `lemma`, `corollary`, `proposition` and `definition`,
-with a name if you give one, and `example` and `proof`, without:
+with a name if you give one, and `example`, `problem` and `proof`. Of these three only
+`problem` takes a name: `>> problem Dog` shows as "Problem: Dog".
 
 ```
 >> theorem Lagrange
@@ -118,7 +119,7 @@ By @left-coset, the cosets of $H$ partition $G$.
 ```
 
 One that starts right after another's `<<` is joined to it, as here; a blank line
-between them keeps them apart. All but examples and proofs are numbered, together,
+between them keeps them apart. All but examples, problems and proofs are numbered, together,
 within each `##` section, by the numbers typed in the headings: 3.2.1, 3.2.2, … in
 `## 3.2 Lagrange's theorem`, and 1, 2, … in a note without them. `@left-coset` in the
 text shows as "Definition 3.0.1", and `Enter` on it goes there. The label is the
@@ -443,7 +444,7 @@ Packages are the ones already installed for the language. A block can also say w
 
 ## Folding
 
-`Enter` anywhere in a proof, an example or an output folds it to its first line, and `Enter` on that
+`Enter` anywhere in a proof, an example, a problem or an output folds it to its first line, and `Enter` on that
 line unfolds it. A search or a link into a folded one opens it.
 
 ## Themes

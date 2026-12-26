@@ -14,4 +14,6 @@ return {
   warning = "#8f5f00",
   caution = "#b3261e",
   highlight = "#ffe066",
+  added = "#d7f0dc",
+  removed = "#fadbd8",
 }

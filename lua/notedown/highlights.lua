@@ -76,6 +76,9 @@ local TAG = 0xd0d0d0
 -- The default color of a >> title, on a light and a dark page.
 local TITLE = { light = 0x5b21b6, dark = 0x9d5cff }
 
+-- What a diff's added and removed lines are tinted with, in themes that don't say.
+local GREEN, RED = 0x2da44e, 0xe5484d
+
 local WHITE, BLACK, YELLOW, DARK_YELLOW = 0xffffff, 0x000000, 0xffd700, 0x7a5c00
 
 -- Mixes `amount` (0 to 1) of fg into bg.
@@ -265,6 +268,8 @@ function M.fill(given)
   t.highlight = t.highlight or YELLOW
   t.code = t.code or blend(t.fg, t.bg, 0.1)
   t.selection = t.selection or blend(t.fg, t.bg, 0.2)
+  t.added = t.added or blend(GREEN, t.bg, 0.25)
+  t.removed = t.removed or blend(RED, t.bg, 0.25)
   local syntax = { keyword = t.important, string = t.tip, number = t.warning, func = t.note, type = t.link,
     comment = t.dim, text = t.fg }
   for name, color in pairs(syntax) do
@@ -303,6 +308,16 @@ local function groups_of(t)
   }) do
     set(name, vim.deepcopy(opts))
   end
+
+  -- Diffs. The colorscheme's are made for its own background, not the theme's.
+  for _, diff in ipairs({
+    { t.added, "@diff.plus", "diffAdded", "DiffAdd" },
+    { t.removed, "@diff.minus", "diffRemoved", "DiffDelete" },
+    { t.selection, "@diff.delta", "diffChanged", "DiffChange" },
+  }) do
+    for i = 2, #diff do set(diff[i], { fg = t.fg, bg = diff[1] }) end
+  end
+  set("DiffText", { fg = t.fg, bg = blend(t.fg, t.bg, 0.3) })
 
   -- Code. Some colorschemes also set groups for a single language, so override those
   -- too.
