@@ -97,8 +97,18 @@ jobs:
           brew install imagemagick ghostscript poppler ffmpeg fontconfig
           brew install --cask basictex font-jetbrains-mono
           export PATH="/Library/TeX/texbin:$PATH"
-          sudo tlmgr update --self
-          sudo tlmgr install standalone preview varwidth mathtools xcolor pgf tikz-cd amscls
+          # Left to itself, tlmgr picks a mirror at random for each call, and a mirror part way
+          # through a sync breaks the install. So both calls use one mirror, and a failure tries the next.
+          for mirror in https://mirrors.rit.edu/CTAN https://ctan.math.illinois.edu https://mirror.ctan.org; do
+            if sudo tlmgr option repository "$mirror/systems/texlive/tlnet" &&
+              sudo tlmgr update --self &&
+              sudo tlmgr install standalone preview varwidth mathtools xcolor pgf tikz-cd amscls; then
+              installed=1
+              break
+            fi
+            echo "::warning::TeX Live packages didn't install from $mirror, trying the next mirror"
+          done
+          test -n "${installed:-}"
           echo /Library/TeX/texbin >> "$GITHUB_PATH"
 
       - run: npm install --global @mermaid-js/mermaid-cli
