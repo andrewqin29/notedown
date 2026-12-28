@@ -56,6 +56,10 @@ The [guide](doc/guide.md) has the rest, and [example.nd](doc/example.nd) is a lo
   <img src="https://raw.githubusercontent.com/andrewqin29/notedown/media/demo/readme/grid.webp" alt="Four panels in a navy color scheme: a formula, a numbered theorem with its proof, a block of Python run in the note, and a video of a ball's volume" width="100%">
 </p>
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/andrewqin29/notedown/media/demo/readme/live.webp" alt="notedown live mode: editing the raw note on the right while the rendered preview on the left updates in real time, in a navy color scheme" width="100%">
+</p>
+
 ## License
 
 [MIT](LICENSE). notedown began as a fork of [render-markdown.nvim](https://github.com/MeanderingProgrammer/render-markdown.nvim).
